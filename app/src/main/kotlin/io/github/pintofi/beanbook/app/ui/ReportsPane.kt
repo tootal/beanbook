@@ -18,8 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -30,14 +32,14 @@ import io.github.pintofi.beanbook.core.engine.ReportPath
 
 /** The reports worth reaching in one tap, in the order someone actually reads them. */
 private val LISTED = listOf(
-    ReportPath.INCOME_STATEMENT to "Income statement",
-    ReportPath.BALANCE_SHEET to "Balance sheet",
-    ReportPath.TRIAL_BALANCE to "Trial balance",
-    ReportPath.JOURNAL to "Journal",
-    ReportPath.HOLDINGS to "Holdings",
-    ReportPath.COMMODITIES to "Commodities",
-    ReportPath.QUERY to "Query",
-    ReportPath.ERRORS to "Errors",
+    ReportPath.INCOME_STATEMENT to R.string.report_income_statement,
+    ReportPath.BALANCE_SHEET to R.string.report_balance_sheet,
+    ReportPath.TRIAL_BALANCE to R.string.report_trial_balance,
+    ReportPath.JOURNAL to R.string.report_journal,
+    ReportPath.HOLDINGS to R.string.report_holdings,
+    ReportPath.COMMODITIES to R.string.report_commodities,
+    ReportPath.QUERY to R.string.report_query,
+    ReportPath.ERRORS to R.string.report_errors,
 )
 
 /**
@@ -65,14 +67,16 @@ fun ReportsPane(
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                "Reports",
+                stringResource(R.string.reports_title),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .padding(horizontal = Measure.gutter, vertical = Measure.indent)
                     .semantics { heading() },
             )
-            LISTED.forEach { (path, label) ->
+            LISTED.forEach { (path, labelRes) ->
+                val label = stringResource(labelRes)
+                val reportDescribe = stringResource(R.string.report_describe, label)
                 val isSelected = path == selected
                 val rule = BeancountTheme.ledger.rule
                 ListItem(
@@ -103,7 +107,7 @@ fun ReportsPane(
                             // screen reader announces state itself, and putting it in the
                             // text makes it part of the name instead.
                             this.selected = isSelected
-                            contentDescription = "$label report"
+                            contentDescription = reportDescribe
                         },
                 )
                 LedgerHairline()

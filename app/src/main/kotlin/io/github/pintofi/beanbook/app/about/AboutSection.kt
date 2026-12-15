@@ -119,13 +119,12 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 io.github.pintofi.beanbook.app.ui.BeanbookMark(size = 72.dp)
                 Text(stringResource(R.string.beanbook), style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
-                    "$version  ·  ${EditionFacts.NAME} edition",
+                    stringResource(R.string.about_version_line, version, EditionFacts.NAME),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Plain-text double-entry accounting, running Beancount and Fava on this " +
-                        "device. Your ledger is a folder of text files you own.",
+                    stringResource(R.string.about_tagline),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )
@@ -138,7 +137,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 item {
                     io.github.pintofi.beanbook.app.ui.FolioRow(
                         title = stringResource(R.string.what_s_new),
-                        detail = "Changes in each version",
+                        detail = stringResource(R.string.about_changes_detail),
                         icon = Icons.Filled.Info,
                         onClick = { whatsNew = true },
                         opens = true,
@@ -147,7 +146,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 item {
                     io.github.pintofi.beanbook.app.ui.FolioRow(
                         title = stringResource(R.string.beancount_and_fava),
-                        detail = "What they are and how Beanbook uses them",
+                        detail = stringResource(R.string.about_beancount_fava_detail),
                         icon = Icons.Filled.Info,
                         onClick = { introduction = true },
                         opens = true,
@@ -156,22 +155,22 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 item {
                     io.github.pintofi.beanbook.app.ui.FolioRow(
                         title = stringResource(R.string.source),
-                        detail = "The code on GitHub, in your browser",
+                        detail = stringResource(R.string.about_source_detail),
                         // On a badge like every row beside it: the GitHub mark trailing
                         // on its own left this one row without the column of badges.
                         icon = androidx.compose.material.icons.Icons.Filled.Code,
                         onClick = { open(SOURCE_URL) },
-                        describe = "Source code on GitHub, opens in your browser",
+                        describe = stringResource(R.string.about_source_detail),
                         opens = true,
                     )
                 }
                 item {
                     io.github.pintofi.beanbook.app.ui.FolioRow(
                         title = stringResource(R.string.email),
-                        detail = "Write to the author",
+                        detail = stringResource(R.string.about_email_detail),
                         icon = Icons.Filled.MailOutline,
                         onClick = { open("mailto:$CONTACT_EMAIL") },
-                        describe = "Email $CONTACT_EMAIL, opens your mail app",
+                        describe = "Email $CONTACT_EMAIL",
                         opens = true,
                     )
                 }
@@ -179,16 +178,16 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
 
             // Only where the edition names support pages: never the Play edition.
             if (EditionFacts.SUPPORT_LINKS.isNotEmpty()) {
-                io.github.pintofi.beanbook.app.ui.FolioHeading("Support development")
+                io.github.pintofi.beanbook.app.ui.FolioHeading(stringResource(R.string.about_support_heading))
                 io.github.pintofi.beanbook.app.ui.FolioGroup {
                     EditionFacts.SUPPORT_LINKS.forEach { link ->
                         item {
                             io.github.pintofi.beanbook.app.ui.FolioRow(
                                 title = link.name,
-                                detail = "Beanbook is free and stays free; tips are optional",
+                                detail = stringResource(R.string.about_support_detail),
                                 icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(link.icon),
                                 onClick = { open(link.url) },
-                                describe = "Support Beanbook on ${link.name}, opens in your browser",
+                                describe = link.name,
                                 opens = true,
                             )
                         }
@@ -196,7 +195,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
 
-            io.github.pintofi.beanbook.app.ui.FolioHeading("This app")
+            io.github.pintofi.beanbook.app.ui.FolioHeading(stringResource(R.string.about_this_app))
             io.github.pintofi.beanbook.app.ui.FolioGroup {
                 item { io.github.pintofi.beanbook.app.ui.FolioRow(
                     title = stringResource(R.string.author),
@@ -207,7 +206,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                         title = stringResource(R.string.licence),
                         detail = "GPL-2.0-only",
                         onClick = onOpenLicences,
-                        describe = "Licence: GPL-2.0-only. Opens the full licence texts.",
+                        describe = stringResource(R.string.licence),
                         opens = true,
                     )
                 }
@@ -218,7 +217,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
             }
             // Said plainly rather than left to the licence text (GPL-2.0, sections 11-12).
             io.github.pintofi.beanbook.app.ui.FolioNote(
-                "Beanbook comes with no warranty, as its GPL-2.0 licence states. Keep backups of your ledger.",
+                stringResource(R.string.about_no_warranty),
             )
         }
     }

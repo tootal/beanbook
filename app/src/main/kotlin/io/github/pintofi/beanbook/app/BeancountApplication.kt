@@ -258,6 +258,19 @@ class BeancountApplication : Application() {
         RemoteState(filesDir.resolve("state"), appScope)
     }
 
+    /** Incremental one-way sync from a private GitHub repository into app-private storage. */
+    val gitHubSync: io.github.pintofi.beanbook.app.github.GitHubSyncController by lazy {
+        io.github.pintofi.beanbook.app.github.GitHubSyncController(
+            workspace = workspace,
+            stateDir = filesDir.resolve("state"),
+            scope = appScope,
+            onSynced = { projectId ->
+                projectsState.refresh()
+                projectsState.open(projectId)
+            },
+        )
+    }
+
     /**
      * Whether the running interpreter is behind the plugins and packages on disk.
      *
@@ -297,6 +310,7 @@ class BeancountApplication : Application() {
             currentPluginPolicy(),
             appScope,
             onEngineStale = engineRestart::markNeeded,
+            extraProjectDirs = { root -> gitHubSync.extraPythonDirsFor(root) },
         )
     }
 

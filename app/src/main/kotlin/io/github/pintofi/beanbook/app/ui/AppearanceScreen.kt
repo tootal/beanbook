@@ -51,6 +51,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import io.github.pintofi.beanbook.app.ui.theme.AppLanguage
+import io.github.pintofi.beanbook.app.ui.theme.LocaleHelper
+import io.github.pintofi.beanbook.app.ui.theme.findActivity
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.DarkColours
 import io.github.pintofi.beanbook.app.ui.theme.LightColours
@@ -81,7 +85,9 @@ fun AppearanceScreen(
 ) {
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
     FolioPage(modifier = Modifier.readableMeasureCentred()) {
-        FolioHeading("Theme")
+        LanguageSection()
+
+        FolioHeading(stringResource(R.string.appearance_theme))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -100,22 +106,30 @@ fun AppearanceScreen(
 
         // One place for colour, for the open project: dynamic colour, or a palette when it is off.
         val projectName = LocalAppearanceControls.current?.projectTitle
-        FolioHeading(if (projectName != null) "Colour for $projectName" else "Colour")
+        FolioHeading(
+            if (projectName != null) {
+                stringResource(R.string.appearance_colour_for, projectName)
+            } else {
+                stringResource(R.string.appearance_colour)
+            },
+        )
         FolioGroup {
             item {
                 if (dynamicColourSupported) {
+                    val dynamicLabel = stringResource(R.string.dynamic_colour)
+                    val dynamicDetail = stringResource(R.string.appearance_dynamic_detail)
                     FolioSwitchRow(
-                        title = stringResource(R.string.dynamic_colour),
-                        detail = "Take this ledger's accent colours from your wallpaper.",
+                        title = dynamicLabel,
+                        detail = dynamicDetail,
                         checked = dynamicColour,
                         onCheckedChange = onDynamicColour,
                         icon = Icons.Outlined.Palette,
-                        describe = "Dynamic colour. Take this ledger's accent colours from your wallpaper",
+                        describe = "$dynamicLabel. $dynamicDetail",
                     )
                 } else {
                     FolioRow(
                         title = stringResource(R.string.dynamic_colour),
-                        detail = "Dynamic colour needs Android 12 or newer. Choose an accent below.",
+                        detail = stringResource(R.string.appearance_dynamic_unsupported),
                         icon = Icons.Outlined.Palette,
                     )
                 }
@@ -130,23 +144,24 @@ fun AppearanceScreen(
 
         ReadingSection()
 
-        FolioHeading("Widgets")
+        FolioHeading(stringResource(R.string.appearance_widgets))
         FolioGroup {
             item {
+                val hideTitle = stringResource(R.string.hide_amounts_in_widgets)
                 FolioSwitchRow(
-                    title = stringResource(R.string.hide_amounts_in_widgets),
+                    title = hideTitle,
                     detail = stringResource(R.string.widgets_hide_detail),
                     checked = hideWidgetAmounts,
                     onCheckedChange = onHideWidgetAmounts,
                     icon = Icons.Outlined.VisibilityOff,
-                    describe = "Hide amounts in widgets",
+                    describe = hideTitle,
                 )
             }
         }
 
         // A preview, because a colour choice you cannot see the effect of is a colour choice
         // people make once and never revisit.
-        FolioHeading("Preview")
+        FolioHeading(stringResource(R.string.appearance_preview))
         FolioGroup {
             item {
                 FolioBody {
@@ -156,8 +171,8 @@ fun AppearanceScreen(
                     AmountRow("Expenses:Food:Groceries", "262.00", Color.Unspecified)
                     AmountRow("Assets:Bank:Checking", "-262.00", Color.Unspecified)
                     LedgerHairline()
-                    AmountRow("More than last month", "+40.00", BeancountTheme.ledger.positive)
-                    AmountRow("Less than last month", "-15.00", BeancountTheme.ledger.negative)
+                    AmountRow(stringResource(R.string.preview_more_last_month), "+40.00", BeancountTheme.ledger.positive)
+                    AmountRow(stringResource(R.string.preview_less_last_month), "-15.00", BeancountTheme.ledger.negative)
                 }
             }
         }
@@ -166,6 +181,39 @@ fun AppearanceScreen(
         )
     }
     }
+}
+
+@Composable
+private fun LanguageSection() {
+    val controls = LocalAppearanceControls.current ?: return
+    val selected by controls.settings.language.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val labels = mapOf(
+        AppLanguage.SYSTEM to stringResource(R.string.language_system),
+        AppLanguage.ZH_CN to stringResource(R.string.language_zh_cn),
+        AppLanguage.EN to stringResource(R.string.language_en),
+    )
+    FolioHeading(stringResource(R.string.appearance_language))
+    FolioGroup {
+        item {
+            FolioBody {
+                ConnectedChoiceRow(
+                    options = AppLanguage.entries,
+                    selected = selected,
+                    onSelect = { next ->
+                        if (next != selected) {
+                            controls.settings.setLanguage(next)
+                            controls.onChanged()
+                            LocaleHelper.syncPlatformLocales(context, next)
+                            context.findActivity()?.recreate()
+                        }
+                    },
+                    label = { labels[it] ?: it.name },
+                )
+            }
+        }
+    }
+    FolioNote(stringResource(R.string.appearance_language_note))
 }
 
 /** What the accent pickers read and change, handed down once rather than through every screen. */
@@ -189,8 +237,9 @@ private fun PaletteChoices() {
     val colours by controls.settings.projectColours.collectAsStateWithLifecycle()
     val selected = (colours[projectId] ?: controls.settings.colourOf(projectId)) as? ProjectColour.Palette
     FolioBody {
+        val targetName = controls.projectTitle ?: stringResource(R.string.appearance_this_ledger)
         Text(
-            "Accent for ${controls.projectTitle ?: "this ledger"}",
+            stringResource(R.string.appearance_accent_for, targetName),
             style = MaterialTheme.typography.titleSmall,
         )
         AccentChoices(selected = selected?.palette) {
@@ -209,46 +258,50 @@ private fun ReadingSection() {
         controls.settings.setComfort(next)
         controls.onChanged()
     }
-    FolioHeading("Reading")
+    FolioHeading(stringResource(R.string.appearance_reading))
     FolioGroup {
         item {
+            val title = stringResource(R.string.higher_contrast)
             FolioSwitchRow(
-                title = stringResource(R.string.higher_contrast),
-                detail = "Stronger text and rules than the app's own.",
+                title = title,
+                detail = stringResource(R.string.appearance_higher_contrast_detail),
                 checked = comfort.highContrast,
                 onCheckedChange = { change(comfort.copy(highContrast = it)) },
                 icon = Icons.Outlined.Contrast,
-                describe = "Higher contrast",
+                describe = title,
             )
         }
         item {
+            val title = stringResource(R.string.larger_figures)
             FolioSwitchRow(
-                title = stringResource(R.string.larger_figures),
-                detail = "Amounts a size larger than the system text size gives them.",
+                title = title,
+                detail = stringResource(R.string.appearance_larger_figures_detail),
                 checked = comfort.largeFigures,
                 onCheckedChange = { change(comfort.copy(largeFigures = it)) },
                 icon = Icons.Outlined.FormatSize,
-                describe = "Larger figures",
+                describe = title,
             )
         }
         item {
+            val title = stringResource(R.string.compact_rows)
             FolioSwitchRow(
-                title = stringResource(R.string.compact_rows),
+                title = title,
                 detail = stringResource(R.string.compact_rows_detail),
                 checked = comfort.compactRows,
                 onCheckedChange = { change(comfort.copy(compactRows = it)) },
                 icon = Icons.Outlined.ViewList,
-                describe = "Compact rows",
+                describe = title,
             )
         }
         item {
+            val title = stringResource(R.string.reduce_motion)
             FolioSwitchRow(
-                title = stringResource(R.string.reduce_motion),
-                detail = "No animation in the app, whatever the system's animation setting is.",
+                title = title,
+                detail = stringResource(R.string.appearance_reduce_motion_detail),
                 checked = comfort.reduceMotion,
                 onCheckedChange = { change(comfort.copy(reduceMotion = it)) },
                 icon = Icons.Outlined.MotionPhotosOff,
-                describe = "Reduce motion",
+                describe = title,
             )
         }
         item {
@@ -259,16 +312,18 @@ private fun ReadingSection() {
                     modifier = Modifier.selectableGroup(),
                 ) {
                     ChangeMarks.entries.forEach { marks ->
+                        val markLabel = changeMarksLabel(marks)
+                        val describe = stringResource(R.string.appearance_marking_changes_cd, markLabel)
                         androidx.compose.material3.FilterChip(
                             selected = comfort.changeMarks == marks,
                             onClick = { change(comfort.copy(changeMarks = marks)) },
-                            label = { Text(marks.label) },
-                            modifier = Modifier.semantics { contentDescription = "Marking changes: ${marks.label}" },
+                            label = { Text(markLabel) },
+                            modifier = Modifier.semantics { contentDescription = describe },
                         )
                     }
                 }
                 Text(
-                    comfort.changeMarks.detail,
+                    changeMarksDetail(comfort.changeMarks),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -288,10 +343,11 @@ private fun AccentChoices(selected: AccentPalette?, onSelect: (AccentPalette) ->
     ) {
         AccentPalette.entries.forEach { palette ->
             val picked = selected == palette
+            val label = accentPaletteLabel(palette)
             Column(
                 modifier = Modifier
                     .selectable(selected = picked, onClick = { onSelect(palette) }, role = Role.RadioButton)
-                    .semantics { contentDescription = "Accent: ${palette.label}" }
+                    .semantics { contentDescription = label }
                     .heightIn(min = 48.dp)
                     .widthIn(min = 56.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -315,7 +371,7 @@ private fun AccentChoices(selected: AccentPalette?, onSelect: (AccentPalette) ->
                         )
                     }
                 }
-                Text(palette.label, style = MaterialTheme.typography.labelSmall)
+                Text(label, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -334,10 +390,11 @@ private fun ThemeSwatch(
 ) {
     val light = LightColours
     val dark = DarkColours
+    val shortLabel = themeChoiceShortLabel(option)
     Column(
         modifier = modifier
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-            .semantics { contentDescription = "Theme: ${option.label}" }
+            .semantics { contentDescription = shortLabel }
             .heightIn(min = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
@@ -380,7 +437,7 @@ private fun ThemeSwatch(
                 )
             }
             Text(
-                if (option == ThemeChoice.SYSTEM) "System" else option.label,
+                shortLabel,
                 style = if (selected) {
                     MaterialTheme.typography.labelLargeEmphasized
                 } else {
@@ -428,4 +485,35 @@ private fun AmountRow(account: String, amount: String, colour: Color) {
         // it claims to preview.
         MoneyText(amount, color = colour)
     }
+}
+
+@Composable
+private fun changeMarksLabel(marks: ChangeMarks): String = when (marks) {
+    ChangeMarks.OFF -> stringResource(R.string.change_marks_off)
+    ChangeMarks.SUBTLE -> stringResource(R.string.change_marks_subtle)
+    ChangeMarks.CLEAR -> stringResource(R.string.change_marks_clear)
+}
+
+@Composable
+private fun changeMarksDetail(marks: ChangeMarks): String = when (marks) {
+    ChangeMarks.OFF -> stringResource(R.string.change_marks_off_detail)
+    ChangeMarks.SUBTLE -> stringResource(R.string.change_marks_subtle_detail)
+    ChangeMarks.CLEAR -> stringResource(R.string.change_marks_clear_detail)
+}
+
+@Composable
+private fun accentPaletteLabel(palette: AccentPalette): String = when (palette) {
+    AccentPalette.TEAL -> stringResource(R.string.accent_teal)
+    AccentPalette.INDIGO -> stringResource(R.string.accent_indigo)
+    AccentPalette.PLUM -> stringResource(R.string.accent_plum)
+    AccentPalette.OCHRE -> stringResource(R.string.accent_ochre)
+    AccentPalette.SLATE -> stringResource(R.string.accent_slate)
+}
+
+@Composable
+private fun themeChoiceShortLabel(option: ThemeChoice): String = when (option) {
+    ThemeChoice.SYSTEM -> stringResource(R.string.theme_system_short)
+    ThemeChoice.LIGHT -> stringResource(R.string.theme_light)
+    ThemeChoice.DARK -> stringResource(R.string.theme_dark)
+    ThemeChoice.BLACK -> stringResource(R.string.theme_black)
 }

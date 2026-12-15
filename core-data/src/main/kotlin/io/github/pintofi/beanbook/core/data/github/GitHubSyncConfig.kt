@@ -1,0 +1,150 @@
+package io.github.pintofi.beanbook.core.data.github
+
+import io.github.pintofi.beanbook.core.data.ProjectWorkspace
+
+/** Configuration for incremental one-way sync from a GitHub repository into app-private storage. */
+data class GitHubSyncConfig(
+    val repo: String,
+    val branch: String = "main",
+    val projectId: String = DEFAULT_PROJECT_ID,
+    val rootFile: String = DEFAULT_ROOT_FILE,
+    val excludePrefixes: List<String> = emptyList(),
+    val skipIncludes: List<String> = emptyList(),
+    val pythonDirs: List<String> = emptyList(),
+) {
+    /** Validates fields and returns `(owner, repoName)` or throws [IllegalArgumentException]. */
+    fun validatedOwnerAndRepo(): Pair<String, String> {
+        val trimmed = repo.trim()
+        require(REPO_REGEX.matches(trimmed)) {
+            "Repository must be in owner/repo format"
+        }
+        val parts = trimmed.split('/')
+        require(parts.size == 2 && parts[0] !in RESERVED_SEGMENTS && parts[1] !in RESERVED_SEGMENTS) {
+            "Invalid repository name"
+        }
+        val cleanBranch = branch.trim()
+        require(cleanBranch.isNotEmpty() && !cleanBranch.any { it.isWhitespace() } && ".." !in cleanBranch) {
+            "Branch must not be empty or contain spaces or '..'"
+        }
+        require(ProjectWorkspace.validRoot(rootFile.trim()) != null) {
+            "Root file must be a relative path inside the project"
+        }
+        require(pythonDirs.all { ProjectWorkspace.validRoot(it.trim()) != null }) {
+            "Python extension directories must be relative paths inside the project"
+        }
+        val cleanId = projectId.trim()
+        require(
+            cleanId.isNotEmpty() &&
+                cleanId.length <= MAX_PROJECT_ID_LENGTH &&
+                cleanId !in RESERVED_SEGMENTS &&
+                !cleanId.startsWith('.') &&
+                '/' !in cleanId &&
+                '\\' !in cleanId &&
+                '\u0000' !in cleanId,
+        ) {
+            "Project ID must be a valid folder name"
+        }
+        return parts[0] to parts[1]
+    }
+
+    companion object {
+        const val DEFAULT_PROJECT_ID = "github-ledger"
+        const val DEFAULT_ROOT_FILE = "index.bean"
+        const val FILTERED_ENTRY_FILE = ".beanbook-entry.bean"
+        private const val MAX_PROJECT_ID_LENGTH = 64
+        private val RESERVED_SEGMENTS = setOf(".", "..")
+        private val REPO_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+        /** Splits comma- or newline-separated user input into trimmed non-empty tokens. */
+        fun parseList(raw: String): List<String> =
+            raw.split(',', '\n', '\r')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+        /**
+         * Checks whether a repository relative path is safe and not excluded by [excludePrefixes].
+         *
+         * Entries beginning with `!` act as allowlist overrides for paths inside an excluded prefix.
+         */
+        fun shouldIncludePath(path: String, excludePrefixes: List<String>): Boolean {
+            if (!isSafeRelativePath(path)) return false
+            if (path == ".git" || path.startsWith(".git/")) return false
+            val (excludes, includes) = partitionPrefixes(excludePrefixes)
+            if (includes.any { matchesPrefix(path, it) }) return true
+            return excludes.none { matchesPrefix(path, it) }
+        }
+
+        /**
+         * Checks whether a repository directory [path] should be descended into during tree walks.
+         *
+         * Unlike [shouldIncludePath], an excluded directory is still traversed when a `!` override
+         * targets a file or subdirectory beneath it.
+         */
+        fun shouldTraverseDirectory(path: String, excludePrefixes: List<String>): Boolean {
+            if (shouldIncludePath(path, excludePrefixes)) return true
+            if (!isSafeRelativePath(path) || path == ".git" || path.startsWith(".git/")) return false
+            val (_, includes) = partitionPrefixes(excludePrefixes)
+            return includes.any { it.startsWith("$path/") }
+        }
+
+        private fun partitionPrefixes(rawPrefixes: List<String>): Pair<List<String>, List<String>> {
+            val excludes = ArrayList<String>()
+            val includes = ArrayList<String>()
+            for (raw in rawPrefixes) {
+                val trimmed = raw.trim()
+                if (trimmed.startsWith('!')) {
+                    val clean = trimmed.drop(1).trim().trim('/')
+                    if (clean.isNotEmpty()) includes.add(clean)
+                } else {
+                    val clean = trimmed.trim('/')
+                    if (clean.isNotEmpty()) excludes.add(clean)
+                }
+            }
+            return excludes to includes
+        }
+
+        private fun matchesPrefix(path: String, prefix: String): Boolean =
+            path == prefix || path.startsWith("$prefix/")
+
+        /** Checks whether [path] is a normalized safe relative path without traversal or control chars. */
+        fun isSafeRelativePath(path: String): Boolean {
+            if (path.isEmpty() || path.startsWith('/') || '\\' in path || '\u0000' in path) return false
+            val segments = path.split('/')
+            return segments.none { it.isEmpty() || it == "." || it == ".." }
+        }
+
+        /**
+         * Comments out `include "..."` lines whose target matches any entry in [skipIncludes],
+         * preserving `\n` line endings for the generated mobile entry file.
+         */
+        fun buildFilteredEntry(originalText: String, skipIncludes: List<String>): String {
+            val patterns = skipIncludes.map { it.trim() }.filter { it.isNotEmpty() }
+            if (patterns.isEmpty()) return originalText
+            val lines = originalText.replace("\r\n", "\n").split('\n')
+            val out = lines.map { line ->
+                val match = INCLUDE_LINE.matchEntire(line)
+                if (match != null) {
+                    val target = match.groupValues[1]
+                    if (patterns.any { pattern -> matchesInclude(target, pattern) }) {
+                        "; [github-sync skipped] $line"
+                    } else {
+                        line
+                    }
+                } else {
+                    line
+                }
+            }
+            return out.joinToString("\n")
+        }
+
+        private fun matchesInclude(target: String, pattern: String): Boolean {
+            val cleanTarget = target.trim().removePrefix("./")
+            val cleanPattern = pattern.trim().removePrefix("./")
+            if (cleanTarget == cleanPattern) return true
+            val prefix = cleanPattern.trimEnd('/')
+            return cleanTarget.startsWith("$prefix/")
+        }
+
+        private val INCLUDE_LINE = Regex("""^\s*include\s+"([^"]+)"(?:\s*;.*)?\s*$""")
+    }
+}

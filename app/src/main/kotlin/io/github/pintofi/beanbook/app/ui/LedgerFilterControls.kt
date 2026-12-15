@@ -120,14 +120,24 @@ internal fun EntryFilterBar(
  */
 @Composable
 internal fun FiltersButton(active: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val describe = if (active == 0) "Filters: period, text, tags, amount and account" else "Filters, $active on"
+    val describe = if (active == 0) {
+        stringResource(R.string.filters_cd_none)
+    } else {
+        stringResource(R.string.filters_cd_active, active)
+    }
     val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         androidx.compose.material3.Icon(
             androidx.compose.material.icons.Icons.Filled.Tune,
             contentDescription = null,
             modifier = Modifier.padding(end = Measure.tight),
         )
-        Text(if (active == 0) "Filters" else "Filters · $active")
+        Text(
+            if (active == 0) {
+                stringResource(R.string.filters_label)
+            } else {
+                stringResource(R.string.filters_active, stringResource(R.string.filters_label), active)
+            },
+        )
     }
     if (active == 0) {
         androidx.compose.material3.OutlinedButton(
@@ -198,84 +208,69 @@ internal fun FiltersSheet(
             verticalArrangement = Arrangement.spacedBy(Measure.snug),
         ) {
             Text(
-                "Filters",
+                stringResource(R.string.filters_label),
                 style = MaterialTheme.typography.titleLargeEmphasized,
                 modifier = Modifier.semantics { heading() },
             )
-            FolioNote("Home, Journal and Balances share these filters.")
-            FolioHeading("Period")
+            FolioNote(stringResource(R.string.filters_shared_note))
+            FolioHeading(stringResource(R.string.filters_period_heading))
             FilterField(
                 value = draft.time,
                 onValueChange = { draft = draft.copy(time = it) },
                 label = stringResource(R.string.time),
-                describe = "Filter by period",
+                describe = stringResource(R.string.time),
                 placeholder = "2020-03",
             )
-            FolioNote(
-                "Fava's time filter: 2020, 2020-03, 2020-Q1, FY2020, month-1 or 2020-01-15 to 2020-03-10. " +
-                    "A period shows what each account held at its end, with earlier history carried in.",
-            )
-            FolioHeading("Text, tags and links")
+            FolioNote(stringResource(R.string.filters_period_note))
+            FolioHeading(stringResource(R.string.filters_text_heading))
             FilterField(
                 value = draft.text,
                 onValueChange = { draft = draft.copy(text = it) },
                 label = stringResource(R.string.text),
-                describe = "Filter by text",
+                describe = stringResource(R.string.text),
                 placeholder = stringResource(R.string.grocer),
             )
-            FolioNote("Searches payees, descriptions and notes. A comma means or.")
+            FolioNote(stringResource(R.string.filters_text_note))
             SuggestingField(
                 value = draft.tags,
                 onValueChange = { draft = draft.copy(tags = it) },
                 label = stringResource(R.string.tags_and_links),
                 suggestions = tagSuggestions,
-                describe = "Filter by tags or links",
+                describe = stringResource(R.string.tags_and_links),
                 placeholder = stringResource(R.string.trip_reimbursed_invoice_4411),
                 modifier = Modifier.fillMaxWidth(),
             )
-            FolioNote(
-                "#tag and ^link, a minus to leave out, a comma for or, parentheses to group, any(account:Food).",
-            )
-            FolioHeading("Amount")
+            FolioNote(stringResource(R.string.filters_tags_note))
+            FolioHeading(stringResource(R.string.filters_amount_heading))
             FilterField(
                 value = draft.amount,
                 onValueChange = { draft = draft.copy(amount = it) },
                 label = stringResource(R.string.amount),
-                describe = "Filter by amount",
+                describe = stringResource(R.string.amount),
                 placeholder = ">=100 <500",
             )
-            FolioNote(
-                "Fava's amount filter: >100, >=100, <50, <=50 or =12.5 (a minus sign ahead of it leaves it out, as " +
-                    "in -=12.5). A space means and, a comma or, and parentheses group. An entry is kept when any of " +
-                    "its postings fits; any(account:Food >20) asks about one account.",
-            )
-            FolioHeading("Account")
+            FolioNote(stringResource(R.string.filters_amount_note))
+            FolioHeading(stringResource(R.string.filters_account_heading))
             SuggestingField(
                 value = accountDraft,
                 onValueChange = { accountDraft = it },
                 label = stringResource(R.string.account),
                 suggestions = accountSuggestions,
-                describe = "Filter by account",
+                describe = stringResource(R.string.account),
                 placeholder = stringResource(R.string.expenses_food),
                 matcher = AccountSuggestions::matching,
                 modifier = Modifier.fillMaxWidth(),
             )
-            FolioNote(
-                "Lists only entries with a posting to an account whose name contains this, and Balances lists only " +
-                    "those accounts. Figures stay as they are.",
-            )
-            FolioHeading("Search")
+            FolioNote(stringResource(R.string.filters_account_note))
+            FolioHeading(stringResource(R.string.filters_search_heading))
             FilterField(
                 value = query,
                 onValueChange = onQuery,
                 label = stringResource(R.string.search_entries),
-                describe = "Search entries in the sheet",
+                describe = stringResource(R.string.search_entries),
                 placeholder = stringResource(R.string.date_payee_account_amount),
             )
-            FolioNote(
-                "Narrows the entries listed by any word. Then figures are worked out again " +
-                    "from those entries, at cost.",
-            )
+            FolioNote(stringResource(R.string.filters_search_note))
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = Measure.gap),
                 horizontalArrangement = Arrangement.End,

@@ -53,6 +53,15 @@ import io.github.pintofi.beanbook.core.engine.ReportPath
  */
 class MainActivity : ComponentActivity() {
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        val lang = io.github.pintofi.beanbook.app.ui.theme.ThemeSettings.readLanguage(
+            newBase.filesDir.resolve("state"),
+        )
+        super.attachBaseContext(
+            io.github.pintofi.beanbook.app.ui.theme.LocaleHelper.wrapContext(newBase, lang),
+        )
+    }
+
     override fun onResume() {
         super.onResume()
         // Mirroring is two ways, and only one of them had a trigger: a pass ran after a
@@ -389,6 +398,7 @@ class MainActivity : ComponentActivity() {
         // depending on which Android is running it. The clearance itself comes from
         // safeDrawingPadding at the root, not from here.
         enableEdgeToEdge()
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
 
         val app = application as BeancountApplication
 
@@ -549,8 +559,46 @@ class MainActivity : ComponentActivity() {
                     val scriptOutcome by app.scriptRunner.outcome.collectAsStateWithLifecycle()
                     val scriptMessage by app.scriptRunner.message.collectAsStateWithLifecycle()
                     val savedScripts by app.scriptRunner.saved.collectAsStateWithLifecycle()
+                    val gitHubSyncState by app.gitHubSync.state.collectAsStateWithLifecycle()
+                    val syncedEvent by app.gitHubSync.syncedEvent.collectAsStateWithLifecycle()
+                    var handledSyncAt by androidx.compose.runtime.saveable.rememberSaveable {
+                        androidx.compose.runtime.mutableStateOf<Long?>(null)
+                    }
+                    var onboardingGitHubSync by androidx.compose.runtime.saveable.rememberSaveable {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
+                    androidx.compose.runtime.LaunchedEffect(syncedEvent) {
+                        val event = syncedEvent ?: return@LaunchedEffect
+                        if (event.second != handledSyncAt) {
+                            handledSyncAt = event.second
+                            onboardingGitHubSync = false
+                            openProject(app, event.first)
+                            app.engineManager.restart()
+                        }
+                    }
+                    val gitHubSyncUi = io.github.pintofi.beanbook.app.ui.GitHubSyncUi(
+                        state = gitHubSyncState,
+                        onSaveConfig = { app.gitHubSync.saveConfig(it) },
+                        onSaveToken = { app.gitHubSync.saveToken(it) },
+                        onClearToken = { app.gitHubSync.clearToken() },
+                        onSyncNow = { app.gitHubSync.syncNow(it) },
+                    )
 
                     if (activeId == null || addingLedger) {
+                        if (onboardingGitHubSync) {
+                            androidx.activity.compose.BackHandler { onboardingGitHubSync = false }
+                            io.github.pintofi.beanbook.app.ui.GitHubSyncScreen(
+                                uiState = gitHubSyncUi.state,
+                                onSaveConfig = gitHubSyncUi.onSaveConfig,
+                                onSaveToken = gitHubSyncUi.onSaveToken,
+                                onClearToken = gitHubSyncUi.onClearToken,
+                                onSyncNow = gitHubSyncUi.onSyncNow,
+                                showTopBack = true,
+                                onBack = { onboardingGitHubSync = false },
+                                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                            )
+                            return@Surface
+                        }
                         // No project yet, or one is being added: onboarding, not an empty ledger screen.
                         // Outside the Scaffold, so it takes the insets itself. This is the
                         // first screen anybody sees and the one where the title once sat
@@ -559,7 +607,7 @@ class MainActivity : ComponentActivity() {
                             setup = app.newLedgerSetup,
                             modifier = Modifier.safeDrawingPadding(),
                             themeChoice = themeChoice,
-                            actions = setupActions(app),
+                            actions = setupActions(app, onOpenGitHubSync = { onboardingGitHubSync = true }),
                             busyMessage = projectMessage,
                             remoteNote = remoteNote(app, remoteStatus, remoteMessage),
                             trash = app.projectsState.trashUi(trashedProjects) { openProject(app, it) },
@@ -629,6 +677,7 @@ class MainActivity : ComponentActivity() {
                         backup = backupUi(app, activeId, pendingRestore, passphraseNeeded, backupMessage),
                         mirror = mirrorUi(app, activeId, mirrorConflicts, mirrorStatus, mirrorMessage),
                         remote = remoteUi(app, remoteStatus, remoteCapabilities, remotePending != null, remoteMessage),
+                        githubSync = gitHubSyncUi,
                         themeChoice = themeChoice,
                         dynamicColour = dynamicColour,
                         // The widgets are drawn in these colours too, and nothing else

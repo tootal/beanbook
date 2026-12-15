@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
@@ -310,24 +311,36 @@ fun JournalScreen(
                 .padding(horizontal = Measure.gutter, vertical = Measure.snug),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val cancelSelCd = stringResource(R.string.journal_cancel_selection_cd)
+            val deleteSelCd = stringResource(R.string.journal_delete_selected_cd)
             IconButton(
                 onClick = { picked = emptySet() },
-                modifier = Modifier.semantics { contentDescription = "Cancel selection" },
+                modifier = Modifier.semantics { contentDescription = cancelSelCd },
             ) { Icon(Icons.Filled.Close, contentDescription = null) }
             Text(
-                "${picked.size} selected",
+                stringResource(R.string.journal_selected_count, picked.size),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
             )
             OutlinedButton(
                 onClick = { confirmingDelete = true },
-                modifier = Modifier.semantics { contentDescription = "Delete the selected entries" },
+                modifier = Modifier.semantics { contentDescription = deleteSelCd },
             ) { Text(stringResource(R.string.delete)) }
         }
     } else {
     EntryFilterBar(snapshot)
-    BasisChoice(describe = { "Show amounts ${it.label}" })
+    val basisLabels = mapOf(
+        Valuation.UNITS to stringResource(R.string.valuation_units),
+        Valuation.COST to stringResource(R.string.valuation_at_cost),
+        Valuation.VALUE to stringResource(R.string.valuation_market_value),
+    )
+    val amountBasisCd = mapOf(
+        Valuation.UNITS to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.UNITS]!!),
+        Valuation.COST to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.COST]!!),
+        Valuation.VALUE to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.VALUE]!!),
+    )
+    BasisChoice(describe = { amountBasisCd[it] ?: "Show amounts ${it.label}" })
     }
 
     if (confirmingDelete) {
@@ -335,7 +348,7 @@ fun JournalScreen(
         val count = chosen.size
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmingDelete = false },
-            title = { Text(if (count == 1) "Delete 1 entry?" else "Delete $count entries?") },
+            title = { Text(pluralStringResource(R.plurals.journal_delete_title, count, count)) },
             text = {
                 // Which ones, by date, words and first figure (device audit 2026-10-10): "Delete 1
                 // entry?" alone asked a person to remember what they had selected.
@@ -348,17 +361,13 @@ fun JournalScreen(
                     }
                     if (count > DELETE_NAMED) {
                         Text(
-                            "and ${count - DELETE_NAMED} more",
+                            stringResource(R.string.journal_delete_more, count - DELETE_NAMED),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Text(
-                        if (count == 1) {
-                            "It is removed from your ledger files."
-                        } else {
-                            "They are removed from your ledger files."
-                        },
+                        pluralStringResource(R.plurals.journal_delete_note, count),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -400,9 +409,8 @@ fun JournalScreen(
                 JournalFilterChips(chosen = filter, onChoose = { filter = it })
                 val note = when {
                     snapshot.errors.isEmpty() -> null
-                    count == 0 -> "No error is on a single entry; they are listed above."
-                    count == 1 -> "1 error is on an entry."
-                    else -> "$count errors are on entries."
+                    count == 0 -> stringResource(R.string.journal_errors_none_on_entry)
+                    else -> pluralStringResource(R.plurals.journal_errors_on_entry, count, count)
                 }
                 if (note != null) {
                     Text(
@@ -419,7 +427,7 @@ fun JournalScreen(
             item {
                 EmptyState(
                     title = stringResource(R.string.no_entries_match_these_filters),
-                    detail = "Turn a filter off to see more.",
+                    detail = stringResource(R.string.journal_filters_empty_detail),
                     art = EmptyArt.SEARCH,
                     modifier = Modifier.padding(horizontal = Measure.gutter),
                 )
@@ -428,8 +436,8 @@ fun JournalScreen(
         if (found.isEmpty() && query.isNotBlank()) {
             item {
                 EmptyState(
-                    title = "Nothing matches \"$query\"",
-                    detail = "Every word has to appear somewhere in the entry. Try fewer of them.",
+                    title = stringResource(R.string.journal_search_empty_title, query),
+                    detail = stringResource(R.string.journal_search_empty_detail),
                     art = EmptyArt.SEARCH,
                     modifier = Modifier.padding(horizontal = Measure.gutter),
                 )
@@ -450,7 +458,7 @@ fun JournalScreen(
                 ) {
                     EmptyState(
                         title = stringResource(R.string.no_transactions_yet),
-                        detail = "Tap + to write your first one.",
+                        detail = stringResource(R.string.journal_empty_detail),
                         art = EmptyArt.SHEET,
                     )
                 }
@@ -498,7 +506,7 @@ fun JournalScreen(
                     shown = (shown + JOURNAL_PAGE).coerceAtMost(found.size)
                 }
                 Text(
-                    text = "$remaining older " + if (remaining == 1) "entry" else "entries",
+                    text = pluralStringResource(R.plurals.journal_older_entries, remaining, remaining),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -575,7 +583,7 @@ private fun JournalRow(
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = "Select",
+                onLongClickLabel = stringResource(R.string.journal_select_action),
                 interactionSource = interactions,
                 indication = androidx.compose.material3.ripple(),
             )
@@ -627,7 +635,7 @@ private fun JournalRow(
             // one, next to the mark, so a page of entries stays a page of entries.
             if (errors.isNotEmpty()) {
                 Text(
-                    text = if (errors.size == 1) "Has an error" else "Has ${errors.size} errors",
+                    text = pluralStringResource(R.plurals.journal_has_error, errors.size, errors.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = Measure.tight),
@@ -656,7 +664,7 @@ private fun JournalRow(
                 // pennant says "marked", this says by what.
                 if (mark == LedgerMark.FLAGGED) {
                     Text(
-                        "Flag ${entry.flag}",
+                        stringResource(R.string.journal_flag_prefix, entry.flag.orEmpty()),
                         style = MaterialTheme.typography.labelSmall,
                         color = BeancountTheme.ledger.flagged,
                         modifier = Modifier.padding(start = Measure.gap),
@@ -666,11 +674,11 @@ private fun JournalRow(
                 // item, and the document itself belongs on the detail screen.
                 if (entry.linkedDocuments.isNotEmpty()) {
                     Text(
-                        if (entry.linkedDocuments.size == 1) {
-                            "Has a document"
-                        } else {
-                            "Has ${entry.linkedDocuments.size} documents"
-                        },
+                        pluralStringResource(
+                            R.plurals.journal_has_document,
+                            entry.linkedDocuments.size,
+                            entry.linkedDocuments.size,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = BeancountTheme.ledger.rule,
                         modifier = Modifier.padding(start = Measure.gap),
@@ -758,7 +766,7 @@ private fun JournalRow(
 @Composable
 fun ErrorBanner(errors: List<LedgerError>, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val count = if (errors.size == 1) "1 error in this ledger" else "${errors.size} errors in this ledger"
+    val count = pluralStringResource(R.plurals.journal_error_banner_count, errors.size, errors.size)
 
     // A notice, inset and rounded like every other time the app speaks,
     // with the attention mark leading and the count in the error colour. It was a full-width
@@ -810,7 +818,7 @@ fun ErrorBanner(errors: List<LedgerError>, modifier: Modifier = Modifier) {
             }
             if (errors.size > 5) {
                 Text(
-                    text = "and ${errors.size - 5} more",
+                    text = stringResource(R.string.journal_and_more, errors.size - 5),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = 4.dp, start = Measure.stamp + Measure.gap),

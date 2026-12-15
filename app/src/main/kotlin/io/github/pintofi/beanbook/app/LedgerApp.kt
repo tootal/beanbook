@@ -76,22 +76,26 @@ import androidx.compose.foundation.background
 // composable in the app. Nothing moved here changed except visibility: a top-level `private`
 // is file-scoped in Kotlin, so what these files share had to become `internal`.
 /** The sections of the More hub. Projects first: it is the one people look for. */
-internal enum class MoreSection(val label: String) {
-    PROJECTS("Ledgers"),
-    FILES("Files"),
-    ACCOUNTS("Accounts"),
-    ENTRY_FILES("Entry files"),
-    DOCUMENTS("Documents"),
-    BACKUP("Backup"),
-    MIRROR("Mirror"),
-    REMOTE("Remote"),
-    SHARING("Share on Wi-Fi"),
-    PLUGINS("Plugins"),
-    APPEARANCE("Appearance"),
-    SCRIPTS("Scripts"),
-    LICENCES("Licences"),
-    DIAGNOSTICS("Diagnostics"),
-    ABOUT("About"),
+internal enum class MoreSection(
+    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+) {
+    PROJECTS("Ledgers", R.string.more_section_projects),
+    FILES("Files", R.string.more_section_files),
+    ACCOUNTS("Accounts", R.string.more_section_accounts),
+    ENTRY_FILES("Entry files", R.string.more_section_entry_files),
+    DOCUMENTS("Documents", R.string.more_section_documents),
+    BACKUP("Backup", R.string.more_section_backup),
+    MIRROR("Mirror", R.string.more_section_mirror),
+    GITHUB_SYNC("GitHub Sync", R.string.more_section_github_sync),
+    REMOTE("Remote", R.string.more_section_remote),
+    SHARING("Share on Wi-Fi", R.string.more_section_sharing),
+    PLUGINS("Plugins", R.string.more_section_plugins),
+    APPEARANCE("Appearance", R.string.more_section_appearance),
+    SCRIPTS("Scripts", R.string.more_section_scripts),
+    LICENCES("Licences", R.string.more_section_licences),
+    DIAGNOSTICS("Diagnostics", R.string.more_section_diagnostics),
+    ABOUT("About", R.string.more_section_about),
 }
 
 /**
@@ -136,14 +140,18 @@ internal fun showsAddAction(selected: Surface, adding: Boolean, hasLedger: Boole
  * navigation bar, which is for destinations. Removing it is also what brings the bar to the
  * five destinations Material asks for.
  */
-internal enum class Surface(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    HOME("Home", Icons.Outlined.Home),
-    JOURNAL("Journal", Icons.AutoMirrored.Outlined.List),
-    BALANCES("Balances", Icons.Outlined.AccountBalance),
-    REPORTS("Reports", Icons.Outlined.BarChart),
+internal enum class Surface(
+    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+) {
+    HOME("Home", R.string.nav_home, Icons.Outlined.Home),
+    JOURNAL("Journal", R.string.nav_journal, Icons.AutoMirrored.Outlined.List),
+    BALANCES("Balances", R.string.nav_balances, Icons.Outlined.AccountBalance),
+    REPORTS("Reports", R.string.nav_reports, Icons.Outlined.BarChart),
     // The hub docs/ux.md 2 asks for: documents now, backup and settings as they arrive.
     // Projects lives here rather than in the bar so six destinations still fit a phone.
-    MORE("More", Icons.Outlined.MoreHoriz),
+    MORE("More", R.string.nav_more, Icons.Outlined.MoreHoriz),
 }
 
 /**
@@ -217,6 +225,7 @@ internal fun LedgerApp(
     backup: io.github.pintofi.beanbook.app.ui.BackupUi,
     mirror: io.github.pintofi.beanbook.app.ui.MirrorUi,
     remote: io.github.pintofi.beanbook.app.ui.RemoteUi,
+    githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi? = null,
     themeChoice: io.github.pintofi.beanbook.app.ui.theme.ThemeChoice,
     dynamicColour: Boolean,
     onThemeChoice: (io.github.pintofi.beanbook.app.ui.theme.ThemeChoice) -> Unit,
@@ -505,10 +514,10 @@ internal fun LedgerApp(
             LedgerTopBar(
                 projectName = projects.firstOrNull { it.id == activeProjectId }?.title
                     ?: ledger?.title
-                    ?: "Beanbook",
-                health = ledgerHealth(engineStatus, ledger),
+                    ?: stringResource(R.string.beanbook),
+                health = ledgerHealthText(engineStatus, ledger),
                 healthy = ledgerHealthy(ledger),
-                sectionTitle = if (selected == Surface.MORE) moreSection?.label else null,
+                sectionTitle = if (selected == Surface.MORE) moreSection?.let { stringResource(it.labelRes) } else null,
                 adding = adding,
                 editing = adding && editSession != null,
                 help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
@@ -624,6 +633,7 @@ internal fun LedgerApp(
                 backup = backup,
                 mirror = mirror,
                 remote = remote,
+                githubSync = githubSync,
                 themeChoice = themeChoice,
                 dynamicColour = dynamicColour,
                 onThemeChoice = onThemeChoice,
@@ -722,9 +732,18 @@ internal fun LedgerApp(
     }
 
     confirmingLeave?.let { leave ->
+        val leaveCd = stringResource(
+            if (editSession != null) R.string.discard_changes_cd else R.string.discard_entry_cd,
+        )
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmingLeave = null },
-            title = { Text(if (editSession != null) "Discard your changes?" else "Discard this entry?") },
+            title = {
+                Text(
+                    stringResource(
+                        if (editSession != null) R.string.discard_changes_title else R.string.discard_entry_title,
+                    ),
+                )
+            },
             text = {
                 Text(
                     if (editSession != null) {
@@ -746,13 +765,7 @@ internal fun LedgerApp(
                         if (editSession == null) entryDraft?.onDiscard?.invoke()
                         leave()
                     },
-                    modifier = Modifier.semantics {
-                        contentDescription = if (editSession != null) {
-                            "Discard your changes and leave the form"
-                        } else {
-                            "Discard the entry and leave the form"
-                        }
-                    },
+                    modifier = Modifier.semantics { contentDescription = leaveCd },
                 ) { Text(stringResource(R.string.discard)) }
             },
             dismissButton = {

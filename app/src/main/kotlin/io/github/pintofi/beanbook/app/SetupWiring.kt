@@ -34,7 +34,10 @@ private fun MainActivity.createLedger(app: BeancountApplication, draft: SetupDra
     }
 }
 
-internal fun MainActivity.setupActions(app: BeancountApplication): SetupActions {
+internal fun MainActivity.setupActions(
+    app: BeancountApplication,
+    onOpenGitHubSync: (() -> Unit)? = null,
+): SetupActions {
     val setup = app.newLedgerSetup
     return SetupActions(
         onCreate = { createLedger(app, setup.draft.value) },
@@ -64,6 +67,7 @@ internal fun MainActivity.setupActions(app: BeancountApplication): SetupActions 
             openProject(app, id)
             if (addEntry) route(OpenPage.ADD)
         },
+        onOpenGitHubSync = onOpenGitHubSync,
     )
 }
 

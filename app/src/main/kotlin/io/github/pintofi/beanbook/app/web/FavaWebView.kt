@@ -576,7 +576,7 @@ private fun ReportLoading() {
         // Still when animations are off (LedgerProgressRule).
         io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
         androidx.compose.material3.Text(
-            "Drawing the report…",
+            stringResource(R.string.drawing_report),
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -645,7 +645,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(busy: Bool
                     color = androidx.compose.material3.MaterialTheme.colorScheme.inverseOnSurface,
                 )
                 androidx.compose.material3.Text(
-                    "Drawing the report…",
+                    stringResource(R.string.drawing_report),
                     style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
                 )
             }

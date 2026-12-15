@@ -41,6 +41,11 @@ class ThemeSettings(stateDir: File) {
     /** The reading-comfort options: contrast, figure size, row density, motion, and how changes are marked. */
     val comfort: StateFlow<Comfort> = _comfort.asStateFlow()
 
+    private val _language = MutableStateFlow(AppLanguage.SYSTEM)
+
+    /** Display language chosen in Appearance; [AppLanguage.SYSTEM] follows Android's locale. */
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
     init {
         load()
     }
@@ -52,6 +57,7 @@ class ThemeSettings(stateDir: File) {
     fun reload() {
         _choice.value = ThemeChoice.SYSTEM
         _comfort.value = Comfort()
+        _language.value = AppLanguage.SYSTEM
         defaultColour = ProjectColour.Dynamic
         _projectColours.value = emptyMap()
         load()
@@ -94,6 +100,7 @@ class ThemeSettings(stateDir: File) {
                 key == "changes" ->
                     _comfort.value = _comfort.value.copy(changeMarks = ChangeMarks.named(value) ?: ChangeMarks.SUBTLE)
                 key == "accent" -> accent = AccentPalette.named(value) ?: AccentPalette.TEAL
+                key == "language" -> _language.value = AppLanguage.named(value) ?: AppLanguage.SYSTEM
                 key.startsWith(PROJECT_PREFIX) ->
                     colourNamed(value)?.let { projects[key.removePrefix(PROJECT_PREFIX)] = it }
             }
@@ -118,6 +125,11 @@ class ThemeSettings(stateDir: File) {
         write()
     }
 
+    fun setLanguage(language: AppLanguage) {
+        _language.value = language
+        write()
+    }
+
     /** Gives [projectId] its colour: the wallpaper's, or one of the palettes. */
     fun setProjectColour(projectId: String, colour: ProjectColour) {
         _projectColours.value = _projectColours.value + (projectId to colour)
@@ -139,6 +151,7 @@ class ThemeSettings(stateDir: File) {
                 appendLine("rows=${if (comfort.compactRows) "compact" else "comfortable"}")
                 appendLine("motion=${if (comfort.reduceMotion) "reduced" else "system"}")
                 appendLine("changes=${comfort.changeMarks.name}")
+                appendLine("language=${_language.value.name}")
                 _projectColours.value.toSortedMap().forEach { (id, colour) ->
                     val name = if (colour is ProjectColour.Palette) colour.palette.name else DYNAMIC
                     appendLine("$PROJECT_PREFIX$id=$name")
@@ -148,8 +161,20 @@ class ThemeSettings(stateDir: File) {
         }
     }
 
-    private companion object {
-        const val PROJECT_PREFIX = "project."
-        const val DYNAMIC = "DYNAMIC"
+    companion object {
+        private const val PROJECT_PREFIX = "project."
+        private const val DYNAMIC = "DYNAMIC"
+        private const val APPEARANCE_FILE = "appearance"
+
+        /** Synchronously reads the persisted language choice for `Activity.attachBaseContext`. */
+        fun readLanguage(stateDir: File): AppLanguage = runCatching {
+            val f = File(stateDir, APPEARANCE_FILE)
+            if (!f.isFile) return@runCatching AppLanguage.SYSTEM
+            val value = f.readLines()
+                .firstOrNull { it.substringBefore('=').trim() == "language" }
+                ?.substringAfter('=', "")
+                ?.trim()
+            AppLanguage.named(value) ?: AppLanguage.SYSTEM
+        }.getOrDefault(AppLanguage.SYSTEM)
     }
 }

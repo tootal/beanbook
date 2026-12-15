@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.material3.OutlinedButton
@@ -79,7 +80,7 @@ internal fun RemoteReportProblem(message: String, modifier: Modifier = Modifier)
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
         androidx.compose.material3.Text(
-            "Reports could not be loaded",
+            stringResource(R.string.reports_load_failed),
             style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
         )
         androidx.compose.material3.Text(
@@ -143,6 +144,7 @@ internal fun LedgerTopBar(
             // The caret is what says the title is a control; the description says what
             // tapping it does, so nothing depends on noticing the caret.
             val switchable = !adding && sectionTitle == null
+            val switchCd = stringResource(R.string.nav_switch_ledger_cd, projectName)
             Row(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 modifier = if (switchable) {
@@ -152,7 +154,7 @@ internal fun LedgerTopBar(
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 8.dp)
                         .semantics(mergeDescendants = true) {
-                            contentDescription = "Switch ledger. Currently open: $projectName"
+                            contentDescription = switchCd
                         }
                 } else {
                     Modifier
@@ -173,8 +175,8 @@ internal fun LedgerTopBar(
                     // back, so the bar and the page are telling the same story.
                     io.github.pintofi.beanbook.app.ui.LedgerContent(
                         targetState = when {
-                            editing -> "Edit entry"
-                            adding -> "New entry"
+                            editing -> stringResource(R.string.edit_entry)
+                            adding -> stringResource(R.string.new_entry)
                             sectionTitle != null -> sectionTitle
                             else -> projectName
                         },
@@ -231,11 +233,13 @@ internal fun LedgerTopBar(
                 label = stringResource(R.string.navigationicon),
                 move = { _, _ -> io.github.pintofi.beanbook.app.ui.Move.none },
             ) { affordance ->
+                val closeEntryCd = stringResource(R.string.nav_close_entry_cd)
+                val backMoreCd = stringResource(R.string.nav_back_to_more_cd)
                 when (affordance) {
                     NavigationAffordance.CLOSE -> IconButton(
                         onClick = onBack,
                         modifier = Modifier.semantics {
-                            contentDescription = "Close the entry form"
+                            contentDescription = closeEntryCd
                         },
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = null)
@@ -245,7 +249,7 @@ internal fun LedgerTopBar(
                     // so it points the other way in a right-to-left layout.
                     NavigationAffordance.BACK -> IconButton(
                         onClick = onBack,
-                        modifier = Modifier.semantics { contentDescription = "Back to More" },
+                        modifier = Modifier.semantics { contentDescription = backMoreCd },
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
@@ -290,12 +294,13 @@ private fun HelpAction(help: io.github.pintofi.beanbook.app.about.HelpLink) {
 private fun HealthRule(healthy: Boolean) {
     val ledger = io.github.pintofi.beanbook.app.ui.theme.BeancountTheme.ledger
     val colour = if (healthy) ledger.rule else ledger.pending
+    val ruleCd = stringResource(if (healthy) R.string.nav_in_balance_cd else R.string.nav_needs_attention_cd)
     androidx.compose.foundation.Canvas(
         modifier = Modifier
             .width(14.dp)
             .androidHeight()
             .semantics {
-                contentDescription = if (healthy) "In balance" else "Needs attention"
+                contentDescription = ruleCd
             },
     ) {
         val thickness = 2.5.dp.toPx()
@@ -327,6 +332,26 @@ private fun Modifier.androidHeight(): Modifier = this.then(Modifier.height(20.dp
  * halfway through typing an entry in the raw editor — so they are reported as a count, in
  * the same quiet line as everything else, and never as an error screen (docs/ux.md §2).
  */
+/** Localized version of [ledgerHealth] for the Compose top app bar. */
+@Composable
+internal fun ledgerHealthText(status: EngineStatus, ledger: LedgerSnapshot?): String = when {
+    ledger == null && status is EngineStatus.Failed -> stringResource(R.string.could_not_read_ledger)
+    ledger == null -> stringResource(R.string.loading_ellipsis)
+    else -> listOfNotNull(
+        (ledger.entryCounts["Transaction"] ?: 0).let { n ->
+            pluralStringResource(R.plurals.health_transactions, n, n)
+        },
+        if (ledger.errors.isEmpty()) {
+            stringResource(R.string.health_no_errors)
+        } else {
+            pluralStringResource(R.plurals.health_errors, ledger.errors.size, ledger.errors.size)
+        },
+        ledger.extensionFailures.takeIf { it > 0 }?.let { n ->
+            pluralStringResource(R.plurals.health_extensions_failed, n, n)
+        },
+    ).joinToString(" · ")
+}
+
 internal fun ledgerHealth(status: EngineStatus, ledger: LedgerSnapshot?): String? = when {
     ledger == null && status is EngineStatus.Failed -> "Could not read the ledger"
     ledger == null -> "Loading…"
@@ -374,21 +399,22 @@ internal fun MoreMenu(
     if (touring) io.github.pintofi.beanbook.app.about.TourSheet(onClose = { touring = false })
     val context = androidx.compose.ui.platform.LocalContext.current
     val descriptions = mapOf(
-        MoreSection.PROJECTS to "Open, create, import or delete a ledger",
-        MoreSection.FILES to "Read and edit the ledger files themselves",
-        MoreSection.ACCOUNTS to "Open an account, close one you no longer use",
-        MoreSection.ENTRY_FILES to "Which file each kind of entry is saved to",
-        MoreSection.DOCUMENTS to "Receipts and statements filed against entries",
-        MoreSection.BACKUP to "Write a backup, restore one, or schedule them",
-        MoreSection.MIRROR to "Keep a copy in a folder you choose, kept in step",
-        MoreSection.REMOTE to "Use a Fava server you host yourself",
-        MoreSection.SHARING to "Open your Reports from another device on this Wi-Fi",
-        MoreSection.PLUGINS to "Add checks, entries and report pages to your ledger",
-        MoreSection.APPEARANCE to "Theme, dark mode and colours",
-        MoreSection.SCRIPTS to "Run a Python script once against the open ledger",
-        MoreSection.LICENCES to "This app's licence, and everything it is built on",
-        MoreSection.DIAGNOSTICS to "What the app recorded, for reporting a problem",
-        MoreSection.ABOUT to "Version, licence and contact",
+        MoreSection.PROJECTS to stringResource(R.string.more_desc_projects),
+        MoreSection.FILES to stringResource(R.string.more_desc_files),
+        MoreSection.ACCOUNTS to stringResource(R.string.more_desc_accounts),
+        MoreSection.ENTRY_FILES to stringResource(R.string.more_desc_entry_files),
+        MoreSection.DOCUMENTS to stringResource(R.string.more_desc_documents),
+        MoreSection.BACKUP to stringResource(R.string.more_desc_backup),
+        MoreSection.MIRROR to stringResource(R.string.more_desc_mirror),
+        MoreSection.GITHUB_SYNC to stringResource(R.string.more_desc_github_sync),
+        MoreSection.REMOTE to stringResource(R.string.more_desc_remote),
+        MoreSection.SHARING to stringResource(R.string.more_desc_sharing),
+        MoreSection.PLUGINS to stringResource(R.string.more_desc_plugins),
+        MoreSection.APPEARANCE to stringResource(R.string.more_desc_appearance),
+        MoreSection.SCRIPTS to stringResource(R.string.more_desc_scripts),
+        MoreSection.LICENCES to stringResource(R.string.more_desc_licences),
+        MoreSection.DIAGNOSTICS to stringResource(R.string.more_desc_diagnostics),
+        MoreSection.ABOUT to stringResource(R.string.more_desc_about),
     )
 
     // Every section is in both editions. Updates used to be the exception -- the Play build
@@ -399,18 +425,20 @@ internal fun MoreMenu(
     // Grouped by what a person came to do: thirteen rows of two-line text
     // read as one block, and the row you wanted was found by reading every label. Each group is
     // a folio; each row a target with its icon on a badge, the anchor the eye finds first.
+    val yourLedgerHeading = stringResource(R.string.more_group_ledger)
+    val thisAppHeading = stringResource(R.string.more_group_app)
     val groups = listOf(
-        "Your ledger" to listOf(
+        yourLedgerHeading to listOf(
             MoreSection.PROJECTS,
             MoreSection.ACCOUNTS,
             MoreSection.ENTRY_FILES,
             MoreSection.FILES,
             MoreSection.DOCUMENTS,
         ),
-        "Keep it safe" to listOf(MoreSection.BACKUP, MoreSection.MIRROR),
-        "Reach it from elsewhere" to listOf(MoreSection.REMOTE, MoreSection.SHARING),
-        "Add to it" to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
-        "This app" to listOf(
+        stringResource(R.string.more_group_safe) to listOf(MoreSection.BACKUP, MoreSection.MIRROR),
+        stringResource(R.string.more_group_elsewhere) to listOf(MoreSection.GITHUB_SYNC, MoreSection.REMOTE, MoreSection.SHARING),
+        stringResource(R.string.more_group_add_to) to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
+        thisAppHeading to listOf(
             MoreSection.APPEARANCE,
             MoreSection.DIAGNOSTICS,
             MoreSection.LICENCES,
@@ -428,10 +456,10 @@ internal fun MoreMenu(
         io.github.pintofi.beanbook.app.about.EditionNotice()
         io.github.pintofi.beanbook.app.ui.FolioPage(modifier = Modifier.readableMeasureCentred()) {
             groups.forEach { (heading, members) ->
-                val rows = if (heading == "This app") members + leftOver else members
+                val rows = if (heading == thisAppHeading) members + leftOver else members
                 io.github.pintofi.beanbook.app.ui.FolioHeading(heading)
                 io.github.pintofi.beanbook.app.ui.FolioGroup {
-                    if (heading == "This app") {
+                    if (heading == thisAppHeading) {
                         item {
                             io.github.pintofi.beanbook.app.ui.FolioRow(
                                 title = stringResource(R.string.help),
@@ -463,8 +491,9 @@ internal fun MoreMenu(
                     }
                     rows.forEach { entry ->
                         item {
+                            val title = stringResource(entry.labelRes)
                             io.github.pintofi.beanbook.app.ui.FolioRow(
-                                title = entry.label,
+                                title = title,
                                 detail = descriptions[entry],
                                 icon = iconFor(entry),
                                 tone = if (entry == MoreSection.PROJECTS) {
@@ -474,7 +503,7 @@ internal fun MoreMenu(
                                 },
                                 opens = true,
                                 onClick = { onOpen(entry) },
-                                describe = "${entry.label}. ${descriptions[entry].orEmpty()}",
+                                describe = "$title. ${descriptions[entry].orEmpty()}",
                             )
                         }
                     }
@@ -487,10 +516,10 @@ internal fun MoreMenu(
                 item {
                     io.github.pintofi.beanbook.app.ui.FolioRow(
                         title = stringResource(R.string.restart_the_app),
-                        detail = "Close Beanbook and open it again, reading your files afresh",
+                        detail = stringResource(R.string.restart_app_detail),
                         icon = Icons.Filled.RestartAlt,
                         onClick = { confirmingRestart = true },
-                        describe = "Restart the app. Closes Beanbook and opens it again",
+                        describe = stringResource(R.string.restart_app_cd),
                     )
                 }
             }
@@ -498,6 +527,7 @@ internal fun MoreMenu(
     }
 
     if (confirmingRestart) {
+        val restartNowCd = stringResource(R.string.restart_app_now_cd)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmingRestart = false },
             icon = { androidx.compose.material3.Icon(Icons.Filled.RestartAlt, contentDescription = null) },
@@ -511,7 +541,7 @@ internal fun MoreMenu(
                         confirmingRestart = false
                         onRestartApp()
                     },
-                    modifier = Modifier.semantics { contentDescription = "Restart the app now" },
+                    modifier = Modifier.semantics { contentDescription = restartNowCd },
                 ) { Text(stringResource(R.string.restart)) }
             },
             dismissButton = {
@@ -546,9 +576,10 @@ internal fun RecoveryBanner(message: String, onDismiss: () -> Unit) {
                 contentDescription = "$message"
             },
         )
+        val dismissCd = stringResource(R.string.dismiss_notice_cd)
         OutlinedButton(
             onClick = onDismiss,
-            modifier = Modifier.semantics { contentDescription = "Dismiss this notice" },
+            modifier = Modifier.semantics { contentDescription = dismissCd },
         ) { Text(stringResource(R.string.dismiss)) }
     }
 }
@@ -581,7 +612,7 @@ internal fun LoadingOrError(
                 // sliding regardless.
                 io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
                 Text(
-                    "Reading your ledger…",
+                    stringResource(R.string.reading_your_ledger),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -599,17 +630,17 @@ internal fun LoadingOrError(
  * process going away, that is said in words and the fix is Try again. When Beancount could
  * not open the ledger itself, its own message is the useful part and is kept.
  */
+@Composable
 internal fun engineFailure(message: String): Pair<String, String> {
     val processTrouble = listOf(
         "already started", "remote process", "binder", "DeadObject", "engine unavailable",
         "did not report", "not available",
     ).any { message.contains(it, ignoreCase = true) }
+    val title = stringResource(R.string.engine_failed_title)
     return if (processTrouble) {
-        "Could not open your ledger" to
-            "Android stopped the part of Beanbook that reads your ledger, usually to save memory. Your files are fine."
+        title to stringResource(R.string.engine_failed_process)
     } else {
-        "Could not open your ledger" to
-            "Beancount could not read it: $message. Fix the file it names, then try again."
+        title to stringResource(R.string.engine_failed_beancount, message)
     }
 }
 
@@ -622,6 +653,7 @@ internal fun iconFor(section: MoreSection): ImageVector = when (section) {
     MoreSection.DOCUMENTS -> Icons.Filled.PhotoLibrary
     MoreSection.BACKUP -> Icons.Filled.Backup
     MoreSection.MIRROR -> Icons.Filled.Sync
+    MoreSection.GITHUB_SYNC -> Icons.Filled.Sync
     MoreSection.REMOTE -> Icons.Filled.Dns
     MoreSection.SHARING -> Icons.Filled.Wifi
     MoreSection.PLUGINS -> Icons.Filled.Extension

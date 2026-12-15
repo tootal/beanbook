@@ -54,6 +54,7 @@ class PluginsState(
      * nothing about what the running Python has already imported.
      */
     private val onEngineStale: () -> Unit = {},
+    private val extraProjectDirs: (File) -> List<String> = { emptyList() },
 ) {
     private var projectRoot: File? = null
 
@@ -138,10 +139,10 @@ class PluginsState(
             emptyList()
         } else {
             val installer = io.github.pintofi.beanbook.core.data.CatalogueInstaller(CatalogueState.rootOf(context))
-            installer.installed().keys.map { installer.siteFor(it).absolutePath }
+            installer.installed().keys.map { installer.siteFor(it).absolutePath } + extraProjectDirs(root)
         }
 
-        return (plugins + catalogue + listOfNotNull(packages)).joinToString(",")
+        return (plugins + catalogue + listOfNotNull(packages)).distinct().joinToString(",")
     }
 
     fun setSafeMode(on: Boolean) {

@@ -119,7 +119,7 @@ fun PluginsScreen(
 
         // Plugins added from a file, which only the list above used to lack a route for.
         if (rows.isNotEmpty()) {
-            FolioHeading("Added from a file")
+            FolioHeading(stringResource(R.string.plugins_added_from_file))
             FolioGroup {
                 rows.forEach { row ->
                     item {
@@ -152,16 +152,17 @@ fun PluginsScreen(
 
         // Last, because it is the way out when a plugin breaks loading, not something set
         // on every visit. The whole row toggles, not just the switch at its edge.
-        FolioHeading("When a plugin stops the ledger opening")
+        FolioHeading(stringResource(R.string.plugins_safe_mode_heading))
         FolioGroup {
             item {
+                val safeCd = stringResource(R.string.plugins_safe_mode_cd)
                 FolioSwitchRow(
                     title = stringResource(R.string.safe_mode),
-                    detail = "Load the ledger with no plugins, for when one stops it from opening.",
+                    detail = stringResource(R.string.plugins_safe_mode_detail),
                     checked = safeMode,
                     onCheckedChange = onSetSafeMode,
                     icon = Icons.Outlined.HealthAndSafety,
-                    describe = "Safe mode: hold every plugin back",
+                    describe = safeCd,
                 )
             }
         }
@@ -209,7 +210,7 @@ internal fun PluginStatusLine(status: PluginStatus) {
     when (status) {
         PluginStatus.Unknown -> Unit
         PluginStatus.Checking -> Text(
-            "Checking…",
+            stringResource(R.string.plugins_checking),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
@@ -217,12 +218,15 @@ internal fun PluginStatusLine(status: PluginStatus) {
         PluginStatus.Loaded -> Row(verticalAlignment = Alignment.CenterVertically) {
             StampMark(LedgerMark.CLEARED, decorative = true, modifier = Modifier.padding(end = Measure.snug))
             Text(
-                "Loaded with your ledger",
+                stringResource(R.string.plugins_loaded_with_ledger),
                 style = MaterialTheme.typography.bodySmall,
                 color = BeancountTheme.ledger.rule,
             )
         }
-        is PluginStatus.Failed -> MessageBox("Did not load: ${status.reason}", kind = NoticeKind.ERROR)
+        is PluginStatus.Failed -> MessageBox(
+            stringResource(R.string.plugins_did_not_load, status.reason),
+            kind = NoticeKind.ERROR,
+        )
     }
 }
 
@@ -348,7 +352,7 @@ private fun PackagesSection(
     val onCancel = packages.onCancel
     val onRemoveAll = packages.onRemoveAll
 
-    FolioHeading("Extra Python packages")
+    FolioHeading(stringResource(R.string.plugins_extra_packages))
 
     if (!policy.allowsPackageDownload) {
         FolioNote(
@@ -378,7 +382,11 @@ private fun PackagesSection(
                         val resolution = status.resolution
                         run {
                             Text(
-                                "${resolution.wheels.size} packages to download",
+                                pluralStringResource(
+                                    R.plurals.plugins_packages_to_download,
+                                    resolution.wheels.size,
+                                    resolution.wheels.size,
+                                ),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
@@ -450,7 +458,7 @@ private fun PackagesSection(
         // 2026-10-10): `numpy`, `numpy-2.1.3.dist-info` and `numpy.libs` are one thing to a
         // person, "numpy 2.1.3".
         val grouped = remember(installed) { groupFetched(installed) }
-        FolioHeading("Fetched and available to plugins")
+        FolioHeading(stringResource(R.string.plugins_fetched_heading))
         val fetchedLabel = pluralStringResource(R.plurals.fetched_packages, grouped.size, grouped.size)
         FolioGroup(
             modifier = Modifier.semantics { contentDescription = fetchedLabel },
@@ -459,7 +467,7 @@ private fun PackagesSection(
                 item {
                     FolioRow(
                         title = pkg.name,
-                        detail = pkg.version?.let { "Version $it" },
+                        detail = pkg.version?.let { stringResource(R.string.plugins_version_line, it) },
                         icon = Icons.Outlined.Inventory2,
                     )
                 }
@@ -517,7 +525,7 @@ internal fun CatalogueSection(
     // could add", and a search or a filter could hide an installed plugin altogether.
     val installed = catalogue.entries.filter { it.id in catalogue.installed }
     if (installed.isNotEmpty()) {
-        FolioHeading("Installed plugins")
+        FolioHeading(stringResource(R.string.plugins_installed_heading))
         if (catalogue.canCheck) {
             CheckForUpdates(catalogue)
             AutomaticChecks()
@@ -527,7 +535,13 @@ internal fun CatalogueSection(
         }
     }
 
-    FolioHeading(if (catalogue.canInstall) "Plugins you can install" else "Plugins people use")
+    FolioHeading(
+        if (catalogue.canInstall) {
+            stringResource(R.string.plugins_can_install_heading)
+        } else {
+            stringResource(R.string.plugins_people_use_heading)
+        },
+    )
     if (!catalogue.canInstall) {
         FolioNote(
             stringResource(R.string.plugins_no_download),
@@ -541,11 +555,16 @@ internal fun CatalogueSection(
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         modifier = Modifier.fillMaxWidth(),
     )
+    val kindLabels = mapOf(
+        PluginKind.ALL to stringResource(R.string.plugins_kind_all),
+        PluginKind.BEANCOUNT to stringResource(R.string.plugins_kind_beancount),
+        PluginKind.FAVA to stringResource(R.string.plugins_kind_fava),
+    )
     ConnectedChoiceRow(
         options = PluginKind.entries,
         selected = kind,
         onSelect = { kind = it },
-        label = { it.label },
+        label = { kindLabels[it] ?: it.label },
         describe = { "Show ${it.described}" },
         maxLines = 1,
         modifier = Modifier.fillMaxWidth(),
@@ -562,7 +581,7 @@ internal fun CatalogueSection(
             words.all { it in text }
         }
     if (shown.isEmpty()) {
-        FolioNote("No plugin matches.")
+        FolioNote(stringResource(R.string.plugins_none_match))
     }
     val visible = if (expanded) shown else shown.take(CATALOGUE_PREVIEW)
     FolioGroup {
@@ -575,7 +594,7 @@ internal fun CatalogueSection(
             modifier = Modifier.semantics {
                 contentDescription = "Show the other $hidden plugins"
             },
-        ) { Text("Show more ($hidden)") }
+        ) { Text(stringResource(R.string.plugins_show_more, hidden)) }
     } else if (expanded && shown.size > CATALOGUE_PREVIEW) {
         OutlinedButton(
             onClick = { expanded = false },
@@ -634,7 +653,7 @@ private fun CatalogueRow(
                 // so nobody installs it to find out.
                 if (entry.status == "unsupported") {
                     Text(
-                        "Does not work on Android.",
+                        stringResource(R.string.plugins_unsupported_android),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -642,7 +661,7 @@ private fun CatalogueRow(
                 if (installed) PluginStatusLine(status)
                 if (updatable) {
                     Text(
-                        "Update available: $installedVersion → $updateTo",
+                        stringResource(R.string.plugins_update_available, installedVersion, updateTo.orEmpty()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -651,7 +670,9 @@ private fun CatalogueRow(
         }
         val busy = (working as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)?.id == entry.id
         when {
-            busy -> StatusLine(if (updatable) "Updating…" else "Installing…")
+            busy -> StatusLine(
+                if (updatable) stringResource(R.string.plugins_updating) else stringResource(R.string.plugins_installing),
+            )
             installed -> androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Measure.snug),
                 verticalArrangement = Arrangement.spacedBy(Measure.snug),
@@ -670,7 +691,7 @@ private fun CatalogueRow(
                         modifier = Modifier.semantics {
                             contentDescription = "Go back to $earlier of ${entry.name}"
                         },
-                    ) { Text("Go back to $earlier") }
+                    ) { Text(stringResource(R.string.plugins_go_back_to, earlier)) }
                 }
                 OutlinedButton(
                     onClick = { catalogue.onRemove(entry.id) },
@@ -743,7 +764,15 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
             onClick = source.onCheck,
             enabled = !source.working,
             modifier = Modifier.semantics { contentDescription = "Check ${plugin.name} for a newer version" },
-        ) { Text(if (source.working) "Checking…" else "Check for a newer version") }
+        ) {
+            Text(
+                if (source.working) {
+                    stringResource(R.string.plugins_checking)
+                } else {
+                    stringResource(R.string.plugins_check_newer)
+                },
+            )
+        }
         OutlinedButton(
             onClick = source.onForget,
             modifier = Modifier.semantics { contentDescription = "Forget the source of ${plugin.name}" },
@@ -754,7 +783,7 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
             onClick = source.onReplace,
             enabled = !source.working,
             modifier = Modifier.semantics { contentDescription = "Replace ${plugin.name} with version $version" },
-        ) { Text("Replace with $version") }
+        ) { Text(stringResource(R.string.plugins_replace_with, version)) }
     }
 }
 
@@ -775,7 +804,15 @@ private fun PackageUpdates(packages: PackagesUi) {
                 onClick = packages.onCheck,
                 enabled = idle && !packages.checking,
                 modifier = Modifier.semantics { contentDescription = "Check the fetched packages for updates" },
-            ) { Text(if (packages.checking) "Checking…" else "Check for package updates") }
+            ) {
+                Text(
+                    if (packages.checking) {
+                        stringResource(R.string.plugins_checking)
+                    } else {
+                        stringResource(R.string.plugins_check_package_updates)
+                    },
+                )
+            }
             Text(
                 last?.let { stringResource(R.string.last_checked, it) } ?: stringResource(R.string.not_checked_yet),
                 style = MaterialTheme.typography.bodySmall,
@@ -853,7 +890,15 @@ private fun CheckForUpdates(catalogue: io.github.pintofi.beanbook.app.plugins.Ca
             enabled = !catalogue.checking &&
                 catalogue.status is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
             modifier = Modifier.semantics { contentDescription = "Check installed plugins for updates" },
-        ) { Text(if (catalogue.checking) "Checking…" else "Check for updates") }
+        ) {
+            Text(
+                if (catalogue.checking) {
+                    stringResource(R.string.plugins_checking)
+                } else {
+                    stringResource(R.string.plugins_check_updates)
+                },
+            )
+        }
         Text(
             last?.let { stringResource(R.string.last_checked, it) } ?: stringResource(R.string.not_checked_yet),
             style = MaterialTheme.typography.bodySmall,

@@ -47,7 +47,7 @@ private fun sectionPage(section: MoreSection) = when (section) {
     MoreSection.APPEARANCE -> "appearance.md"
     MoreSection.SCRIPTS -> "scripts.md"
     MoreSection.DIAGNOSTICS -> "troubleshooting.md#reporting-a-problem"
-    MoreSection.LICENCES, MoreSection.ABOUT -> null
+    MoreSection.LICENCES, MoreSection.ABOUT, MoreSection.GITHUB_SYNC -> null
 }
 
 /** A guide page and what it is about, for the Help action in the top bar. */

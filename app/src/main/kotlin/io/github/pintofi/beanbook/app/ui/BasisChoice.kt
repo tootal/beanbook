@@ -8,6 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.Valuation
 
@@ -24,17 +26,27 @@ import io.github.pintofi.beanbook.core.domain.Valuation
 @Composable
 internal fun BasisChoice(
     modifier: Modifier = Modifier,
-    describe: (Valuation) -> String = { "Show figures ${it.label}" },
+    describe: ((Valuation) -> String)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context) { ValuationPreference(context) }
     val basis by store.flow.collectAsState()
+    val labels = mapOf(
+        Valuation.UNITS to stringResource(R.string.valuation_units),
+        Valuation.COST to stringResource(R.string.valuation_at_cost),
+        Valuation.VALUE to stringResource(R.string.valuation_market_value),
+    )
+    val descriptions = mapOf(
+        Valuation.UNITS to stringResource(R.string.show_figures_cd, labels[Valuation.UNITS]!!),
+        Valuation.COST to stringResource(R.string.show_figures_cd, labels[Valuation.COST]!!),
+        Valuation.VALUE to stringResource(R.string.show_figures_cd, labels[Valuation.VALUE]!!),
+    )
     ConnectedChoiceRow(
         options = Valuation.entries,
         selected = basis,
         onSelect = { store.write(it) },
-        label = { it.label },
-        describe = describe,
+        label = { labels[it] ?: it.label },
+        describe = describe ?: { descriptions[it] ?: "Show figures ${it.label}" },
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Measure.gutter)

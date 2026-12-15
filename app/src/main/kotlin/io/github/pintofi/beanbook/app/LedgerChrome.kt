@@ -163,7 +163,7 @@ internal fun LedgerBottomBar(selected: Surface, adding: Boolean, onSelect: (Surf
                     selected = chosen,
                     onClick = { onSelect(surface) },
                     icon = { DestinationMark(surface.icon, chosen) },
-                    label = { DestinationLabel(surface.label) },
+                    label = { DestinationLabel(stringResource(surface.labelRes)) },
                     colors = destinationColours(),
                     // No contentDescription: the label supplies one, and setting both made
                     // TalkBack say "Reports, Reports" on every destination.
@@ -217,7 +217,7 @@ internal fun LedgerNavigationRail(
                 selected = chosen,
                 onClick = { onSelect(surface) },
                 icon = { DestinationMark(surface.icon, chosen) },
-                label = { DestinationLabel(surface.label) },
+                label = { DestinationLabel(stringResource(surface.labelRes)) },
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onSurface,
                     selectedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -287,6 +287,7 @@ internal class ActionScroll : NestedScrollConnection {
 @Composable
 internal fun AddEntryButton(onClick: () -> Unit) {
     val roomForWords = LocalDensity.current.fontScale <= 1.3f
+    val addCd = stringResource(R.string.nav_add_entry_cd)
     ExtendedFloatingActionButton(
         onClick = onClick,
         expanded = roomForWords,
@@ -296,7 +297,7 @@ internal fun AddEntryButton(onClick: () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         // The description is on the button because the label is not always shown; without it
         // the round form is an unnamed button to a screen reader.
-        modifier = Modifier.semantics { contentDescription = "Add an entry" },
+        modifier = Modifier.semantics { contentDescription = addCd },
     )
 }
 

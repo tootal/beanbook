@@ -76,6 +76,8 @@ class SetupActions(
     val onCancel: (() -> Unit)? = null,
     /** Saves a Fava server's address and credentials and connects to it. */
     val onRemoteConnect: (String, String?, CharArray?) -> Unit = { _, _, _ -> },
+    /** Opens the private GitHub incremental sync setup. */
+    val onOpenGitHubSync: (() -> Unit)? = null,
 )
 
 /**
@@ -128,7 +130,9 @@ fun OnboardingFlow(
             draft = draft,
             onName = { name -> update { it.copy(name = name) } },
             onBack = actions.onCancel ?: { setup.go(SetupStep.WELCOME) },
-            backLabel = if (actions.onCancel != null) "Back to my ledgers" else "Back to the welcome",
+            backLabel = stringResource(
+                if (actions.onCancel != null) R.string.onboarding_back_ledgers else R.string.onboarding_back_welcome,
+            ),
             onSetUp = { setup.go(SetupStep.BASICS) },
             actions = actions,
             modifier = modifier,
@@ -241,21 +245,21 @@ private fun WelcomePage(
             WhatThisIs()
             if (!resumable) {
                 WelcomeRow(
-                    "New to plain-text accounting",
-                    "Learn how Beancount works, then set up your first ledger.",
+                    stringResource(R.string.onboarding_new_to_pta),
+                    stringResource(R.string.onboarding_new_to_pta_detail),
                     "Get started. Opens a short introduction to Beancount and Fava.",
                     onContinue,
                 )
                 WelcomeRow(
                     stringResource(R.string.i_already_keep_a_beancount_ledger),
-                    "Bring your files in. They are copied as they are.",
-                    "I already keep a Beancount ledger",
+                    stringResource(R.string.onboarding_already_keep_detail),
+                    stringResource(R.string.i_already_keep_a_beancount_ledger),
                     onAlreadyKeepOne,
                 )
                 WelcomeRow(
-                    "I run Fava on a server",
-                    "Connect to it on the next page.",
-                    "I run Fava on a server",
+                    stringResource(R.string.onboarding_fava_server),
+                    stringResource(R.string.onboarding_fava_server_detail),
+                    stringResource(R.string.onboarding_fava_server),
                     onAlreadyKeepOne,
                 )
             }
@@ -303,7 +307,7 @@ private fun WaysInPage(
             // The same folios as the project list, which has the same three jobs: start one,
             // bring one in, and (here) connect a server.
             FolioPage {
-                FolioHeading("Start a new ledger")
+                FolioHeading(stringResource(R.string.onboarding_start_new))
                 FolioGroup {
                     item {
                         FolioBody {
@@ -334,7 +338,7 @@ private fun WaysInPage(
                 }
                 FolioNote("Defaults: your device's currency, a short list of everyday accounts, and the usual checks.")
 
-                FolioHeading("Open an existing ledger")
+                FolioHeading(stringResource(R.string.onboarding_open_existing))
                 FolioGroup {
                     item {
                         FolioRow(
@@ -348,11 +352,22 @@ private fun WaysInPage(
                     item {
                         FolioRow(
                             title = stringResource(R.string.restore_a_backup_bcaz),
-                            detail = "A Beanbook backup you made earlier",
+                            detail = stringResource(R.string.onboarding_restore_detail),
                             icon = androidx.compose.material.icons.Icons.Outlined.FolderZip,
                             onClick = actions.onOpenArchive,
                             opens = true,
                         )
+                    }
+                    actions.onOpenGitHubSync?.let { openSync ->
+                        item {
+                            FolioRow(
+                                title = stringResource(R.string.onboarding_gh_sync_title),
+                                detail = stringResource(R.string.onboarding_gh_sync_detail),
+                                icon = androidx.compose.material.icons.Icons.Outlined.DriveFolderUpload,
+                                onClick = openSync,
+                                opens = true,
+                            )
+                        }
                     }
                 }
                 busyMessage?.let { StatusLine(it, modifier = Modifier.padding(horizontal = Measure.indent)) }

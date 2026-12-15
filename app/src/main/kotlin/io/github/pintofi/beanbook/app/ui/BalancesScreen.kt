@@ -40,6 +40,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
@@ -99,7 +102,17 @@ fun BalancesScreen(
             )
         }
         LedgerFilterBar()
-        BasisChoice(describe = { "Show balances ${it.label}" })
+        val basisLabels = mapOf(
+            Valuation.UNITS to stringResource(R.string.valuation_units),
+            Valuation.COST to stringResource(R.string.valuation_at_cost),
+            Valuation.VALUE to stringResource(R.string.valuation_market_value),
+        )
+        val balanceBasisCd = mapOf(
+            Valuation.UNITS to stringResource(R.string.show_balances_cd, basisLabels[Valuation.UNITS]!!),
+            Valuation.COST to stringResource(R.string.show_balances_cd, basisLabels[Valuation.COST]!!),
+            Valuation.VALUE to stringResource(R.string.show_balances_cd, basisLabels[Valuation.VALUE]!!),
+        )
+        BasisChoice(describe = { balanceBasisCd[it] ?: "Show balances ${it.label}" })
 
         if (filtering) {
             FiltersSheet(
@@ -146,9 +159,9 @@ fun BalancesScreen(
                 item(key = "tagNotice") {
                     Text(
                         text = if (shared.filter.query.isNotBlank()) {
-                            "Totals of the entries the search keeps, at cost."
+                            stringResource(R.string.balances_notice_query)
                         } else {
-                            "Worked out by Fava for the period and filters above, valued at the end of the period."
+                            stringResource(R.string.balances_notice_view)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -250,6 +263,11 @@ private fun RootHeader(
             operating,
         )
     }
+    val headerCd = if (expanded) {
+        stringResource(R.string.balances_expanded_cd, root)
+    } else {
+        stringResource(R.string.balances_collapsed_cd, root)
+    }
     LabelAndFigures(
         modifier = Modifier
             .fillMaxWidth()
@@ -269,8 +287,7 @@ private fun RootHeader(
                 bottom = Measure.gap,
             )
             .semantics {
-                contentDescription =
-                    if (expanded) "$root, expanded" else "$root, collapsed"
+                contentDescription = headerCd
             },
         label = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,26 +359,23 @@ private fun FigureColumn(
 ) {
     Column(horizontalAlignment = Alignment.End, modifier = modifier) {
         if (figures.shown.isEmpty()) {
+            val noBalanceCd = stringResource(R.string.balances_no_balance)
             Text(
                 "—",
                 style = style.merge(io.github.pintofi.beanbook.app.ui.theme.AmountTextStyle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.semantics { contentDescription = "No balance" },
+                modifier = Modifier.semantics { contentDescription = noBalanceCd },
             )
         } else {
             figures.shown.forEach { AmountText(it, format = format, style = style) }
             if (figures.more > 0) {
+                val moreText = stringResource(R.string.home_more_commodities, figures.more)
+                val moreCd = pluralStringResource(R.plurals.balances_more_commodities_cd, figures.more, figures.more)
                 Text(
-                    "+${figures.more} more",
+                    moreText,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics {
-                        contentDescription = if (figures.more == 1) {
-                            "and 1 more commodity"
-                        } else {
-                            "and ${figures.more} more commodities"
-                        }
-                    },
+                    modifier = Modifier.semantics { contentDescription = moreCd },
                 )
             }
         }
@@ -394,11 +408,10 @@ private fun AccountRow(
             },
         )
     }
-    val spoken = buildString {
-        append(node.name)
-        if (node.hasChildren) {
-            append(if (expanded) ", expanded" else ", collapsed")
-        }
+    val spoken = when {
+        !node.hasChildren -> node.name
+        expanded -> stringResource(R.string.balances_expanded_cd, node.name)
+        else -> stringResource(R.string.balances_collapsed_cd, node.name)
     }
     LabelAndFigures(
         modifier = modifier

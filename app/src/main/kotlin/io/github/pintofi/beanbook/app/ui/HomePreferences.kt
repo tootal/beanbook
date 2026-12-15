@@ -1,15 +1,22 @@
 package io.github.pintofi.beanbook.app.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.domain.HomeInsights
 import io.github.pintofi.beanbook.core.domain.SpendingPeriod
 
 /** One thing Home can show. The order of this list is the default order on screen. */
-enum class HomeCard(val label: String, val description: String) {
-    FIGURES("Headline figures", "Net worth, income and expenses"),
-    SPENDING("Where the money went", "By category, against the period before"),
-    ATTENTION("Needs attention", "Errors, documents and the mirror, in one place"),
-    PENDING("Uncleared and pending", "Everything the file marks with !"),
+enum class HomeCard(
+    val label: String,
+    val description: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val descriptionRes: Int,
+) {
+    FIGURES("Headline figures", "Net worth, income and expenses", R.string.home_card_figures, R.string.home_card_figures_desc),
+    SPENDING("Where the money went", "By category, against the period before", R.string.home_card_spending, R.string.home_card_spending_desc),
+    ATTENTION("Needs attention", "Errors, documents and the mirror, in one place", R.string.home_card_attention, R.string.home_card_attention_desc),
+    PENDING("Uncleared and pending", "Everything the file marks with !", R.string.home_card_pending, R.string.home_card_pending_desc),
 }
 
 /**

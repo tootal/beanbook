@@ -156,7 +156,10 @@ class EngineManager(
     companion object {
         private const val TAG = "EngineManager"
 
-        /** Long enough to survive a rotation or a glance at another app. */
-        const val DEFAULT_GRACE_MILLIS = 30_000L
+        /**
+         * Five minutes: long enough to survive a rotation, app switch, or brief screen-off
+         * without forcing a full re-parse of a large ledger on return.
+         */
+        const val DEFAULT_GRACE_MILLIS = 300_000L
     }
 }

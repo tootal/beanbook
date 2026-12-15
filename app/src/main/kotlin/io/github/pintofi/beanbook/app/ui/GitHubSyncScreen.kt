@@ -1,0 +1,297 @@
+package io.github.pintofi.beanbook.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.github.GitHubSyncUiState
+import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
+import io.github.pintofi.beanbook.core.data.github.GitHubSyncConfig
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** UI callbacks and state for the GitHub Sync screen. */
+data class GitHubSyncUi(
+    val state: GitHubSyncUiState,
+    val onSaveConfig: (GitHubSyncConfig) -> Unit,
+    val onSaveToken: (CharArray) -> Unit,
+    val onClearToken: () -> Unit,
+    val onSyncNow: (GitHubSyncConfig) -> Unit,
+)
+
+/**
+ * Configures one-way incremental sync from a private GitHub repository into app-private
+ * storage (`filesDir`), keeping credentials encrypted in Android Keystore.
+ */
+@Composable
+fun GitHubSyncScreen(
+    uiState: GitHubSyncUiState,
+    onSaveConfig: (GitHubSyncConfig) -> Unit,
+    onSaveToken: (CharArray) -> Unit,
+    onClearToken: () -> Unit,
+    onSyncNow: (GitHubSyncConfig) -> Unit,
+    modifier: Modifier = Modifier,
+    showTopBack: Boolean = false,
+    onBack: () -> Unit = {},
+) {
+    val cfg = uiState.config
+    var repo by remember(cfg.repo) { mutableStateOf(cfg.repo) }
+    var branch by remember(cfg.branch) { mutableStateOf(cfg.branch) }
+    var projectId by remember(cfg.projectId) { mutableStateOf(cfg.projectId) }
+    var rootFile by remember(cfg.rootFile) { mutableStateOf(cfg.rootFile) }
+    var excludesText by remember(cfg.excludePrefixes) {
+        mutableStateOf(cfg.excludePrefixes.joinToString(", "))
+    }
+    var skipIncludesText by remember(cfg.skipIncludes) {
+        mutableStateOf(cfg.skipIncludes.joinToString(", "))
+    }
+    var pythonDirsText by remember(cfg.pythonDirs) {
+        mutableStateOf(cfg.pythonDirs.joinToString(", "))
+    }
+    var tokenInput by remember { mutableStateOf("") }
+    var showToken by remember { mutableStateOf(false) }
+
+    fun currentConfig() = GitHubSyncConfig(
+        repo = repo.trim(),
+        branch = branch.trim().ifBlank { "main" },
+        projectId = projectId.trim().ifBlank { GitHubSyncConfig.DEFAULT_PROJECT_ID },
+        rootFile = rootFile.trim().ifBlank { GitHubSyncConfig.DEFAULT_ROOT_FILE },
+        excludePrefixes = GitHubSyncConfig.parseList(excludesText),
+        skipIncludes = GitHubSyncConfig.parseList(skipIncludesText),
+        pythonDirs = GitHubSyncConfig.parseList(pythonDirsText),
+    )
+
+    Column(modifier = modifier.verticalScroll(rememberScrollState())) {
+        if (showTopBack) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, top = 8.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.semantics { contentDescription = "Back" },
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                }
+                Text(stringResource(R.string.gh_sync_title), style = MaterialTheme.typography.titleLarge)
+            }
+        }
+
+        FolioPage(modifier = Modifier.readableMeasureCentred()) {
+            Text(
+                stringResource(R.string.gh_sync_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Measure.tight),
+            )
+
+            uiState.progressText?.let {
+                StatusLine(it, modifier = Modifier.padding(horizontal = Measure.indent))
+            }
+            uiState.error?.let { err ->
+                Notice(NoticeTone.PROBLEM) {
+                    Text(err, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            uiState.notice?.takeIf { uiState.error == null }?.let { msg ->
+                Notice(NoticeTone.QUIET) {
+                    Text(msg, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (uiState.lastSyncedTree != null) {
+                val timeLabel = uiState.lastSyncedAtMs?.let { formatTimestamp(it) }.orEmpty()
+                val shortSha = uiState.lastSyncedTree.take(8)
+                FolioNote(stringResource(R.string.gh_sync_last_tree, shortSha, timeLabel))
+            }
+
+            FolioHeading(stringResource(R.string.gh_sync_repo_heading))
+            FolioGroup {
+                item {
+                    FolioBody {
+                        OutlinedTextField(
+                            value = repo,
+                            onValueChange = { repo = it },
+                            label = { Text(stringResource(R.string.gh_sync_repo_label)) },
+                            placeholder = { Text("owner/ledger-repo") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = branch,
+                            onValueChange = { branch = it },
+                            label = { Text(stringResource(R.string.gh_sync_branch_label)) },
+                            placeholder = { Text("main") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = projectId,
+                            onValueChange = { projectId = it },
+                            label = { Text(stringResource(R.string.gh_sync_project_id_label)) },
+                            placeholder = { Text(GitHubSyncConfig.DEFAULT_PROJECT_ID) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = rootFile,
+                            onValueChange = { rootFile = it },
+                            label = { Text(stringResource(R.string.gh_sync_root_file_label)) },
+                            placeholder = { Text(GitHubSyncConfig.DEFAULT_ROOT_FILE) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            FolioHeading(stringResource(R.string.gh_sync_token_heading))
+            FolioGroup {
+                item {
+                    FolioBody {
+                        Text(
+                            stringResource(
+                                if (uiState.hasToken) R.string.gh_sync_token_saved else R.string.gh_sync_token_missing,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = tokenInput,
+                            onValueChange = { tokenInput = it },
+                            label = { Text(stringResource(R.string.gh_sync_pat_label)) },
+                            singleLine = true,
+                            visualTransformation = if (showToken) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            trailingIcon = {
+                                val toggleCd = stringResource(
+                                    if (showToken) R.string.gh_sync_hide_token_cd else R.string.gh_sync_show_token_cd,
+                                )
+                                IconButton(onClick = { showToken = !showToken }) {
+                                    Icon(
+                                        if (showToken) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        contentDescription = toggleCd,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val chars = tokenInput.trim().toCharArray()
+                                    tokenInput = ""
+                                    onSaveToken(chars)
+                                },
+                                enabled = tokenInput.isNotBlank() && !uiState.running,
+                            ) { Text(stringResource(R.string.gh_sync_save_token)) }
+                            if (uiState.hasToken) {
+                                OutlinedButton(
+                                    onClick = onClearToken,
+                                    enabled = !uiState.running,
+                                ) { Text(stringResource(R.string.gh_sync_clear_token)) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            FolioHeading(stringResource(R.string.gh_sync_filtering_heading))
+            FolioGroup {
+                item {
+                    FolioBody {
+                        OutlinedTextField(
+                            value = excludesText,
+                            onValueChange = { excludesText = it },
+                            label = { Text(stringResource(R.string.gh_sync_exclude_label)) },
+                            placeholder = { Text("documents, archive, tests") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = skipIncludesText,
+                            onValueChange = { skipIncludesText = it },
+                            label = { Text(stringResource(R.string.gh_sync_skip_includes_label)) },
+                            placeholder = { Text("documents/index.bean") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = pythonDirsText,
+                            onValueChange = { pythonDirsText = it },
+                            label = { Text(stringResource(R.string.gh_sync_python_dirs_label)) },
+                            placeholder = { Text("plugins/custom-ext") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+            FolioNote(stringResource(R.string.gh_sync_filtering_note))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { onSaveConfig(currentConfig()) },
+                    enabled = !uiState.running,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                ) { Text(stringResource(R.string.gh_sync_save_settings)) }
+                Button(
+                    onClick = {
+                        if (tokenInput.isNotBlank()) {
+                            val chars = tokenInput.trim().toCharArray()
+                            tokenInput = ""
+                            onSaveToken(chars)
+                        }
+                        onSyncNow(currentConfig())
+                    },
+                    enabled = repo.isNotBlank() && !uiState.running,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp),
+                ) { Text(stringResource(if (uiState.running) R.string.gh_sync_syncing else R.string.gh_sync_now)) }
+            }
+        }
+    }
+}
+
+private fun formatTimestamp(epochMs: Long): String =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+        .withZone(ZoneId.systemDefault())
+        .format(Instant.ofEpochMilli(epochMs))
