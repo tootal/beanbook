@@ -1,6 +1,16 @@
 package io.github.pintofi.beanbook.core.data.github
 
+import io.github.pintofi.beanbook.core.data.Json
 import io.github.pintofi.beanbook.core.data.ProjectWorkspace
+
+/** Optional filtering & extension overrides stored inside the ledger repository's `.beanbook-sync.json`. */
+data class RepoSyncConfig(
+    val rootFile: String? = null,
+    val excludePrefixes: List<String>? = null,
+    val skipIncludes: List<String>? = null,
+    val skipPlugins: List<String>? = null,
+    val pythonDirs: List<String>? = null,
+)
 
 /** Configuration for incremental one-way sync from a GitHub repository into app-private storage. */
 data class GitHubSyncConfig(
@@ -48,13 +58,60 @@ data class GitHubSyncConfig(
         return parts[0] to parts[1]
     }
 
+    /** Returns a copy with any non-null fields from [repoConfig] overriding local device settings. */
+    fun applyRepoConfig(repoConfig: RepoSyncConfig?): GitHubSyncConfig {
+        if (repoConfig == null) return this
+        return copy(
+            rootFile = repoConfig.rootFile?.trim()?.takeIf { it.isNotEmpty() } ?: rootFile,
+            excludePrefixes = repoConfig.excludePrefixes ?: excludePrefixes,
+            skipIncludes = repoConfig.skipIncludes ?: skipIncludes,
+            skipPlugins = repoConfig.skipPlugins ?: skipPlugins,
+            pythonDirs = repoConfig.pythonDirs ?: pythonDirs,
+        )
+    }
+
     companion object {
         const val DEFAULT_PROJECT_ID = "github-ledger"
         const val DEFAULT_ROOT_FILE = "index.bean"
         const val FILTERED_ENTRY_FILE = ".beanbook-entry.bean"
+        const val REPO_CONFIG_FILE = ".beanbook-sync.json"
         private const val MAX_PROJECT_ID_LENGTH = 64
         private val RESERVED_SEGMENTS = setOf(".", "..")
         private val REPO_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+        /** Parses [REPO_CONFIG_FILE] JSON, allowing any subset of optional keys to be omitted. */
+        fun parseRepoConfig(jsonText: String): RepoSyncConfig {
+            val obj = Json.parse(jsonText) as? Json.Obj
+                ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: expected a JSON object")
+
+            fun optionalString(key: String): String? {
+                val raw = obj[key]
+                if (raw == null || raw is Json.Null) return null
+                val str = raw as? Json.Str
+                    ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: '$key' must be a string")
+                return str.value
+            }
+
+            fun optionalStringList(key: String): List<String>? {
+                val raw = obj[key]
+                if (raw == null || raw is Json.Null) return null
+                val arr = raw as? Json.Arr
+                    ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: '$key' must be an array of strings")
+                return arr.items.map { item ->
+                    val str = item as? Json.Str
+                        ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: '$key' must contain strings")
+                    str.value.trim()
+                }.filter { it.isNotEmpty() }
+            }
+
+            return RepoSyncConfig(
+                rootFile = optionalString("rootFile"),
+                excludePrefixes = optionalStringList("excludePrefixes"),
+                skipIncludes = optionalStringList("skipIncludes"),
+                skipPlugins = optionalStringList("skipPlugins"),
+                pythonDirs = optionalStringList("pythonDirs"),
+            )
+        }
 
         /** Splits comma- or newline-separated user input into trimmed non-empty tokens. */
         fun parseList(raw: String): List<String> =

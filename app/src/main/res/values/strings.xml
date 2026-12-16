@@ -937,7 +937,7 @@
     <string name="gh_sync_skip_includes_label">Skip include lines matching</string>
     <string name="gh_sync_skip_plugins_label">Skip plugin lines matching</string>
     <string name="gh_sync_python_dirs_label">Repo Python dirs (for Fava extensions)</string>
-    <string name="gh_sync_filtering_note">Excluded folders are skipped before downloading blobs. Repo Python dirs are added to sys.path when Safe Mode is off.</string>
+    <string name="gh_sync_filtering_note">If .beanbook-sync.json exists at the repository root, these settings are loaded automatically on each sync. Otherwise, excluded folders are skipped before downloading blobs and Python dirs are added to sys.path when Safe Mode is off.</string>
     <string name="gh_sync_save_settings">Save settings</string>
     <string name="gh_sync_now">Sync now</string>
     <string name="gh_sync_syncing">Syncing…</string>

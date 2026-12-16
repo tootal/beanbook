@@ -140,11 +140,16 @@ class GitHubSyncController(
                         _state.value = _state.value.copy(progressText = msg)
                     },
                 )
+                if (result.usedRepoConfig) {
+                    withContext(Dispatchers.IO) { settings.saveConfig(result.effectiveConfig) }
+                }
+                val suffix = if (result.usedRepoConfig) " (using .beanbook-sync.json)" else ""
                 val summary = "Synced ${result.totalFiles} file(s): " +
                     "${result.downloadedCount} updated, ${result.skippedCount} unchanged, " +
-                    "${result.deletedCount} removed."
+                    "${result.deletedCount} removed.$suffix"
                 Diagnostics.i(TAG, summary)
                 _state.value = _state.value.copy(
+                    config = if (result.usedRepoConfig) result.effectiveConfig else _state.value.config,
                     running = false,
                     progressText = null,
                     lastSyncedTree = result.treeSha,

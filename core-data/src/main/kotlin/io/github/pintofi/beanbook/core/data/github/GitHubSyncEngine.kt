@@ -30,6 +30,8 @@ data class GitHubSyncResult(
     val deletedCount: Int,
     val totalFiles: Int,
     val rootPath: String,
+    val effectiveConfig: GitHubSyncConfig = GitHubSyncConfig(repo = ""),
+    val usedRepoConfig: Boolean = false,
 )
 
 /**
@@ -49,19 +51,22 @@ class GitHubSyncEngine(
         onProgress: (GitHubSyncProgress) -> Unit = {},
     ): GitHubSyncResult {
         val (owner, repoName) = config.validatedOwnerAndRepo()
-        val projectId = config.projectId.trim()
-        val normalizedRoot = requireNotNull(ProjectWorkspace.validRoot(config.rootFile.trim()))
 
         onProgress(GitHubSyncProgress("Fetching repository file index…"))
-        val (treeSha, remoteFiles) = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            client.collectFilteredBlobs(
+        val resolved = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            client.resolveTreeWithRepoConfig(
                 owner = owner,
                 repo = repoName,
                 branch = config.branch.trim(),
-                excludePrefixes = config.excludePrefixes,
                 token = token,
+                baseConfig = config,
             )
         }
+        val effectiveConfig = resolved.effectiveConfig
+        val treeSha = resolved.treeSha
+        val remoteFiles = resolved.files
+        val projectId = effectiveConfig.projectId.trim()
+        val normalizedRoot = requireNotNull(ProjectWorkspace.validRoot(effectiveConfig.rootFile.trim()))
         require(normalizedRoot in remoteFiles) {
             "Root file '$normalizedRoot' was not found (or was excluded) in $owner/$repoName"
         }
@@ -106,8 +111,8 @@ class GitHubSyncEngine(
             val effectiveRoot = writeEffectiveRoot(
                 canonicalRoot = canonicalRoot,
                 normalizedRoot = normalizedRoot,
-                skipIncludes = config.skipIncludes,
-                skipPlugins = config.skipPlugins,
+                skipIncludes = effectiveConfig.skipIncludes,
+                skipPlugins = effectiveConfig.skipPlugins,
             )
             // Clear first so replacing an existing root record file works on both Linux and Windows.
             workspace.clearRoot(projectId)
@@ -124,8 +129,8 @@ class GitHubSyncEngine(
         }
 
         val effectiveRoot = if (
-            config.skipIncludes.any { it.isNotBlank() } ||
-            config.skipPlugins.any { it.isNotBlank() }
+            effectiveConfig.skipIncludes.any { it.isNotBlank() } ||
+            effectiveConfig.skipPlugins.any { it.isNotBlank() }
         ) {
             GitHubSyncConfig.FILTERED_ENTRY_FILE
         } else {
@@ -139,6 +144,8 @@ class GitHubSyncEngine(
             deletedCount = toDelete.size,
             totalFiles = remoteFiles.size,
             rootPath = effectiveRoot,
+            effectiveConfig = effectiveConfig,
+            usedRepoConfig = resolved.usedRepoConfig,
         )
     }
 

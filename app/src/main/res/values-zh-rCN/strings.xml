@@ -877,7 +877,7 @@
     <string name="gh_sync_skip_includes_label">跳过的 include 行</string>
     <string name="gh_sync_skip_plugins_label">跳过的 plugin 插件名</string>
     <string name="gh_sync_python_dirs_label">仓库 Python 扩展目录（sys.path）</string>
-    <string name="gh_sync_filtering_note">排除的路径会在下载前直接跳过；支持 !path 保留例外。仓库 Python 目录将在关闭安全模式时加入 sys.path。</string>
+    <string name="gh_sync_filtering_note">若仓库根目录存在 .beanbook-sync.json，同步时将自动读取并应用其中的过滤与扩展配置（手机端只需填仓库、分支与令牌即可）。</string>
     <string name="gh_sync_save_settings">保存设置</string>
     <string name="gh_sync_now">立即同步</string>
     <string name="gh_sync_syncing">同步中…</string>

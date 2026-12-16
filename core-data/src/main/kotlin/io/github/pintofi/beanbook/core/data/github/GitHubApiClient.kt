@@ -184,6 +184,14 @@ class HttpsGitHubTransport(
     }
 }
 
+/** Result of resolving the remote tree together with optional repo-root `.beanbook-sync.json`. */
+data class ResolvedTree(
+    val treeSha: String,
+    val files: Map<String, String>,
+    val effectiveConfig: GitHubSyncConfig,
+    val usedRepoConfig: Boolean,
+)
+
 /** Walks GitHub trees, falling back to non-recursive pruning when recursive responses truncate. */
 class GitHubApiClient(private val transport: GitHubTransport) {
 
@@ -194,28 +202,98 @@ class GitHubApiClient(private val transport: GitHubTransport) {
         excludePrefixes: List<String>,
         token: CharArray?,
     ): Pair<String, Map<String, String>> {
+        val resolved = resolveTreeWithRepoConfig(
+            owner = owner,
+            repo = repo,
+            branch = branch,
+            token = token,
+            baseConfig = GitHubSyncConfig(
+                repo = "$owner/$repo",
+                branch = branch,
+                excludePrefixes = excludePrefixes,
+            ),
+            readRepoConfig = false,
+        )
+        return resolved.treeSha to resolved.files
+    }
+
+    /**
+     * Fetches the branch tree and, if [GitHubSyncConfig.REPO_CONFIG_FILE] exists at the root,
+     * applies its overrides before filtering blobs so excluded folders come from the repo itself.
+     */
+    fun resolveTreeWithRepoConfig(
+        owner: String,
+        repo: String,
+        branch: String,
+        token: CharArray?,
+        baseConfig: GitHubSyncConfig,
+        readRepoConfig: Boolean = true,
+    ): ResolvedTree {
         val recursive = transport.getTree(owner, repo, branch, recursive = true, token = token)
         if (!recursive.truncated) {
+            val repoCfgNode = if (readRepoConfig) {
+                recursive.entries.firstOrNull {
+                    it.type == "blob" && it.path == GitHubSyncConfig.REPO_CONFIG_FILE
+                }
+            } else {
+                null
+            }
+            val effective = if (repoCfgNode != null) {
+                val parsed = GitHubSyncConfig.parseRepoConfig(
+                    transport.getBlob(owner, repo, repoCfgNode.sha, token).toString(Charsets.UTF_8),
+                )
+                baseConfig.applyRepoConfig(parsed).also { it.validatedOwnerAndRepo() }
+            } else {
+                baseConfig
+            }
             val files = buildMap {
                 recursive.entries.forEach { node ->
-                    if (node.type == "blob" && GitHubSyncConfig.shouldIncludePath(node.path, excludePrefixes)) {
+                    if (node.type == "blob" &&
+                        GitHubSyncConfig.shouldIncludePath(node.path, effective.excludePrefixes)
+                    ) {
                         put(node.path, node.sha)
                     }
                 }
             }
-            return recursive.sha to files
+            return ResolvedTree(
+                treeSha = recursive.sha,
+                files = files,
+                effectiveConfig = effective,
+                usedRepoConfig = repoCfgNode != null,
+            )
+        }
+        val rootTree = transport.getTree(owner, repo, recursive.sha, recursive = false, token = token)
+        val repoCfgNode = if (readRepoConfig) {
+            rootTree.entries.firstOrNull {
+                it.type == "blob" && it.path == GitHubSyncConfig.REPO_CONFIG_FILE
+            }
+        } else {
+            null
+        }
+        val effective = if (repoCfgNode != null) {
+            val parsed = GitHubSyncConfig.parseRepoConfig(
+                transport.getBlob(owner, repo, repoCfgNode.sha, token).toString(Charsets.UTF_8),
+            )
+            baseConfig.applyRepoConfig(parsed).also { it.validatedOwnerAndRepo() }
+        } else {
+            baseConfig
         }
         val files = linkedMapOf<String, String>()
-        walkNonRecursive(
+        walkTreeEntries(
             owner = owner,
             repo = repo,
-            treeRef = recursive.sha,
+            tree = rootTree,
             prefix = "",
-            excludePrefixes = excludePrefixes,
+            excludePrefixes = effective.excludePrefixes,
             token = token,
             out = files,
         )
-        return recursive.sha to files
+        return ResolvedTree(
+            treeSha = recursive.sha,
+            files = files,
+            effectiveConfig = effective,
+            usedRepoConfig = repoCfgNode != null,
+        )
     }
 
     private fun walkNonRecursive(
@@ -228,6 +306,18 @@ class GitHubApiClient(private val transport: GitHubTransport) {
         out: MutableMap<String, String>,
     ) {
         val tree = transport.getTree(owner, repo, treeRef, recursive = false, token = token)
+        walkTreeEntries(owner, repo, tree, prefix, excludePrefixes, token, out)
+    }
+
+    private fun walkTreeEntries(
+        owner: String,
+        repo: String,
+        tree: GitTreeResponse,
+        prefix: String,
+        excludePrefixes: List<String>,
+        token: CharArray?,
+        out: MutableMap<String, String>,
+    ) {
         for (node in tree.entries) {
             val fullPath = if (prefix.isEmpty()) node.path else "$prefix/${node.path}"
             when (node.type) {

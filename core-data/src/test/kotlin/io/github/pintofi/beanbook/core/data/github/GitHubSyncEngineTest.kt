@@ -232,4 +232,77 @@ class GitHubSyncEngineTest {
                 root.deleteRecursively()
             }
         }
+
+    @Test fun `repo root config overrides local filters, allowlists, plugins, and python dirs`() =
+        runBlocking {
+            val root = Files.createTempDirectory("gh-sync-repocfg").toFile()
+            try {
+                val workspace = ProjectWorkspace(root.resolve("app-files"))
+                val stateDir = root.resolve("state")
+
+                val repoConfigJson = """
+                    {
+                      "rootFile": "main.bean",
+                      "excludePrefixes": ["documents", "scripts", "!scripts/prices.bean"],
+                      "skipIncludes": ["documents/index.bean"],
+                      "skipPlugins": ["fava.plugins.link_documents"],
+                      "pythonDirs": ["vendor/custom-ext"]
+                    }
+                """.trimIndent()
+                val mainBean = """
+                    plugin "fava.plugins.link_documents"
+                    include "./documents/index.bean"
+                    include "./scripts/prices.bean"
+                """.trimIndent() + "\n"
+
+                val transport = FakeTransport(
+                    trees = mapOf(
+                        "main" to GitTreeResponse(
+                            sha = "tree-cfg",
+                            truncated = false,
+                            entries = listOf(
+                                GitTreeNode(".beanbook-sync.json", "blob", "sha-cfg"),
+                                GitTreeNode("main.bean", "blob", "sha-main"),
+                                GitTreeNode("scripts/prices.bean", "blob", "sha-prices"),
+                                GitTreeNode("scripts/helper.py", "blob", "sha-helper"),
+                                GitTreeNode("documents/big.pdf", "blob", "sha-pdf"),
+                                GitTreeNode("vendor/custom-ext/ext.py", "blob", "sha-ext"),
+                            ),
+                        ),
+                    ),
+                    blobs = mapOf(
+                        "sha-cfg" to repoConfigJson.toByteArray(),
+                        "sha-main" to mainBean.toByteArray(),
+                        "sha-prices" to "2026-01-01 price ABC 1 USD\n".toByteArray(),
+                        "sha-helper" to "print('ignore')\n".toByteArray(),
+                        "sha-pdf" to byteArrayOf(1, 2, 3),
+                        "sha-ext" to "# extension\n".toByteArray(),
+                    ),
+                )
+
+                val engine = GitHubSyncEngine(GitHubApiClient(transport))
+                val minimalLocal = GitHubSyncConfig(
+                    repo = "example/private-ledger",
+                    branch = "main",
+                    projectId = "github-ledger",
+                )
+
+                val result = engine.sync(minimalLocal, "tok".toCharArray(), workspace, stateDir)
+                assertTrue(result.usedRepoConfig)
+                assertEquals("main.bean", result.effectiveConfig.rootFile)
+                assertEquals(listOf("vendor/custom-ext"), result.effectiveConfig.pythonDirs)
+                assertFalse("sha-pdf" in transport.fetchedBlobs)
+                assertFalse("sha-helper" in transport.fetchedBlobs)
+
+                val projectDir = workspace.projectDir("github-ledger")
+                assertTrue(projectDir.resolve("scripts/prices.bean").isFile)
+                assertTrue(projectDir.resolve("vendor/custom-ext/ext.py").isFile)
+                assertFalse(projectDir.resolve("scripts/helper.py").exists())
+                val entryText = workspace.mainFile("github-ledger").readText()
+                assertTrue(entryText.contains("""; [github-sync skipped] plugin "fava.plugins.link_documents""""))
+                assertTrue(entryText.contains("""; [github-sync skipped] include "./documents/index.bean""""))
+            } finally {
+                root.deleteRecursively()
+            }
+        }
 }
