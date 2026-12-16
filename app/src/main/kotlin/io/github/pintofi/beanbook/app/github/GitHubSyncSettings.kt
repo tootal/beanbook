@@ -31,6 +31,7 @@ class GitHubSyncSettings(private val stateDir: File) {
                 ?: GitHubSyncConfig.DEFAULT_ROOT_FILE,
             excludePrefixes = obj.stringList("excludePrefixes"),
             skipIncludes = obj.stringList("skipIncludes"),
+            skipPlugins = obj.stringList("skipPlugins"),
             pythonDirs = obj.stringList("pythonDirs"),
         )
     }
@@ -44,6 +45,7 @@ class GitHubSyncSettings(private val stateDir: File) {
             "rootFile" to Json.of(config.rootFile.trim()),
             "excludePrefixes" to Json.arr(config.excludePrefixes.map(Json.Companion::of)),
             "skipIncludes" to Json.arr(config.skipIncludes.map(Json.Companion::of)),
+            "skipPlugins" to Json.arr(config.skipPlugins.map(Json.Companion::of)),
             "pythonDirs" to Json.arr(config.pythonDirs.map(Json.Companion::of)),
         ).write()
         val tmp = File(stateDir, "${configFile.name}.tmp")

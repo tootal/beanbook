@@ -935,6 +935,7 @@
     <string name="gh_sync_filtering_heading">Filtering &amp; extensions (optional)</string>
     <string name="gh_sync_exclude_label">Exclude folders (comma separated)</string>
     <string name="gh_sync_skip_includes_label">Skip include lines matching</string>
+    <string name="gh_sync_skip_plugins_label">Skip plugin lines matching</string>
     <string name="gh_sync_python_dirs_label">Repo Python dirs (for Fava extensions)</string>
     <string name="gh_sync_filtering_note">Excluded folders are skipped before downloading blobs. Repo Python dirs are added to sys.path when Safe Mode is off.</string>
     <string name="gh_sync_save_settings">Save settings</string>

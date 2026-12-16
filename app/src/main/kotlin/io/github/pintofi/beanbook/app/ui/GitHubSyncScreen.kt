@@ -76,6 +76,9 @@ fun GitHubSyncScreen(
     var skipIncludesText by remember(cfg.skipIncludes) {
         mutableStateOf(cfg.skipIncludes.joinToString(", "))
     }
+    var skipPluginsText by remember(cfg.skipPlugins) {
+        mutableStateOf(cfg.skipPlugins.joinToString(", "))
+    }
     var pythonDirsText by remember(cfg.pythonDirs) {
         mutableStateOf(cfg.pythonDirs.joinToString(", "))
     }
@@ -89,6 +92,7 @@ fun GitHubSyncScreen(
         rootFile = rootFile.trim().ifBlank { GitHubSyncConfig.DEFAULT_ROOT_FILE },
         excludePrefixes = GitHubSyncConfig.parseList(excludesText),
         skipIncludes = GitHubSyncConfig.parseList(skipIncludesText),
+        skipPlugins = GitHubSyncConfig.parseList(skipPluginsText),
         pythonDirs = GitHubSyncConfig.parseList(pythonDirsText),
     )
 
@@ -247,6 +251,13 @@ fun GitHubSyncScreen(
                             onValueChange = { skipIncludesText = it },
                             label = { Text(stringResource(R.string.gh_sync_skip_includes_label)) },
                             placeholder = { Text("documents/index.bean") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = skipPluginsText,
+                            onValueChange = { skipPluginsText = it },
+                            label = { Text(stringResource(R.string.gh_sync_skip_plugins_label)) },
+                            placeholder = { Text("fava.plugins.link_documents") },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         OutlinedTextField(

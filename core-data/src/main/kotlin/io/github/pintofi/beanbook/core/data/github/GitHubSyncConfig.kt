@@ -10,6 +10,7 @@ data class GitHubSyncConfig(
     val rootFile: String = DEFAULT_ROOT_FILE,
     val excludePrefixes: List<String> = emptyList(),
     val skipIncludes: List<String> = emptyList(),
+    val skipPlugins: List<String> = emptyList(),
     val pythonDirs: List<String> = emptyList(),
 ) {
     /** Validates fields and returns `(owner, repoName)` or throws [IllegalArgumentException]. */
@@ -114,24 +115,30 @@ data class GitHubSyncConfig(
         }
 
         /**
-         * Comments out `include "..."` lines whose target matches any entry in [skipIncludes],
+         * Comments out `include "..."` lines whose target matches any entry in [skipIncludes]
+         * and `plugin "..."` lines whose module name matches any entry in [skipPlugins],
          * preserving `\n` line endings for the generated mobile entry file.
          */
-        fun buildFilteredEntry(originalText: String, skipIncludes: List<String>): String {
-            val patterns = skipIncludes.map { it.trim() }.filter { it.isNotEmpty() }
-            if (patterns.isEmpty()) return originalText
+        fun buildFilteredEntry(
+            originalText: String,
+            skipIncludes: List<String>,
+            skipPlugins: List<String> = emptyList(),
+        ): String {
+            val includePatterns = skipIncludes.map { it.trim() }.filter { it.isNotEmpty() }
+            val pluginPatterns = skipPlugins.map { it.trim() }.filter { it.isNotEmpty() }
+            if (includePatterns.isEmpty() && pluginPatterns.isEmpty()) return originalText
             val lines = originalText.replace("\r\n", "\n").split('\n')
             val out = lines.map { line ->
-                val match = INCLUDE_LINE.matchEntire(line)
-                if (match != null) {
-                    val target = match.groupValues[1]
-                    if (patterns.any { pattern -> matchesInclude(target, pattern) }) {
+                val includeMatch = INCLUDE_LINE.matchEntire(line)
+                val pluginMatch = if (includeMatch == null) PLUGIN_LINE.matchEntire(line) else null
+                when {
+                    includeMatch != null &&
+                        includePatterns.any { pattern -> matchesInclude(includeMatch.groupValues[1], pattern) } ->
                         "; [github-sync skipped] $line"
-                    } else {
-                        line
-                    }
-                } else {
-                    line
+                    pluginMatch != null &&
+                        pluginPatterns.any { pattern -> pluginMatch.groupValues[1].trim() == pattern } ->
+                        "; [github-sync skipped] $line"
+                    else -> line
                 }
             }
             return out.joinToString("\n")
@@ -146,5 +153,6 @@ data class GitHubSyncConfig(
         }
 
         private val INCLUDE_LINE = Regex("""^\s*include\s+"([^"]+)"(?:\s*;.*)?\s*$""")
+        private val PLUGIN_LINE = Regex("""^\s*plugin\s+"([^"]+)"(?:\s+"[^"]*")?(?:\s*;.*)?\s*$""")
     }
 }

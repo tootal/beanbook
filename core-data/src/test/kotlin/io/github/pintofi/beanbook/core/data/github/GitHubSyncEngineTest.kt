@@ -55,15 +55,23 @@ class GitHubSyncEngineTest {
         assertFalse(GitHubSyncConfig.shouldIncludePath("/etc/passwd", excludes))
     }
 
-    @Test fun `buildFilteredEntry comments out only matching include directives`() {
+    @Test fun `buildFilteredEntry comments out matching include and plugin directives`() {
         val source = """
             option "title" "Example"
+            plugin "fava.plugins.link_documents"
+            plugin "beancount.plugins.auto_accounts" "config"
             include "./accounts/index.bean"
             include "./documents/index.bean"
             include "./years/index.bean"
         """.trimIndent() + "\n"
 
-        val rewritten = GitHubSyncConfig.buildFilteredEntry(source, listOf("documents/index.bean"))
+        val rewritten = GitHubSyncConfig.buildFilteredEntry(
+            originalText = source,
+            skipIncludes = listOf("documents/index.bean"),
+            skipPlugins = listOf("fava.plugins.link_documents"),
+        )
+        assertTrue(rewritten.contains("""; [github-sync skipped] plugin "fava.plugins.link_documents""""))
+        assertTrue(rewritten.contains("""plugin "beancount.plugins.auto_accounts" "config""""))
         assertTrue(rewritten.contains("""include "./accounts/index.bean""""))
         assertTrue(rewritten.contains("""; [github-sync skipped] include "./documents/index.bean""""))
         assertTrue(rewritten.contains("""include "./years/index.bean""""))

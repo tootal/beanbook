@@ -875,6 +875,7 @@
     <string name="gh_sync_filtering_heading">过滤与扩展配置（可选）</string>
     <string name="gh_sync_exclude_label">排除目录或前缀（逗号分隔，支持 ! 保留例外）</string>
     <string name="gh_sync_skip_includes_label">跳过的 include 行</string>
+    <string name="gh_sync_skip_plugins_label">跳过的 plugin 插件名</string>
     <string name="gh_sync_python_dirs_label">仓库 Python 扩展目录（sys.path）</string>
     <string name="gh_sync_filtering_note">排除的路径会在下载前直接跳过；支持 !path 保留例外。仓库 Python 目录将在关闭安全模式时加入 sys.path。</string>
     <string name="gh_sync_save_settings">保存设置</string>

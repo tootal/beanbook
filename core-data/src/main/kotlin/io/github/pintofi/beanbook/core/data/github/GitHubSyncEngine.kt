@@ -107,6 +107,7 @@ class GitHubSyncEngine(
                 canonicalRoot = canonicalRoot,
                 normalizedRoot = normalizedRoot,
                 skipIncludes = config.skipIncludes,
+                skipPlugins = config.skipPlugins,
             )
             // Clear first so replacing an existing root record file works on both Linux and Windows.
             workspace.clearRoot(projectId)
@@ -122,7 +123,10 @@ class GitHubSyncEngine(
             )
         }
 
-        val effectiveRoot = if (config.skipIncludes.any { it.isNotBlank() }) {
+        val effectiveRoot = if (
+            config.skipIncludes.any { it.isNotBlank() } ||
+            config.skipPlugins.any { it.isNotBlank() }
+        ) {
             GitHubSyncConfig.FILTERED_ENTRY_FILE
         } else {
             normalizedRoot
@@ -208,15 +212,21 @@ class GitHubSyncEngine(
         canonicalRoot: File,
         normalizedRoot: String,
         skipIncludes: List<String>,
+        skipPlugins: List<String>,
     ): String {
-        val cleanSkips = skipIncludes.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanIncludes = skipIncludes.map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanPlugins = skipPlugins.map { it.trim() }.filter { it.isNotEmpty() }
         val filteredEntry = resolveInside(canonicalRoot, GitHubSyncConfig.FILTERED_ENTRY_FILE)
-        if (cleanSkips.isEmpty()) {
+        if (cleanIncludes.isEmpty() && cleanPlugins.isEmpty()) {
             if (filteredEntry.isFile) filteredEntry.delete()
             return normalizedRoot
         }
         val original = resolveInside(canonicalRoot, normalizedRoot).readText(Charsets.UTF_8)
-        val rewritten = GitHubSyncConfig.buildFilteredEntry(original, cleanSkips)
+        val rewritten = GitHubSyncConfig.buildFilteredEntry(
+            originalText = original,
+            skipIncludes = cleanIncludes,
+            skipPlugins = cleanPlugins,
+        )
         writeAtomically(filteredEntry, rewritten.toByteArray(Charsets.UTF_8))
         return GitHubSyncConfig.FILTERED_ENTRY_FILE
     }
