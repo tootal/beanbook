@@ -46,6 +46,11 @@ class ThemeSettings(stateDir: File) {
     /** Display language chosen in Appearance; [AppLanguage.SYSTEM] follows Android's locale. */
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
+    private val _allowScreenshots = MutableStateFlow(true)
+
+    /** Whether screenshots, screen recording, and recent-apps previews are allowed. */
+    val allowScreenshots: StateFlow<Boolean> = _allowScreenshots.asStateFlow()
+
     init {
         load()
     }
@@ -58,6 +63,7 @@ class ThemeSettings(stateDir: File) {
         _choice.value = ThemeChoice.SYSTEM
         _comfort.value = Comfort()
         _language.value = AppLanguage.SYSTEM
+        _allowScreenshots.value = true
         defaultColour = ProjectColour.Dynamic
         _projectColours.value = emptyMap()
         load()
@@ -101,6 +107,7 @@ class ThemeSettings(stateDir: File) {
                     _comfort.value = _comfort.value.copy(changeMarks = ChangeMarks.named(value) ?: ChangeMarks.SUBTLE)
                 key == "accent" -> accent = AccentPalette.named(value) ?: AccentPalette.TEAL
                 key == "language" -> _language.value = AppLanguage.named(value) ?: AppLanguage.SYSTEM
+                key == "screenshots" -> _allowScreenshots.value = value.toBooleanStrictOrNull() ?: true
                 key.startsWith(PROJECT_PREFIX) ->
                     colourNamed(value)?.let { projects[key.removePrefix(PROJECT_PREFIX)] = it }
             }
@@ -130,6 +137,11 @@ class ThemeSettings(stateDir: File) {
         write()
     }
 
+    fun setAllowScreenshots(allow: Boolean) {
+        _allowScreenshots.value = allow
+        write()
+    }
+
     /** Gives [projectId] its colour: the wallpaper's, or one of the palettes. */
     fun setProjectColour(projectId: String, colour: ProjectColour) {
         _projectColours.value = _projectColours.value + (projectId to colour)
@@ -152,6 +164,7 @@ class ThemeSettings(stateDir: File) {
                 appendLine("motion=${if (comfort.reduceMotion) "reduced" else "system"}")
                 appendLine("changes=${comfort.changeMarks.name}")
                 appendLine("language=${_language.value.name}")
+                appendLine("screenshots=${_allowScreenshots.value}")
                 _projectColours.value.toSortedMap().forEach { (id, colour) ->
                     val name = if (colour is ProjectColour.Palette) colour.palette.name else DYNAMIC
                     appendLine("$PROJECT_PREFIX$id=$name")

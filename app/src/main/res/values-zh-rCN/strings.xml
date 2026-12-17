@@ -729,6 +729,9 @@
     <string name="accent_ochre">赭黄</string>
     <string name="accent_slate">岩灰</string>
     <string name="appearance_widgets">桌面小组件</string>
+    <string name="appearance_privacy">隐私设置</string>
+    <string name="allow_screenshots">允许截屏</string>
+    <string name="allow_screenshots_detail">允许在应用内截屏、录屏，并在最近任务切换中显示页面预览图。</string>
     <string name="appearance_preview">效果预览</string>
     <string name="preview_more_last_month">较上月多支出</string>
     <string name="preview_less_last_month">较上月少支出</string>

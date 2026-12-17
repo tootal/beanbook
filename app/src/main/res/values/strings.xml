@@ -786,6 +786,9 @@
     <string name="accent_ochre">Ochre</string>
     <string name="accent_slate">Slate</string>
     <string name="appearance_widgets">Widgets</string>
+    <string name="appearance_privacy">Privacy</string>
+    <string name="allow_screenshots">Allow screenshots</string>
+    <string name="allow_screenshots_detail">Allow taking screenshots, screen recording, and showing previews in recent apps.</string>
     <string name="appearance_preview">Preview</string>
     <string name="preview_more_last_month">More than last month</string>
     <string name="preview_less_last_month">Less than last month</string>

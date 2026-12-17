@@ -398,9 +398,9 @@ class MainActivity : ComponentActivity() {
         // depending on which Android is running it. The clearance itself comes from
         // safeDrawingPadding at the root, not from here.
         enableEdgeToEdge()
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
 
         val app = application as BeancountApplication
+        applyScreenshotPolicy(app.themeSettings.allowScreenshots.value)
 
         // A setup killed mid-creation leaves a staging folder; nothing else would ever remove it.
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.workspace.sweepStaleStaging() } }
@@ -452,8 +452,12 @@ class MainActivity : ComponentActivity() {
             val themeChoice by app.themeSettings.choice.collectAsStateWithLifecycle()
             val projectColours by app.themeSettings.projectColours.collectAsStateWithLifecycle()
             val comfort by app.themeSettings.comfort.collectAsStateWithLifecycle()
+            val allowScreenshots by app.themeSettings.allowScreenshots.collectAsStateWithLifecycle()
             val themeProjectId by app.projectsState.activeId.collectAsStateWithLifecycle()
             val themeProjects by app.projectsState.projects.collectAsStateWithLifecycle()
+            androidx.compose.runtime.LaunchedEffect(allowScreenshots) {
+                applyScreenshotPolicy(allowScreenshots)
+            }
             // The colour belongs to the open project; reading the map is what makes a change redraw.
             val colour = projectColours[themeProjectId] ?: app.themeSettings.colourOf(themeProjectId)
             val dynamicColour = colour is ProjectColour.Dynamic
@@ -855,5 +859,13 @@ class MainActivity : ComponentActivity() {
         app.journal.markRenamed(record)
         android.util.Log.w("M4Test", "stalled mid-write txn=" + record.txnId + "; kill me now")
         delay(10 * 60 * 1000)
+    }
+
+    private fun applyScreenshotPolicy(allow: Boolean) {
+        if (allow) {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 }

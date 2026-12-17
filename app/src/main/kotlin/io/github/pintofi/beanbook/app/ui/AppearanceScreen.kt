@@ -159,6 +159,8 @@ fun AppearanceScreen(
             }
         }
 
+        PrivacySection()
+
         // A preview, because a colour choice you cannot see the effect of is a colour choice
         // people make once and never revisit.
         FolioHeading(stringResource(R.string.appearance_preview))
@@ -180,6 +182,30 @@ fun AppearanceScreen(
             stringResource(R.string.appearance_figures_note),
         )
     }
+    }
+}
+
+@Composable
+private fun PrivacySection() {
+    val controls = LocalAppearanceControls.current ?: return
+    val allowScreenshots by controls.settings.allowScreenshots.collectAsStateWithLifecycle()
+    val title = stringResource(R.string.allow_screenshots)
+    val detail = stringResource(R.string.allow_screenshots_detail)
+    FolioHeading(stringResource(R.string.appearance_privacy))
+    FolioGroup {
+        item {
+            FolioSwitchRow(
+                title = title,
+                detail = detail,
+                checked = allowScreenshots,
+                onCheckedChange = {
+                    controls.settings.setAllowScreenshots(it)
+                    controls.onChanged()
+                },
+                icon = Icons.Outlined.VisibilityOff,
+                describe = "$title. $detail",
+            )
+        }
     }
 }
 
