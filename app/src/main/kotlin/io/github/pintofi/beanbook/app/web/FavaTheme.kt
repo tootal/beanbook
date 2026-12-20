@@ -183,10 +183,24 @@ object FavaTheme {
      * Whether Fava is working on a page right now: its header mark carries `loading` while a
      * report is being fetched (Fava's `HeaderIcon`). Read by the app with `evaluateJavascript`,
      * whose result comes back to the app's own callback -- the page is handed nothing.
+     *
+     * Fava's own loading state only covers what Fava waits for. An extension page swaps in its
+     * template first and then lets JavaScript build its contents; for fava-dashboards that is a
+     * 6 MB module plus a large dashboard config parsed on the page's main thread, which on a phone
+     * can be a minute of work after Fava says it is done. Until that root has rendered something
+     * (or while the generic extension article is still empty) the page is still working, so the
+     * native progress sign stays up rather than vanishing into a blank page.
      */
     const val BUSY_PROBE =
-        "(function(){try{var s=document.querySelector('header svg');" +
-            "return !!(s&&s.classList.contains('loading'));}catch(e){return false;}})()"
+        "(function(){try{" +
+            "var s=document.querySelector('header svg');" +
+            "if(s&&s.classList.contains('loading'))return true;" +
+            "var app=document.getElementById('favaDashboardsApp');" +
+            "if(app&&(app.children.length===0||!app.innerText.trim()))return true;" +
+            "if(location.pathname.indexOf('/extension/')!==-1){" +
+            "var a=document.querySelector('article');" +
+            "if(a&&!a.innerText.trim())return true;}" +
+            "return false;}catch(e){return false;}})()"
 
     private fun StringBuilder.variable(name: String, colour: Color) {
         append("--").append(name).append(':').append(colour.css()).append(';')

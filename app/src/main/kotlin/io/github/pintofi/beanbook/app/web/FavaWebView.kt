@@ -402,16 +402,30 @@ fun FavaWebView(
     // sign of life at all (device audit 2026-10-10).
     var documentLoading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var favaBusy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Whether the page's JavaScript has stopped answering our probe. Fava's dashboards extension
+    // parses its bundled app and config on the WebView's main thread; while that runs, even a
+    // timer or a probe callback waits behind it, so a missing answer is itself the sign of work.
+    var rendererStalled by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    // Where the page is now, kept locally even for a page that is not retained, so the progress
+    // label can say "dashboard" for an extension route.
+    var pageUrl by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(retained?.currentUrl ?: url)
+    }
     val webRef = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<WebView?>(null) }
     // Bumped when the page's renderer dies, which discards the WebView and builds a new one.
     val rebuilds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     val onLoaded = androidx.compose.runtime.rememberUpdatedState { at: String ->
         documentLoading = false
-        loaded = true
+        pageUrl = at
+        // An extension page is only its empty mount node until Fava's module has built it.
+        // Keep the full cover over it until the probe below has seen its content, instead of
+        // uncovering a blank shell (or a browser error page) before the dashboard appears.
+        val extension = at.contains("/extension/")
+        if (!extension) loaded = true
         retained?.let {
             if (!it.loaded || it.landing == null) it.landing = at
-            it.loaded = true
+            it.loaded = !extension
             it.currentUrl = at
         }
     }.value
@@ -462,8 +476,18 @@ fun FavaWebView(
                         onLoadProblem = onLoadProblem,
                         onPageLoaded = { onLoaded(it) },
                         themeScript = { currentTheme.value },
-                        onUrlChanged = { retained?.currentUrl = it },
-                        onPageBegan = { documentLoading = true },
+                        onUrlChanged = {
+                            pageUrl = it
+                            retained?.currentUrl = it
+                        },
+                        onPageBegan = {
+                            documentLoading = true
+                            // A new document (a retry or another report) must stay behind the
+                            // native cover until it succeeds; otherwise the previous page's
+                            // loaded state exposes the browser's error page during retries.
+                            loaded = false
+                            retained?.loaded = false
+                        },
                         onRendererGone = {
                             // A dead WebView cannot be used again. It leaves the retained slot
                             // and the screen, and a new one is built in its place and loads
@@ -541,7 +565,7 @@ fun FavaWebView(
         ),
         label = stringResource(R.string.report),
     ) {
-        ReportLoading()
+        ReportLoading(dashboard = pageUrl.contains("/extension/"))
     }
 
     // Fava's own state, read while Reports is on screen. evaluateJavascript hands the result to
@@ -549,11 +573,58 @@ fun FavaWebView(
     androidx.compose.runtime.LaunchedEffect(webRef.value) {
         val web = webRef.value ?: return@LaunchedEffect
         while (true) {
+            if (!documentLoading) {
+                val answered = kotlinx.coroutines.CompletableDeferred<String?>()
+                val asked = runCatching {
+                    web.evaluateJavascript(FavaTheme.BUSY_PROBE) { answer -> answered.complete(answer) }
+                }.isSuccess
+                if (!asked) {
+                    rendererStalled = false
+                    favaBusy = false
+                } else {
+                    val first = kotlinx.coroutines.withTimeoutOrNull(BUSY_PROBE_TIMEOUT_MS) {
+                        answered.await()
+                    }
+                    if (first == null) {
+                        // The renderer did not answer in time: its main thread is busy. Wait for
+                        // the same answer to arrive before probing again, so no callbacks pile up
+                        // behind a long parse; the answer itself says whether Fava is still busy.
+                        rendererStalled = true
+                        val late = kotlinx.coroutines.withTimeoutOrNull(BUSY_PROBE_LATE_MS) {
+                            answered.await()
+                        }
+                        if (late != null) {
+                            rendererStalled = false
+                            favaBusy = late == "true"
+                            if (late == "false" && !loaded && pageUrl.contains("/extension/")) {
+                                loaded = true
+                                retained?.loaded = true
+                            }
+                        }
+                        // Still no answer: leave rendererStalled true so the progress mark does
+                        // not blink off while the renderer remains blocked; the next probe asks
+                        // again until a late answer finally arrives.
+                    } else {
+                        rendererStalled = false
+                        favaBusy = first == "true"
+                        if (first == "false" && !loaded && pageUrl.contains("/extension/")) {
+                            loaded = true
+                            retained?.loaded = true
+                        }
+                    }
+                }
+            } else {
+                rendererStalled = false
+            }
             kotlinx.coroutines.delay(BUSY_POLL_MS)
-            web.evaluateJavascript(FavaTheme.BUSY_PROBE) { answer -> favaBusy = answer == "true" }
         }
     }
-    if (loaded) ReportWorking(busy = documentLoading || favaBusy)
+    if (loaded) {
+        ReportWorking(
+            busy = documentLoading || favaBusy || rendererStalled,
+            dashboard = pageUrl.contains("/extension/"),
+        )
+    }
     }
 }
 
@@ -565,7 +636,7 @@ fun FavaWebView(
  * Fava is loading underneath the whole time and nothing is torn down when it finishes.
  */
 @Composable
-private fun ReportLoading() {
+private fun ReportLoading(dashboard: Boolean = false) {
     androidx.compose.foundation.layout.Column(
         modifier = androidx.compose.ui.Modifier
             .fillMaxSize()
@@ -575,8 +646,24 @@ private fun ReportLoading() {
     ) {
         // Still when animations are off (LedgerProgressRule).
         io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
+        // The elapsed count tells a long first render apart from a stuck screen.
+        var waitedSeconds by androidx.compose.runtime.remember {
+            androidx.compose.runtime.mutableStateOf(0)
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            while (true) {
+                waitedSeconds = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt()
+                kotlinx.coroutines.delay(500L)
+            }
+        }
+        val label = stringResource(if (dashboard) R.string.loading_dashboard else R.string.drawing_report)
         androidx.compose.material3.Text(
-            stringResource(R.string.drawing_report),
+            if (waitedSeconds > 0) {
+                label + " " + stringResource(R.string.report_working_seconds, waitedSeconds)
+            } else {
+                label
+            },
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -585,6 +672,20 @@ private fun ReportLoading() {
 
 /** How often Reports asks Fava whether it is busy: often enough to feel immediate, cheap. */
 private const val BUSY_POLL_MS = 400L
+
+/**
+ * How long the renderer gets to answer a probe before the probe counts as a frozen main thread.
+ * A normal answer is a few milliseconds; well past that still catches the dashboard load within
+ * the first second while tolerating a hiccup on a slow phone.
+ */
+private const val BUSY_PROBE_TIMEOUT_MS = 700L
+
+/**
+ * How long a stalled probe waits for its late answer. The answer proves the renderer is alive
+ * again; if it was dropped (the page navigated underneath it), give up and let the next probe
+ * ask afresh rather than leaving the progress mark up forever.
+ */
+private const val BUSY_PROBE_LATE_MS = 5_000L
 
 /** How long Fava may work before the progress rule appears: a quick page shows no flicker. */
 private const val BUSY_SHOW_AFTER_MS = 250L
@@ -599,15 +700,22 @@ private const val BUSY_WORDS_AFTER_MS = 3_000L
  * Fava is done.
  */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(busy: Boolean) {
+private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(busy: Boolean, dashboard: Boolean = false) {
     var showRule by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showWords by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var waitedSeconds by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(busy) {
+        waitedSeconds = 0
         if (busy) {
+            val startedAt = android.os.SystemClock.elapsedRealtime()
             kotlinx.coroutines.delay(BUSY_SHOW_AFTER_MS)
             showRule = true
             kotlinx.coroutines.delay(BUSY_WORDS_AFTER_MS - BUSY_SHOW_AFTER_MS)
             showWords = true
+            while (true) {
+                waitedSeconds = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt()
+                kotlinx.coroutines.delay(500L)
+            }
         } else {
             showRule = false
             showWords = false
@@ -645,9 +753,17 @@ private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(busy: Bool
                     color = androidx.compose.material3.MaterialTheme.colorScheme.inverseOnSurface,
                 )
                 androidx.compose.material3.Text(
-                    stringResource(R.string.drawing_report),
+                    stringResource(if (dashboard) R.string.loading_dashboard else R.string.drawing_report),
                     style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
                 )
+                if (waitedSeconds > 0) {
+                    androidx.compose.material3.Text(
+                        stringResource(R.string.report_working_seconds, waitedSeconds),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.inverseOnSurface
+                            .copy(alpha = 0.75f),
+                    )
+                }
             }
         }
     }
