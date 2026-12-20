@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hmac
 import importlib
+import inspect
 import sys
 import threading
 import time
@@ -145,6 +146,8 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
 
     source_saves.install()
 
+    _install_extension_dir_fix()
+
     from fava.application import create_app
 
     flask_app = create_app([path], load=True, poll_watcher=poll_watcher)
@@ -175,6 +178,72 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
         f"fava_app_ms={(app_ready - started) * 1000:.0f} "
         f"total_ms={(serving - started) * 1000:.0f}"
     )
+
+
+def _extension_dir_from_class(cls) -> Path:
+    """Directory holding a Fava extension's templates and JS module.
+
+    Fava asks ``inspect.getfile(self.__class__)``. In the app's Chaquopy runtime an extension
+    installed from the catalogue can be imported by a loader that leaves the module without
+    ``__file__`` (or without a usable ``sys.modules`` entry), and ``inspect`` then raises
+    ``TypeError: <class ...> is a built-in class``. Every request for that extension's page
+    became HTTP 500, which the WebView retried until the whole engine was restarted. The fall
+    back asks the module spec/loader, then the import path, where the package plainly is.
+    """
+    try:
+        return Path(inspect.getfile(cls)).parent
+    except (TypeError, OSError):
+        pass
+
+    module = sys.modules.get(cls.__module__)
+    candidates = [
+        getattr(module, "__file__", None),
+        getattr(getattr(module, "__spec__", None), "origin", None),
+    ]
+    loader = getattr(module, "__loader__", None)
+    get_filename = getattr(loader, "get_filename", None)
+    if callable(get_filename):
+        try:
+            candidates.append(get_filename(cls.__module__))
+        except Exception:  # noqa: BLE001 - a loader may refuse; the sys.path fallback remains
+            pass
+    for candidate in candidates:
+        if not candidate or candidate in ("built-in", "frozen"):
+            continue
+        path = Path(candidate)
+        if path.parent.name == "__pycache__":
+            return path.parent.parent
+        return path.parent
+
+    parts = cls.__module__.split(".")
+    for entry in sys.path:
+        root = Path(entry or ".")
+        package = root.joinpath(*parts)
+        if (package / "__init__.py").is_file() or (package / "__init__.pyc").is_file():
+            return package
+        module_file = package.with_suffix(".py")
+        if module_file.is_file():
+            return module_file.parent
+        if package.is_dir() and (package / "templates").is_dir():
+            return package
+    raise TypeError(f"{cls!r} is a built-in class")
+
+
+def _install_extension_dir_fix() -> None:
+    """Give Fava's extension base the fallback above, once per engine process."""
+    from fava.ext import FavaExtensionBase
+
+    current = getattr(FavaExtensionBase, "extension_dir", None)
+    if getattr(current, "fget", None) is not None and getattr(
+        current.fget, "_beanbook_fallback", False
+    ):
+        return
+
+    def extension_dir(self) -> Path:
+        return _extension_dir_from_class(type(self))
+
+    extension_dir._beanbook_fallback = True  # type: ignore[attr-defined]
+    FavaExtensionBase.extension_dir = property(extension_dir)  # type: ignore[assignment]
 
 
 def _record_extension_errors(flask_app) -> None:
