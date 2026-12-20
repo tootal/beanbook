@@ -453,7 +453,9 @@ class MainActivity : ComponentActivity() {
             val projectColours by app.themeSettings.projectColours.collectAsStateWithLifecycle()
             val comfort by app.themeSettings.comfort.collectAsStateWithLifecycle()
             val allowScreenshots by app.themeSettings.allowScreenshots.collectAsStateWithLifecycle()
+            val defaultReports by app.themeSettings.defaultReports.collectAsStateWithLifecycle()
             val themeProjectId by app.projectsState.activeId.collectAsStateWithLifecycle()
+            val defaultReport = defaultReports[themeProjectId].orEmpty()
             val themeProjects by app.projectsState.projects.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(allowScreenshots) {
                 applyScreenshotPolicy(allowScreenshots)
@@ -695,6 +697,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onDynamicColour = { on -> setDynamicColour(app, themeProjectId, on) },
                         hideWidgetAmounts = hideWidgetAmounts,
+                        defaultReport = defaultReport,
+                        onDefaultReport = { key ->
+                            themeProjectId?.let { app.themeSettings.setDefaultReport(it, key) }
+                        },
                         onHideWidgetAmounts = { hide ->
                             io.github.pintofi.beanbook.app.widget.WidgetPreferences(this@MainActivity)
                                 .setHideAmounts(hide)

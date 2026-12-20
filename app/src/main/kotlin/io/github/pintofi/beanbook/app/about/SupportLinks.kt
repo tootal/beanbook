@@ -44,6 +44,7 @@ private fun sectionPage(section: MoreSection) = when (section) {
     MoreSection.REMOTE -> "remote.md"
     MoreSection.SHARING -> "share-on-wifi.md"
     MoreSection.PLUGINS -> "plugins.md"
+    MoreSection.DEFAULT_REPORT -> "reports.md"
     MoreSection.APPEARANCE -> "appearance.md"
     MoreSection.SCRIPTS -> "scripts.md"
     MoreSection.DIAGNOSTICS -> "troubleshooting.md#reporting-a-problem"

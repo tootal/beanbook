@@ -532,6 +532,7 @@ internal fun MoreMenu(
         MoreSection.REMOTE to stringResource(R.string.more_desc_remote),
         MoreSection.SHARING to stringResource(R.string.more_desc_sharing),
         MoreSection.PLUGINS to stringResource(R.string.more_desc_plugins),
+        MoreSection.DEFAULT_REPORT to stringResource(R.string.more_desc_default_report),
         MoreSection.APPEARANCE to stringResource(R.string.more_desc_appearance),
         MoreSection.SCRIPTS to stringResource(R.string.more_desc_scripts),
         MoreSection.LICENCES to stringResource(R.string.more_desc_licences),
@@ -562,6 +563,7 @@ internal fun MoreMenu(
         stringResource(R.string.more_group_add_to) to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
         thisAppHeading to listOf(
             MoreSection.APPEARANCE,
+            MoreSection.DEFAULT_REPORT,
             MoreSection.DIAGNOSTICS,
             MoreSection.LICENCES,
             MoreSection.ABOUT,
@@ -779,6 +781,7 @@ internal fun iconFor(section: MoreSection): ImageVector = when (section) {
     MoreSection.REMOTE -> Icons.Filled.Dns
     MoreSection.SHARING -> Icons.Filled.Wifi
     MoreSection.PLUGINS -> Icons.Filled.Extension
+    MoreSection.DEFAULT_REPORT -> Icons.Filled.Description
     MoreSection.APPEARANCE -> Icons.Filled.Palette
     MoreSection.SCRIPTS -> Icons.Filled.Terminal
     MoreSection.LICENCES -> Icons.Filled.Gavel

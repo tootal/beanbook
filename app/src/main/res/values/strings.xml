@@ -1028,4 +1028,14 @@
     <string name="plugins_check_updates">Check for updates</string>
     <string name="plugins_check_newer">Check for a newer version</string>
     <string name="plugins_replace_with">Replace with %1$s</string>
+    <string name="more_section_default_report">Default report</string>
+    <string name="more_desc_default_report">Choose what the Reports tab opens first</string>
+    <string name="default_report_heading">When Reports opens</string>
+    <string name="default_report_note">Applies to this ledger. A large ledger or a dashboard can take a while to render the first time.</string>
+    <string name="report_default_ledger">Follow ledger setting</string>
+    <string name="report_default_ledger_detail">Whatever the ledger\'s default-page option names; the income statement when unset.</string>
+    <string name="report_dashboards">Dashboards</string>
+    <string name="report_dashboards_detail">The fava-dashboards page added to this ledger.</string>
+    <string name="loading_dashboard">Loading dashboard…</string>
+    <string name="report_working_seconds">%1$d s</string>
 </resources>

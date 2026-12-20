@@ -962,4 +962,14 @@
     <string name="plugins_check_updates">检查更新</string>
     <string name="plugins_check_newer">检查新版本</string>
     <string name="plugins_replace_with">替换为 %1$s</string>
+    <string name="more_section_default_report">默认报表</string>
+    <string name="more_desc_default_report">选择打开报表标签页时首先显示的内容</string>
+    <string name="default_report_heading">打开报表时</string>
+    <string name="default_report_note">仅对当前账本生效。账本较大或首次加载看板时，需要稍等片刻。</string>
+    <string name="report_default_ledger">跟随账本设置</string>
+    <string name="report_default_ledger_detail">使用账本中 default-page 选项指定的页面；未设置时为损益表。</string>
+    <string name="report_dashboards">自定义看板</string>
+    <string name="report_dashboards_detail">打开当前账本配置的 fava-dashboards 看板首页。</string>
+    <string name="loading_dashboard">正在加载看板…</string>
+    <string name="report_working_seconds">%1$d 秒</string>
 </resources>

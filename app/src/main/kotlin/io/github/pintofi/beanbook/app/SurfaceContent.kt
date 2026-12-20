@@ -90,6 +90,9 @@ internal fun SurfaceContent(
     onEditEntry: (JournalEntry) -> Unit = {},
     onDeleteEntry: (JournalEntry) -> Unit = {},
     onHideWidgetAmounts: (Boolean) -> Unit,
+    /** The report the current project's Reports tab opens on, by [DefaultReport] name. */
+    defaultReport: String = "",
+    onDefaultReport: (String) -> Unit = {},
     plugins: io.github.pintofi.beanbook.app.ui.PluginsUi,
     /** Modules the open ledger names, and the way to add or remove one. */
     onSaveEntry: (TransactionDraft) -> Unit,
@@ -368,6 +371,20 @@ QuickAddScreen(
                                 )
                             }
 
+                        MoreSection.DEFAULT_REPORT -> {
+                            val hasDashboards = ledger?.extensionHealth
+                                ?.containsKey(io.github.pintofi.beanbook.app.ui.DefaultReport.DASHBOARDS_EXTENSION) == true
+                            io.github.pintofi.beanbook.app.ui.DefaultReportScreen(
+                                selected = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
+                                    key = defaultReport,
+                                    hasDashboards = hasDashboards,
+                                ),
+                                hasDashboards = hasDashboards,
+                                onSelect = { onDefaultReport(it.name) },
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
+
                         MoreSection.APPEARANCE ->
                             AppearanceScreen(
                                 choice = themeChoice,
@@ -613,10 +630,15 @@ QuickAddScreen(
                             token
                         }
                     }
-                    // Starts at the ledger's own index so Fava serves whatever the file's
-                    // default-page option asks for; picking a report from the list overrides
-                    // it from then on.
-                    var report by remember { mutableStateOf(ReportPath.LEDGER_DEFAULT) }
+                    // Starts at the chosen report, or at the ledger's own index so Fava serves
+                    // whatever the file's default-page option asks for; picking a report from the
+                    // list overrides it from then on.
+                    val opening = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
+                        key = defaultReport,
+                        hasDashboards = ledger?.extensionHealth
+                            ?.containsKey(io.github.pintofi.beanbook.app.ui.DefaultReport.DASHBOARDS_EXTENSION) == true,
+                    )
+                    var reportPath by remember(opening) { mutableStateOf(opening.path) }
                     // Kept by the app, so returning to Reports finds the report that was open
                     // rather than starting Fava again. Back first returns to the page the
                     // ledger opens on -- its `default-page` Fava option -- then leaves Reports.
@@ -627,7 +649,7 @@ QuickAddScreen(
                     val web: @Composable () -> Unit = {
                         FavaWebView(
                             retained = page,
-                            url = "${serving.origin}/${serving.ledgerSlug}/${report.path}"
+                            url = "${serving.origin}/${serving.ledgerSlug}/$reportPath"
                                 .trimEnd('/') + "/",
                             allowlist = OriginAllowlist(setOf(serving.origin)),
                             modifier = Modifier.fillMaxSize(),
@@ -641,9 +663,12 @@ QuickAddScreen(
                     if (twoPane) {
                         // docs/ux.md section 7: on an expanded window the Fava WebView gets the wider
                         // pane, with the report list beside it.
+                        val selectedReport = ReportPath.entries.firstOrNull {
+                            it != ReportPath.LEDGER_DEFAULT && it.path == reportPath
+                        } ?: ReportPath.LEDGER_DEFAULT
                         ReportsPane(
-                            selected = report,
-                            onSelect = { report = it },
+                            selected = selectedReport,
+                            onSelect = { reportPath = it.path },
                             modifier = Modifier.fillMaxSize().padding(padding),
                             report = web,
                         )

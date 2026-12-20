@@ -91,6 +91,7 @@ internal enum class MoreSection(
     REMOTE("Remote", R.string.more_section_remote),
     SHARING("Share on Wi-Fi", R.string.more_section_sharing),
     PLUGINS("Plugins", R.string.more_section_plugins),
+    DEFAULT_REPORT("Default report", R.string.more_section_default_report),
     APPEARANCE("Appearance", R.string.more_section_appearance),
     SCRIPTS("Scripts", R.string.more_section_scripts),
     LICENCES("Licences", R.string.more_section_licences),
@@ -232,6 +233,9 @@ internal fun LedgerApp(
     onDynamicColour: (Boolean) -> Unit,
     hideWidgetAmounts: Boolean,
     onHideWidgetAmounts: (Boolean) -> Unit,
+    /** Which report the active project's Reports tab opens on, by DefaultReport name. */
+    defaultReport: String = "",
+    onDefaultReport: (String) -> Unit = {},
     plugins: io.github.pintofi.beanbook.app.ui.PluginsUi,
     /** Modules the open ledger names, and the way to add or remove one. */
     recoveryNotice: String?,
@@ -639,6 +643,8 @@ internal fun LedgerApp(
                 onThemeChoice = onThemeChoice,
                 onDynamicColour = onDynamicColour,
                 hideWidgetAmounts = hideWidgetAmounts,
+                defaultReport = defaultReport,
+                onDefaultReport = onDefaultReport,
                 // Shared text is the same kind of prefill a clone is. Passed from the first composition, so a
                 // kept entry is not put back first and announced as picked up.
                 prefill = pendingClone ?: sharedEntry?.draft.takeIf { shareFits },

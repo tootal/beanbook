@@ -51,6 +51,28 @@ class ThemeSettings(stateDir: File) {
     /** Whether screenshots, screen recording, and recent-apps previews are allowed. */
     val allowScreenshots: StateFlow<Boolean> = _allowScreenshots.asStateFlow()
 
+    private val _defaultReports = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /**
+     * Which report each project's Reports tab opens on, by project id. An absent entry follows the
+     * ledger's own `default-page` option, so a project keeps working without a line here.
+     */
+    val defaultReports: StateFlow<Map<String, String>> = _defaultReports.asStateFlow()
+
+    /** The report [projectId] opens on; empty means the ledger's own default page. */
+    fun defaultReportOf(projectId: String?): String = projectId?.let { _defaultReports.value[it] }.orEmpty()
+
+    /** Sets [projectId]'s opening report by [DefaultReport] name; empty removes the choice. */
+    fun setDefaultReport(projectId: String, key: String) {
+        val clean = key.trim()
+        _defaultReports.value = if (clean.isEmpty()) {
+            _defaultReports.value - projectId
+        } else {
+            _defaultReports.value + (projectId to clean)
+        }
+        write()
+    }
+
     init {
         load()
     }
@@ -64,6 +86,7 @@ class ThemeSettings(stateDir: File) {
         _comfort.value = Comfort()
         _language.value = AppLanguage.SYSTEM
         _allowScreenshots.value = true
+        _defaultReports.value = emptyMap()
         defaultColour = ProjectColour.Dynamic
         _projectColours.value = emptyMap()
         load()
@@ -91,6 +114,7 @@ class ThemeSettings(stateDir: File) {
 
     private fun readKeyed(lines: List<String>) {
         val projects = mutableMapOf<String, ProjectColour>()
+        val reports = mutableMapOf<String, String>()
         var dynamic = true
         var accent = AccentPalette.TEAL
         lines.forEach { line ->
@@ -110,11 +134,14 @@ class ThemeSettings(stateDir: File) {
                 key == "screenshots" -> _allowScreenshots.value = value.toBooleanStrictOrNull() ?: true
                 key.startsWith(PROJECT_PREFIX) ->
                     colourNamed(value)?.let { projects[key.removePrefix(PROJECT_PREFIX)] = it }
+                key.startsWith(REPORT_PREFIX) ->
+                    if (value.isNotEmpty()) reports[key.removePrefix(REPORT_PREFIX)] = value
             }
         }
         // The two app-wide lines an earlier version wrote now only say what a project with no choice gets.
         defaultColour = if (dynamic) ProjectColour.Dynamic else ProjectColour.Palette(accent)
         _projectColours.value = projects
+        _defaultReports.value = reports
     }
 
     private fun colourNamed(name: String): ProjectColour? =
@@ -169,6 +196,9 @@ class ThemeSettings(stateDir: File) {
                     val name = if (colour is ProjectColour.Palette) colour.palette.name else DYNAMIC
                     appendLine("$PROJECT_PREFIX$id=$name")
                 }
+                _defaultReports.value.toSortedMap().forEach { (id, report) ->
+                    appendLine("$REPORT_PREFIX$id=$report")
+                }
             }
             file.writeText(text)
         }
@@ -176,6 +206,7 @@ class ThemeSettings(stateDir: File) {
 
     companion object {
         private const val PROJECT_PREFIX = "project."
+        private const val REPORT_PREFIX = "report."
         private const val DYNAMIC = "DYNAMIC"
         private const val APPEARANCE_FILE = "appearance"
 
