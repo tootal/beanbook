@@ -39,12 +39,12 @@
 <rect width="1280" height="456" fill="url(#ruled)"/>
 <g opacity=".4" fill="#6fd3ca"><rect x="58" width="1.5" height="456"/><rect x="64" width="1.5" height="456"/></g>
 <g transform="translate(112 92) scale(0.34375)">
-  <g class="tile"><rect width="512" height="512" rx="112" fill="#006A6A"/></g>
+  <g class="tile"><rect width="512" height="512" rx="112" fill="#6B4A2F"/></g>
   <g fill="none" stroke-linecap="round">
-    <path class="br" pathLength="1" d="M211,150 H148 Q126,150 126,172 V340 Q126,362 148,362 H211" stroke="#FFFFFF" stroke-width="27"/>
-    <path class="br br2" pathLength="1" d="M301,150 H364 Q386,150 386,172 V340 Q386,362 364,362 H301" stroke="#9CF1F0" stroke-width="27"/>
-    <path class="bal" d="M213,235 H299" stroke="#FFFFFF" stroke-width="22"/>
-    <path class="bal bal2" d="M213,285 H299" stroke="#9CF1F0" stroke-width="22"/>
+    <path class="br" pathLength="1" d="M211,150 H148 Q126,150 126,172 V340 Q126,362 148,362 H211" stroke="#FFF3E0" stroke-width="27"/>
+    <path class="br br2" pathLength="1" d="M301,150 H364 Q386,150 386,172 V340 Q386,362 364,362 H301" stroke="#F3C17C" stroke-width="27"/>
+    <path class="bal" d="M213,235 H299" stroke="#FFF3E0" stroke-width="22"/>
+    <path class="bal bal2" d="M213,285 H299" stroke="#F3C17C" stroke-width="22"/>
   </g>
 </g>
 <g class="fol"><rect x="324" y="123" width="40" height="3" fill="#6fd3ca"/><g fill="#6fd3ca"><use href="#b7" transform="matrix(0.01074 0 0 -0.01074 374.0 132.0)"/><use href="#b8" transform="matrix(0.01074 0 0 -0.01074 387.2 132.0)"/><use href="#b9" transform="matrix(0.01074 0 0 -0.01074 400.4 132.0)"/><use href="#ba" transform="matrix(0.01074 0 0 -0.01074 413.6 132.0)"/><use href="#bb" transform="matrix(0.01074 0 0 -0.01074 426.8 132.0)"/><use href="#bc" transform="matrix(0.01074 0 0 -0.01074 440.0 132.0)"/><use href="#bd" transform="matrix(0.01074 0 0 -0.01074 453.2 132.0)"/><use href="#ba" transform="matrix(0.01074 0 0 -0.01074 466.4 132.0)"/><use href="#be" transform="matrix(0.01074 0 0 -0.01074 479.6 132.0)"/><use href="#bf" transform="matrix(0.01074 0 0 -0.01074 492.8 132.0)"/><use href="#b10" transform="matrix(0.01074 0 0 -0.01074 506.0 132.0)"/><use href="#b9" transform="matrix(0.01074 0 0 -0.01074 519.2 132.0)"/><use href="#b11" transform="matrix(0.01074 0 0 -0.01074 532.4 132.0)"/><use href="#b9" transform="matrix(0.01074 0 0 -0.01074 545.6 132.0)"/><use href="#bf" transform="matrix(0.01074 0 0 -0.01074 558.8 132.0)"/><use href="#b12" transform="matrix(0.01074 0 0 -0.01074 572.0 132.0)"/><use href="#ba" transform="matrix(0.01074 0 0 -0.01074 585.2 132.0)"/><use href="#b13" transform="matrix(0.01074 0 0 -0.01074 598.4 132.0)"/><use href="#b14" transform="matrix(0.01074 0 0 -0.01074 611.6 132.0)"/><use href="#bc" transform="matrix(0.01074 0 0 -0.01074 624.8 132.0)"/><use href="#b15" transform="matrix(0.01074 0 0 -0.01074 638.0 132.0)"/><use href="#b13" transform="matrix(0.01074 0 0 -0.01074 651.2 132.0)"/></g></g>

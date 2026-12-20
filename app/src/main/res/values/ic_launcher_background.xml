@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's primary teal, so the icon matches the brand palette in ui/theme/Colour.kt.
-     Deliberately fixed rather than dynamic: a launcher icon that changed with the wallpaper
-     would be one users could not learn to find. -->
+<!-- 暖纸箱棕配色（personal 分支自定义色系）：背景 #6B4A2F，搭配暖米白 #FFF3E0
+     与暖橙 #F3C17C；图形几何与主干的 Balanced Columns 完全一致。
+     颜色刻意固定而不随壁纸动态变化，这样用户总能认出启动图标。 -->
 <resources>
-    <color name="ic_launcher_background">#006A6A</color>
+    <color name="ic_launcher_background">#6B4A2F</color>
 </resources>

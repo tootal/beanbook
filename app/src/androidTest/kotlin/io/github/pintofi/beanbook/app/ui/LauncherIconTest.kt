@@ -72,8 +72,8 @@ class LauncherIconTest {
         val bitmap = render()
         val centre = bitmap.width / 2
 
-        // The brand teal, fixed in ic_launcher_background.xml.
-        val background = Color.parseColor("#006A6A")
+        // The warm cardboard-brown background, fixed in ic_launcher_background.xml.
+        val background = Color.parseColor("#6B4A2F")
 
         // A launcher mask keeps the middle and cuts the corners, so the centre must be inside
         // the icon whatever shape the device uses.
@@ -104,7 +104,7 @@ class LauncherIconTest {
 
     @Test fun nothingOfTheMarkIsCutOffByTheMask() {
         val bitmap = render()
-        val background = Color.parseColor("#006A6A")
+        val background = Color.parseColor("#6B4A2F")
 
         // The mask's edge: if the mark reached it, a circular launcher would slice the
         // brackets. Sample the ring just inside the icon's bounds and require it to be

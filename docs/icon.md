@@ -1,30 +1,42 @@
 # The app icon
 
-**Danbo in Balanced Columns**：保留原图标的白色与浅青双括号和一对等长横线，把中央换成一只正面朝向的纸箱机器人 Danbo 头像。
+**Balanced Columns**（personal 分支暖纸箱棕配色）：两个相对的圆角方括号夹着一对等长横线，背景 `#6B4A2F`，左括号与上横线为暖米白 `#FFF3E0`，右括号与下横线为暖橙 `#F3C17C`。几何与主干的青绿版本完全一致，只改色系。
 
 ![the icon](store/play-icon-512.png)
 
-左右两个圆角方括号来自原来的 Balanced Columns 标志，继续表达"复式记账的两栏"；中间是参考纸箱机器人照片重新绘制的扁平纸箱头部（暖卡其色纸箱、黑色圆眼、黑色三角嘴、纸箱顶盖折缝），下方仍是一白一浅青两条等长横线，呼应原标志并充当机器人的小底座。背景沿用品牌主色 `#006A6A`，与浅色括号和暖棕纸箱形成对比，48 px 下仍能一眼认出机器人脸和括号。
+Two brackets facing each other across a pair of equal rules. The brackets suggest a
+plain-text ledger without drawing a literal document, and the two rules of identical length
+say *double entry*, which is what this app is actually about, rather than "a list", which is
+what the previous mark said and what most finance icons say.
+
+The mark it replaced was three ruled lines with figures on the right. It was fine and it was
+generic: at 48 px it read as a to-do app.
 
 ## What is in the project
 
 | File | Purpose |
 |---|---|
-| `app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_foreground.png` | 透明底彩色前景：括号、纸箱机器人头部和两条横线 |
-| `app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_monochrome.png` | 同形状的单色剪影，供主题图标着色 |
-| `app/src/main/res/values/ic_launcher_background.xml` | `#006A6A`，固定背景色 |
-| `app/src/main/res/mipmap-anydpi-v26/ic_launcher{,_round}.xml` | 绑定背景、前景与单色图层的自适应图标 |
-| `docs/store/play-icon-512.png` | 应用商店 512×512 图标，完全不透明 |
-| `fastlane/metadata/android/en-US/images/icon.png` | Fastlane 使用的商店图标（与上者相同） |
-| `site/assets/icon.svg` | 站点 favicon / 页头标志，圆角矩形底 + 内嵌透明前景 |
+| `app/src/main/res/drawable/ic_launcher_foreground.xml` | the mark, in warm cream and warm orange |
+| `app/src/main/res/drawable/ic_launcher_monochrome.xml` | the same geometry in one colour, for themed launchers |
+| `app/src/main/res/values/ic_launcher_background.xml` | `#6B4A2F`, fixed |
+| `app/src/main/res/mipmap-anydpi-v26/ic_launcher{,_round}.xml` | the adaptive icon binding the three |
+| `docs/store/play-icon-512.png` | the Play listing icon, 512×512, fully opaque |
 
-**No raster launcher icons for pre-API 26 ship.** 系统最低版本 minSdk 29，只需要 API 26+ 的自适应图标；前景与单色层按各密度提供 PNG。
+**No raster launcher icons ship.** They would be needed only below API 26, and minSdk is 29.
 
-## 自适应图标缩放
+## The one correction worth knowing about
 
-图形按 512×512 成品图设计，标志约占成品宽度的 56%。自适应图标只能看到 108dp 画布中央的 72dp，因此各密度前景图把整张设计缩放到中央 72/108 区域（例如 xxxhdpi 画布 432 px，其中标志区域按 288 px 渲染后居中），这样启动器裁切后的最终观感与 512×512 商店图标一致。
+The original geometry is for a finished 512 tile, where the mark spans **50.8%** of the
+square. An adaptive foreground is not a finished tile: a launcher shows only the inner 72 of
+the 108 viewport, so the same coordinates used directly come out **exactly 1.5× too large**.
 
-`docs/store/play-icon-512.png` 由 1536 px 原稿抠出透明前景后合成到纯色 `#006A6A` 上并缩放到 512 px，保证商店图、站点图标和启动器图标是同一套图形。
+That version passed every check (it was well inside the safe zone and nothing was cropped),
+and it was visibly zoomed in against the design it was chosen from. It is corrected by a group
+transform of 72/108 about the centre, rather than by rewriting the path data, so the numbers
+stay the original ones and the correction stays legible as a correction.
+
+The lesson generalises: "inside the safe zone" and "matches the design" are different
+questions, and only the first one is automatable.
 
 ## What is checked
 
@@ -34,12 +46,10 @@
 - all three layers are present, including monochrome, so a themed launcher does not fall back
   to the full-colour icon;
 - the mark is visible against its background, by counting safe-zone pixels that differ from
-  `#006A6A`;
+  `#6B4A2F`;
 - **nothing of the mark reaches the icon's edge**, where a circular mask would slice the
   brackets.
 
 Verified on a Galaxy A16 (arm64, API 36) under Samsung's squircle mask, and on an API 36
 emulator. The render is written to the app's cache so a person can look at it, which is still
 the only way to judge whether an icon is any good.
-
-应用内 About / 欢迎页使用的 `BeanbookMark` 仍是原来的纯代码矢量双括号标志，未随启动图标改动。
