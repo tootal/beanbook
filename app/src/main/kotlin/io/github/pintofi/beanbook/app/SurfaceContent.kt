@@ -456,6 +456,7 @@ QuickAddScreen(
                                     onSaveToken = ui.onSaveToken,
                                     onClearToken = ui.onClearToken,
                                     onSyncNow = ui.onSyncNow,
+                                    onRefreshStatus = ui.onRefreshStatus,
                                 )
                             }
 

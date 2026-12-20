@@ -3,6 +3,7 @@ package io.github.pintofi.beanbook.app.github
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 import io.github.pintofi.beanbook.core.data.github.GitHubApiClient
+import io.github.pintofi.beanbook.core.data.github.GitHubCommitSummary
 import io.github.pintofi.beanbook.core.data.github.GitHubSyncConfig
 import io.github.pintofi.beanbook.core.data.github.GitHubSyncEngine
 import io.github.pintofi.beanbook.core.data.github.GitHubSyncManifest
@@ -30,7 +31,16 @@ data class GitHubSyncUiState(
     val lastResultSummary: String? = null,
     val error: String? = null,
     val notice: String? = null,
-)
+    val recentCommits: List<GitHubCommitSummary> = emptyList(),
+    val cloudTreeSha: String? = null,
+    val statusLoading: Boolean = false,
+    val statusError: String? = null,
+) {
+    /** Both a repository and a token are stored, so the status card and top sync button apply. */
+    val isConfigured: Boolean
+        get() = hasToken && config.repo.isNotBlank() &&
+            runCatching { config.validatedOwnerAndRepo() }.isSuccess
+}
 
 /**
  * Coordinates configuration persistence, Keystore PAT management, and incremental sync
@@ -43,13 +53,16 @@ class GitHubSyncController(
     private val onSynced: (projectId: String) -> Unit,
 ) {
     private val settings = GitHubSyncSettings(stateDir)
-    private val engine = GitHubSyncEngine(GitHubApiClient(HttpsGitHubTransport()))
+    private val client = GitHubApiClient(HttpsGitHubTransport())
+    private val engine = GitHubSyncEngine(client)
 
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<GitHubSyncUiState> = _state.asStateFlow()
 
     private val _syncedEvent = MutableStateFlow<Pair<String, Long>?>(null)
     val syncedEvent: StateFlow<Pair<String, Long>?> = _syncedEvent.asStateFlow()
+
+    private var statusRequestSeq = 0
 
     private fun initialState(): GitHubSyncUiState {
         val config = settings.loadConfig()
@@ -68,10 +81,18 @@ class GitHubSyncController(
         return try {
             config.validatedOwnerAndRepo()
             settings.saveConfig(config)
+            val saved = settings.loadConfig()
+            val previous = _state.value.config
+            val targetChanged = saved.repo.trim() != previous.repo.trim() ||
+                saved.branch.trim() != previous.branch.trim()
             _state.value = _state.value.copy(
-                config = settings.loadConfig(),
+                config = saved,
                 error = null,
                 notice = "Settings saved.",
+                recentCommits = if (targetChanged) emptyList() else _state.value.recentCommits,
+                cloudTreeSha = if (targetChanged) null else _state.value.cloudTreeSha,
+                statusLoading = if (targetChanged) false else _state.value.statusLoading,
+                statusError = if (targetChanged) null else _state.value.statusError,
             )
             true
         } catch (invalid: IllegalArgumentException) {
@@ -103,11 +124,16 @@ class GitHubSyncController(
     }
 
     fun clearToken() {
+        statusRequestSeq++
         settings.clearToken()
         _state.value = _state.value.copy(
             hasToken = false,
             error = null,
             notice = "Token removed from this device.",
+            recentCommits = emptyList(),
+            cloudTreeSha = null,
+            statusLoading = false,
+            statusError = null,
         )
     }
 
@@ -155,6 +181,7 @@ class GitHubSyncController(
                     lastSyncedTree = result.treeSha,
                     lastSyncedAtMs = System.currentTimeMillis(),
                     lastResultSummary = summary,
+                    cloudTreeSha = result.treeSha,
                     error = null,
                     notice = summary,
                 )
@@ -190,6 +217,64 @@ class GitHubSyncController(
     }
 
     /**
+     * Fetches the branch's latest commits and head tree so the status card can say whether this
+     * device is current. Only runs once a repository and token are configured.
+     */
+    fun refreshCloudStatus() {
+        val snapshot = _state.value
+        if (!snapshot.isConfigured) return
+        val config = snapshot.config
+        val (owner, repo) = runCatching { config.validatedOwnerAndRepo() }.getOrNull() ?: return
+        val branch = config.branch.trim()
+        val requestId = ++statusRequestSeq
+        _state.value = snapshot.copy(statusLoading = true, statusError = null)
+
+        scope.launch {
+            var token: CharArray? = null
+            try {
+                token = withContext(Dispatchers.IO) { settings.readToken() }
+                val (commits, cloudTreeSha) = withContext(Dispatchers.IO) {
+                    val remoteCommits = client.fetchRecentCommits(
+                        owner = owner,
+                        repo = repo,
+                        branch = branch,
+                        token = token,
+                        limit = RECENT_COMMITS_LIMIT,
+                    )
+                    val treeSha = client.fetchBranchTreeSha(owner, repo, branch, token)
+                    remoteCommits to treeSha
+                }
+                if (!isCurrentStatusRequest(requestId, repo, branch)) return@launch
+                _state.value = _state.value.copy(
+                    recentCommits = commits,
+                    cloudTreeSha = cloudTreeSha,
+                    statusLoading = false,
+                    statusError = null,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Diagnostics.w(TAG, "GitHub cloud status refresh failed", failure)
+                if (!isCurrentStatusRequest(requestId, repo, branch)) return@launch
+                _state.value = _state.value.copy(
+                    statusLoading = false,
+                    statusError = failure.message ?: "Could not check the cloud.",
+                )
+            } finally {
+                token?.fill('\u0000')
+            }
+        }
+    }
+
+    private fun isCurrentStatusRequest(requestId: Int, repo: String, branch: String): Boolean {
+        val current = _state.value
+        return requestId == statusRequestSeq &&
+            current.isConfigured &&
+            current.config.repo.trim() == repo &&
+            current.config.branch.trim() == branch
+    }
+
+    /**
      * Resolves configured project-relative Python extension directories inside [projectRoot]
      * so synced pure-Python Fava extensions load automatically in `:engine`.
      */
@@ -211,5 +296,6 @@ class GitHubSyncController(
 
     private companion object {
         const val TAG = "GitHubSyncController"
+        const val RECENT_COMMITS_LIMIT = 5
     }
 }

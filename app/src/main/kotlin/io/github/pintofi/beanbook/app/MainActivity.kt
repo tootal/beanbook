@@ -586,6 +586,7 @@ class MainActivity : ComponentActivity() {
                         onSaveToken = { app.gitHubSync.saveToken(it) },
                         onClearToken = { app.gitHubSync.clearToken() },
                         onSyncNow = { app.gitHubSync.syncNow(it) },
+                        onRefreshStatus = { app.gitHubSync.refreshCloudStatus() },
                     )
 
                     if (activeId == null || addingLedger) {
@@ -599,6 +600,7 @@ class MainActivity : ComponentActivity() {
                                 onSyncNow = gitHubSyncUi.onSyncNow,
                                 showTopBack = true,
                                 onBack = { onboardingGitHubSync = false },
+                                onRefreshStatus = gitHubSyncUi.onRefreshStatus,
                                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                             )
                             return@Surface

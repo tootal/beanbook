@@ -37,6 +37,17 @@ class GitHubSyncEngineTest {
             onGetBlob(sha)
             return blobs[sha] ?: error("missing blob sha=$sha")
         }
+
+        override fun getCommits(
+            owner: String,
+            repo: String,
+            ref: String,
+            perPage: Int,
+            token: CharArray?,
+        ): List<GitHubCommitSummary> = emptyList()
+
+        override fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String =
+            error("branch status not used by sync engine tests")
     }
 
     @Test fun `shouldIncludePath filters unsafe paths, git internals, and excluded prefixes`() {

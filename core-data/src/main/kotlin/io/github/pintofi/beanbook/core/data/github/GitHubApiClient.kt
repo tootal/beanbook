@@ -4,6 +4,7 @@ import io.github.pintofi.beanbook.core.data.Json
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
+import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
 /** One entry returned by GitHub's Git Trees API. */
@@ -20,10 +21,27 @@ data class GitTreeResponse(
     val entries: List<GitTreeNode>,
 )
 
+/** One recent commit returned by GitHub's Commits API, newest first. */
+data class GitHubCommitSummary(
+    val sha: String,
+    val title: String,
+    val author: String,
+    val committedAtEpochMs: Long,
+)
+
 /** Transport abstraction over GitHub's Git Data API so sync logic is testable on the JVM. */
 interface GitHubTransport {
     fun getTree(owner: String, repo: String, ref: String, recursive: Boolean, token: CharArray?): GitTreeResponse
     fun getBlob(owner: String, repo: String, sha: String, token: CharArray?): ByteArray
+    fun getCommits(
+        owner: String,
+        repo: String,
+        ref: String,
+        perPage: Int,
+        token: CharArray?,
+    ): List<GitHubCommitSummary>
+
+    fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String
 }
 
 /**
@@ -61,6 +79,33 @@ class HttpsGitHubTransport(
         val encodedSha = encodeSegment(sha)
         val url = "$baseUrl/repos/$encodedOwner/$encodedRepo/git/blobs/$encodedSha"
         return requestBytes(url, accept = "application/vnd.github.raw+json", token = token)
+    }
+
+    override fun getCommits(
+        owner: String,
+        repo: String,
+        ref: String,
+        perPage: Int,
+        token: CharArray?,
+    ): List<GitHubCommitSummary> {
+        val encodedOwner = encodeSegment(owner)
+        val encodedRepo = encodeSegment(repo)
+        val encodedRef = encodeSegment(ref)
+        val limit = perPage.coerceIn(1, MAX_COMMITS_PER_PAGE)
+        val url = "$baseUrl/repos/$encodedOwner/$encodedRepo/commits?sha=$encodedRef&per_page=$limit"
+        val body = requestBytes(url, accept = "application/vnd.github+json", token = token)
+            .toString(Charsets.UTF_8)
+        return parseCommitsJson(body)
+    }
+
+    override fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String {
+        val encodedOwner = encodeSegment(owner)
+        val encodedRepo = encodeSegment(repo)
+        val encodedBranch = encodePathSegments(branch)
+        val url = "$baseUrl/repos/$encodedOwner/$encodedRepo/branches/$encodedBranch"
+        val body = requestBytes(url, accept = "application/vnd.github+json", token = token)
+            .toString(Charsets.UTF_8)
+        return parseBranchTreeSha(body)
     }
 
     private fun requestBytes(url: String, accept: String, token: CharArray?): ByteArray {
@@ -164,6 +209,7 @@ class HttpsGitHubTransport(
         private const val HTTP_SERVER_ERROR_START = 500
         private const val HTTP_SERVER_ERROR_END = 599
         private const val MAX_ATTEMPTS = 4
+        private const val MAX_COMMITS_PER_PAGE = 100
         private val RETRY_DELAYS_MS = longArrayOf(500L, 1_500L, 3_000L)
 
         fun parseTreeJson(jsonText: String): GitTreeResponse {
@@ -180,6 +226,42 @@ class HttpsGitHubTransport(
                 GitTreeNode(path = path, type = type, sha = nodeSha)
             }
             return GitTreeResponse(sha = sha, truncated = truncated, entries = nodes)
+        }
+
+        fun parseCommitsJson(jsonText: String): List<GitHubCommitSummary> {
+            val items = Json.parse(jsonText) as? Json.Arr
+                ?: throw IOException("Invalid commits response from GitHub")
+            return items.items.mapNotNull { item ->
+                val obj = item as? Json.Obj ?: return@mapNotNull null
+                val sha = obj.string("sha") ?: return@mapNotNull null
+                val commit = obj.obj("commit") ?: return@mapNotNull null
+                val message = commit.string("message").orEmpty()
+                val title = message.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+                    ?: sha.take(7)
+                val authorObj = commit.obj("author")
+                val authorName = authorObj?.string("name")?.takeIf { it.isNotBlank() }
+                    ?: obj.obj("author")?.string("login")?.takeIf { it.isNotBlank() }
+                    ?: obj.obj("committer")?.string("login")?.takeIf { it.isNotBlank() }
+                    ?: ""
+                val date = authorObj?.string("date") ?: commit.obj("committer")?.string("date")
+                val epochMs = date?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L
+                GitHubCommitSummary(
+                    sha = sha,
+                    title = title,
+                    author = authorName,
+                    committedAtEpochMs = epochMs,
+                )
+            }
+        }
+
+        fun parseBranchTreeSha(jsonText: String): String {
+            val obj = Json.parse(jsonText) as? Json.Obj
+                ?: throw IOException("Invalid branch response from GitHub")
+            val treeSha = obj.obj("commit")
+                ?.obj("commit")
+                ?.obj("tree")
+                ?.string("sha")
+            return treeSha ?: throw IOException("Missing tree sha in GitHub branch response")
         }
     }
 }
@@ -333,4 +415,15 @@ class GitHubApiClient(private val transport: GitHubTransport) {
 
     fun fetchBlob(owner: String, repo: String, sha: String, token: CharArray?): ByteArray =
         transport.getBlob(owner, repo, sha, token)
+
+    fun fetchRecentCommits(
+        owner: String,
+        repo: String,
+        branch: String,
+        token: CharArray?,
+        limit: Int = 5,
+    ): List<GitHubCommitSummary> = transport.getCommits(owner, repo, branch, limit, token)
+
+    fun fetchBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String =
+        transport.getBranchTreeSha(owner, repo, branch, token)
 }
