@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pintofi.beanbook.app.LedgerTopBar
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.about.HelpLink
 import io.github.pintofi.beanbook.core.domain.LedgerVocabulary
 import java.time.LocalDate
@@ -193,7 +194,10 @@ class AddFormChromeTest {
             }
         }
         compose.onNodeWithContentDescription(
-            "Help with Journal. Opens the guide on GitHub in your browser",
+            compose.activity.getString(R.string.nav_more_options_cd),
+        ).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(
+            compose.activity.getString(R.string.help_for, "Journal"),
         ).assertIsDisplayed()
     }
 
@@ -211,7 +215,7 @@ class AddFormChromeTest {
             }
         }
         compose.onAllNodesWithContentDescription(
-            "Help with About. Opens the guide on GitHub in your browser",
+            compose.activity.getString(R.string.nav_more_options_cd),
         ).assertCountEquals(0)
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
@@ -62,6 +63,8 @@ import io.github.pintofi.beanbook.app.ui.Notice
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.remember
 // The smaller pieces the shell is built from: the rail and top bar, the banners, and the
 // states a surface falls back to. Split out of MainActivity.kt; see LedgerApp.kt.
@@ -167,7 +170,7 @@ internal fun LedgerTopBar(
                     HealthRule(healthy = healthy)
                     androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
                 }
-                // Shrinks to leave the caret and the Help button their room: at large text the
+                // Shrinks to leave the caret and the menu button their room: at large text the
                 // lines end in an ellipsis rather than squeezing the caret away.
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     // The title changes when the app moves, and it changes *as* the app
@@ -258,26 +261,145 @@ internal fun LedgerTopBar(
                 }
             }
         },
-        actions = { help?.let { HelpAction(it) } },
+        actions = { help?.let { HelpMenuAction(it) } },
     )
 }
 
-/** Opens the guide page for the screen in the browser. Nothing is fetched until it is tapped. */
+/**
+ * The + in the top bar, and the floating menu it opens.
+ *
+ * Modelled on WeChat's +: a dark rounded card anchored under the button, with a small
+ * pointer aimed at it. For now it holds one row, Help, which does exactly what the old
+ * question-mark button did -- open the guide page for the screen in the browser.
+ */
 @Composable
-private fun HelpAction(help: io.github.pintofi.beanbook.app.about.HelpLink) {
+private fun HelpMenuAction(help: io.github.pintofi.beanbook.app.about.HelpLink) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val description = stringResource(R.string.help_for, help.topic)
-    IconButton(
-        onClick = {
-            runCatching {
-                context.startActivity(
-                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(help.url)),
+    val moreDescription = stringResource(R.string.nav_more_options_cd)
+    val helpLabel = stringResource(R.string.help)
+    var open by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.roundToPx() }
+
+    androidx.compose.foundation.layout.Box {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics { contentDescription = moreDescription },
+        ) {
+            Icon(Icons.Outlined.AddCircleOutline, contentDescription = null)
+        }
+        if (open) {
+            androidx.compose.ui.window.Popup(
+                popupPositionProvider = remember(gap) { TopBarMenuPosition(gap) },
+                onDismissRequest = { open = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+            ) {
+                TopBarMenu(
+                    title = helpLabel,
+                    description = description,
+                    layoutDirection = layoutDirection,
+                    onHelp = {
+                        open = false
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(help.url),
+                                ),
+                            )
+                        }
+                    },
                 )
             }
-        },
-        modifier = Modifier.semantics { contentDescription = description },
+        }
+    }
+}
+
+/** Where the menu sits: under the button, its end edge lined up with the button's end. */
+private class TopBarMenuPosition(
+    private val gap: Int,
+) : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: androidx.compose.ui.unit.IntRect,
+        windowSize: androidx.compose.ui.unit.IntSize,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        popupContentSize: androidx.compose.ui.unit.IntSize,
+    ): androidx.compose.ui.unit.IntOffset {
+        val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+        val wantedX = if (ltr) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        val x = wantedX.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+        var y = anchorBounds.bottom + gap
+        if (y + popupContentSize.height > windowSize.height) {
+            y = (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(0)
+        }
+        return androidx.compose.ui.unit.IntOffset(x, y)
+    }
+}
+
+/**
+ * The menu card itself: a dark rounded surface with a little pointer on its top edge and
+ * rows of white icon + label, like WeChat's + panel.
+ */
+@Composable
+private fun TopBarMenu(
+    title: String,
+    description: String,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    onHelp: () -> Unit,
+) {
+    val container = MaterialTheme.colorScheme.inverseSurface
+    val content = MaterialTheme.colorScheme.inverseOnSurface
+    val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+    androidx.compose.foundation.layout.Column(
+        horizontalAlignment = if (ltr) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start,
     ) {
-        Icon(Icons.Filled.HelpOutline, contentDescription = null)
+        // The pointer sits 24.dp from the menu's end -- the centre of a 48.dp IconButton --
+        // so it points straight at the plus without depending on screen width.
+        androidx.compose.foundation.Canvas(
+            modifier = (if (ltr) Modifier.padding(end = 16.dp) else Modifier.padding(start = 16.dp))
+                .width(16.dp)
+                .height(8.dp)
+                .offset(y = 1.dp),
+        ) {
+            val pointer = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, size.height)
+                lineTo(size.width / 2f, 0f)
+                lineTo(size.width, size.height)
+                close()
+            }
+            drawPath(pointer, container)
+        }
+        Surface(
+            color = container,
+            contentColor = content,
+            shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                modifier = Modifier
+                    .widthIn(min = 136.dp)
+                    .heightIn(min = 52.dp)
+                    .clickable(role = Role.Button, onClick = onHelp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .semantics(mergeDescendants = true) { contentDescription = description },
+            ) {
+                Icon(
+                    Icons.Filled.HelpOutline,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.width(22.dp).height(22.dp),
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = content,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 

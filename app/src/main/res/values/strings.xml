@@ -562,7 +562,7 @@
     <string name="tour_scripts">Run a Python script once against the open ledger, and read what it prints.</string>
     <string name="tour_appearance">Theme, dark mode, colours and text size options. Each ledger can have its own colour.</string>
     <string name="tour_diagnostics">What the app recorded, ready to copy when you report a problem.</string>
-    <string name="tour_help">The full guide on GitHub, in your browser. The Help button at the top of a page opens the part for that page.</string>
+    <string name="tour_help">The full guide on GitHub, in your browser. Help in the + menu at the top of a page opens the part for that page.</string>
     <string name="tour_end">Take it again from More, under This app. Your ledger never leaves this phone unless you share, sync or connect it.</string>
     <string name="update_channel">Plugin updates</string>
     <string name="update_channel_description">Says when newer plugins or packages are found.</string>
@@ -679,6 +679,7 @@
     <string name="nav_close_entry_cd">Close the entry form</string>
     <string name="nav_back_to_more_cd">Back to More</string>
     <string name="nav_add_entry_cd">Add an entry</string>
+    <string name="nav_more_options_cd">More options</string>
     <string name="nav_in_balance_cd">In balance</string>
     <string name="nav_needs_attention_cd">Needs attention</string>
     <string name="edit_entry">Edit entry</string>

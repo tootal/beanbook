@@ -509,7 +509,7 @@
     <string name="tour_scripts">针对当前账本一次性运行 Python 脚本，并查看输出内容。</string>
     <string name="tour_appearance">设置主题、语言、深色模式、配色及阅读字号，支持为每个账本单独配置主题色。</string>
     <string name="tour_diagnostics">查看应用运行日志，遇到问题时方便复制排查。</string>
-    <string name="tour_help">在浏览器中查看 GitHub 完整使用指南，各页面顶部的帮助按钮也会直接跳转至对应章节。</string>
+    <string name="tour_help">在浏览器中查看 GitHub 完整使用指南，各页面右上角 + 菜单中的“帮助”也会直接跳转至对应章节。</string>
     <string name="tour_end">随时可在“更多 → 关于”重新查看导览。除非主动分享或同步，你的账本始终只保存在这台设备上。</string>
     <string name="update_channel">插件更新</string>
     <string name="update_channel_description">发现新版插件或依赖包时发出提示。</string>
@@ -625,6 +625,7 @@
     <string name="nav_close_entry_cd">关闭记账表单</string>
     <string name="nav_back_to_more_cd">返回“更多”</string>
     <string name="nav_add_entry_cd">记一笔</string>
+    <string name="nav_more_options_cd">更多选项</string>
     <string name="nav_in_balance_cd">账目平衡</string>
     <string name="nav_needs_attention_cd">需要关注</string>
     <string name="edit_entry">编辑条目</string>
