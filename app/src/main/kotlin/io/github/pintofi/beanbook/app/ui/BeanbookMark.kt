@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.dp
  * The About screen and the welcome page used to show the launcher icon's two layers, which are
  * fixed teal: on a phone whose wallpaper made the app terracotta, the one place the app named
  * itself was in a different palette from everything around it (device audit 2026-10-10). This
- * is the same geometry, taken from `ic_launcher_foreground.xml` unaltered, filled with the
+ * is the original Balanced Columns geometry, kept unaltered for the in-app mark while the
+ * launcher icon adds the cardboard-robot head (docs/icon.md), filled with the
  * primary and inked with the colours that sit on it -- teal in the app's own palette, and
  * whatever the wallpaper gives when dynamic colour is on. The launcher icon itself is Android's
  * to theme and is not drawn here.
