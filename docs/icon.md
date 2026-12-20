@@ -24,6 +24,8 @@ generic: at 48 px it read as a to-do app.
 
 **No raster launcher icons ship.** They would be needed only below API 26, and minSdk is 29.
 
+**In-app mark.** `app/src/main/kotlin/io/github/pintofi/beanbook/app/ui/BeanbookMark.kt` draws the same finished 512 tile — warm brown rounded square, cream and warm-orange Balanced Columns — so the About page and the welcome/onboarding screens match the launcher icon instead of following the Material theme colours on this branch.
+
 ## The one correction worth knowing about
 
 The original geometry is for a finished 512 tile, where the mark spans **50.8%** of the

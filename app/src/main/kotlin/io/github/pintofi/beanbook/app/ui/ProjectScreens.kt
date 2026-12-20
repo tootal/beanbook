@@ -319,8 +319,8 @@ internal fun WelcomeHeader(mark: @Composable () -> Unit = { BeanbookMark(size = 
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Measure.gap),
     ) {
-        // In the theme's colours, so the first thing the app shows is in the palette of
-        // everything after it.
+        // The same warm tile as the launcher icon, so the app names itself with one mark
+        // from the first page to the about page.
         mark()
         Text(stringResource(R.string.beanbook), style = MaterialTheme.typography.displaySmall)
         Text(

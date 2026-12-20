@@ -114,8 +114,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // The mark in the theme's own colours: it was fixed teal
-                // while the rest of the app wore the wallpaper's colour (device audit 2026-10-10).
+                // Same warm cardboard tile as the launcher icon (personal branch palette).
                 io.github.pintofi.beanbook.app.ui.BeanbookMark(size = 72.dp)
                 Text(stringResource(R.string.beanbook), style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
