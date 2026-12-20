@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun BeanbookMark(modifier: Modifier = Modifier, size: Dp = 72.dp) {
     Canvas(modifier.size(size).clearAndSetSemantics { }) {
-        val unit = size.minDimension / SOURCE
+        val unit = this.size.minDimension / SOURCE
         drawRoundRect(
             color = BRAND_BACKGROUND,
             cornerRadius = CornerRadius(CORNER_RADIUS * unit, CORNER_RADIUS * unit),
