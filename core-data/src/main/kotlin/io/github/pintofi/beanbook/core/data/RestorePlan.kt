@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.PluginPolicy
 import java.io.File
 import java.time.Duration
@@ -22,14 +24,27 @@ data class RestoreDiff(
 
     /** A sentence for the confirmation, in plain terms and never rounded up to "no changes". */
     fun describe(): String = when {
-        isEmpty -> "This backup matches your ledger exactly. Restoring would change nothing."
+        isEmpty -> CoreText.t(
+            "This backup matches your ledger exactly. Restoring would change nothing.",
+            "这个备份和你的账本完全一致。恢复不会改动任何东西。",
+        )
         else -> buildList {
-            if (added.isNotEmpty()) add("${added.size} file(s) would be added")
-            if (changed.isNotEmpty()) add("${changed.size} file(s) would be replaced")
-            if (removed.isNotEmpty()) {
-                add("${removed.size} file(s) in your ledger are not in this backup")
+            if (added.isNotEmpty()) {
+                add(CoreText.t("%1\$s file(s) would be added", "会新增 %1\$s 个文件", added.size))
             }
-        }.joinToString(", ") + "."
+            if (changed.isNotEmpty()) {
+                add(CoreText.t("%1\$s file(s) would be replaced", "会替换 %1\$s 个文件", changed.size))
+            }
+            if (removed.isNotEmpty()) {
+                add(
+                    CoreText.t(
+                        "%1\$s file(s) in your ledger are not in this backup",
+                        "你账本里有 %1\$s 个文件不在这个备份里",
+                        removed.size,
+                    )
+                )
+            }
+        }.joinToString(CoreText.pick(", ", "，")) + CoreText.pick(".", "。")
     }
 }
 

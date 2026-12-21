@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.GeneralSecurityException
@@ -183,7 +185,9 @@ fun interface KeyDerivation {
  */
 object PayloadCipher {
 
-    class WrongPassphrase : Exception("that passphrase does not open this archive")
+    class WrongPassphrase : Exception(
+        CoreText.t("that passphrase does not open this archive", "这个口令打不开这个归档"),
+    )
 
     fun encrypt(
         plaintext: ByteArray,

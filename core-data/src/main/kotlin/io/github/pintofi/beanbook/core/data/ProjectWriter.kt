@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -302,15 +304,23 @@ class ProjectWriter(
         val projectDir = workspace.projectDir(projectId)
         if (!file.canonicalPath.startsWith(projectDir.canonicalPath + File.separator)) {
             // Invariant: a write may never escape the project (docs/threat-model.md §3.1).
-            return WriteResult.Refused("${file.name} is outside the ledger")
+            return WriteResult.Refused(
+                CoreText.t("%1\$s is outside the ledger", "%1\$s 不在账本里", file.name),
+            )
         }
         if (newContent == null) {
             // A delete (null content). The main file is what Beancount is pointed at, and a file that
             // is not there has nothing to delete or to put back.
             if (file.canonicalFile == workspace.mainFile(projectId).canonicalFile) {
-                return WriteResult.Refused("the main ledger file cannot be deleted")
+                return WriteResult.Refused(
+                    CoreText.t("the main ledger file cannot be deleted", "账本主文件不能删除"),
+                )
             }
-            if (!file.isFile) return WriteResult.Refused("${file.name} is already gone")
+            if (!file.isFile) {
+                return WriteResult.Refused(
+                    CoreText.t("%1\$s is already gone", "%1\$s 已经不在了", file.name),
+                )
+            }
         }
 
         // Stale-write detection *before* the snapshot: nothing has changed yet, so there
@@ -318,8 +328,11 @@ class ProjectWriter(
         val actualSha = if (file.isFile) WriteJournal.sha256(file) else ""
         if (actualSha != expectedSha) {
             return WriteResult.Refused(
-                "the file was changed somewhere else since it was opened. Open it again " +
-                    "and make the change there"
+                CoreText.t(
+                    "the file was changed somewhere else since it was opened. Open it again " +
+                        "and make the change there",
+                    "这个文件在打开之后被别处改过。请重新打开它，再在那里做修改",
+                )
             )
         }
 
@@ -336,8 +349,11 @@ class ProjectWriter(
             before.exceptionOrNull()?.let { failure ->
                 if (failure is LedgerUnavailable) {
                     return WriteResult.Refused(
-                        "Beanbook could not check your ledger before changing it. Nothing was " +
-                            "changed; try again in a moment"
+                        CoreText.t(
+                            "Beanbook could not check your ledger before changing it. Nothing was " +
+                                "changed; try again in a moment",
+                            "Beanbook 没能在修改前检查你的账本。什么都没改；请稍后重试",
+                        )
                     )
                 }
             }
@@ -392,14 +408,20 @@ class ProjectWriter(
                         WriteResult.Committed(
                             txnId = record.txnId,
                             warnings = listOf(
-                                "Saved, but Beancount is not available, so the ledger was not checked."
+                                CoreText.t(
+                                    "Saved, but Beancount is not available, so the ledger was not checked.",
+                                    "已保存，但 Beancount 不可用，所以没有检查账本。",
+                                )
                             ),
                         )
                     } else {
                         journal.restoreSnapshot(record)
                         journal.markRolledBack(record)
                         WriteResult.RolledBack(
-                            reason = "Beanbook could not check the change, so it was undone",
+                            reason = CoreText.t(
+                                "Beanbook could not check the change, so it was undone",
+                                "Beanbook 没能检查这次修改，所以它已被撤销",
+                            ),
                             errors = listOfNotNull(failure.message),
                             cause = RollbackCause.UNCHECKED,
                         )
@@ -408,7 +430,10 @@ class ProjectWriter(
                 journal.restoreSnapshot(record)
                 journal.markRolledBack(record)
                 return WriteResult.RolledBack(
-                    reason = "Beancount could not read the ledger with this change",
+                    reason = CoreText.t(
+                        "Beancount could not read the ledger with this change",
+                        "Beancount 读不了带这次修改的账本",
+                    ),
                     errors = listOfNotNull(failure.message),
                     cause = RollbackCause.UNREADABLE,
                 )
@@ -420,7 +445,10 @@ class ProjectWriter(
                 journal.markRolledBack(record)
                 return WriteResult.RolledBack(
                     reason = (errors.size - baseline).let {
-                        if (it == 1) "it would add 1 error to your ledger" else "it would add $it errors to your ledger"
+                        CoreText.t(
+                            if (it == 1) "it would add 1 error to your ledger" else "it would add $it errors to your ledger",
+                            if (it == 1) "它会给你的账本增加 1 个错误" else "它会给你的账本增加 $it 个错误",
+                        )
                     },
                     // What this write added, not the whole list: a ledger that already had
                     // errors would otherwise name them as though the new entry caused them.
@@ -445,7 +473,9 @@ class ProjectWriter(
             journal.restoreSnapshot(record)
             journal.markRolledBack(record)
             WriteResult.RolledBack(
-                "the file could not be written (${io.message})", emptyList(), cause = RollbackCause.IO,
+                CoreText.t("the file could not be written (%1\$s)", "这个文件写不进去（%1\$s）", io.message),
+                emptyList(),
+                cause = RollbackCause.IO,
             )
         }
     }
@@ -460,7 +490,12 @@ class ProjectWriter(
     suspend fun undoIfLatest(projectId: String, txnId: String): WriteResult {
         val latest = lock.withLock { journal.committed(projectId).firstOrNull()?.txnId }
         if (latest != txnId) {
-            return WriteResult.Refused("something else has been saved since, so this cannot be undone safely")
+            return WriteResult.Refused(
+                CoreText.t(
+                    "something else has been saved since, so this cannot be undone safely",
+                    "这之后又保存了别的东西，所以无法安全地撤销",
+                )
+            )
         }
         return undoLast(projectId)
     }
@@ -473,7 +508,7 @@ class ProjectWriter(
      */
     suspend fun undoLast(projectId: String): WriteResult = lock.withLock {
         val last = journal.committed(projectId).firstOrNull()
-            ?: return WriteResult.Refused("nothing to undo")
+            ?: return WriteResult.Refused(CoreText.t("nothing to undo", "没有可撤销的操作"))
 
         val record = journal.begin(
             projectId,
@@ -491,7 +526,10 @@ class ProjectWriter(
                 journal.restoreSnapshot(record)
                 journal.markRolledBack(record)
                 WriteResult.RolledBack(
-                    "undoing it would leave a ledger Beancount cannot read",
+                    CoreText.t(
+                        "undoing it would leave a ledger Beancount cannot read",
+                        "撤销后会留下一个 Beancount 读不了的账本",
+                    ),
                     listOfNotNull(validation.exceptionOrNull()?.message),
                 )
             } else {
@@ -550,7 +588,7 @@ class ProjectWriter(
 
     /** Removes [file] and syncs the directory, so the removal is as durable as a rename is. */
     private fun deleteDurably(file: File) {
-        if (!file.delete()) throw IOException("could not delete ${file.name}")
+        if (!file.delete()) throw IOException(CoreText.t("could not delete %1\$s", "无法删除 %1\$s", file.name))
         runCatching {
             file.parentFile?.let { parent ->
                 FileChannel.open(parent.toPath(), StandardOpenOption.READ).use { it.force(true) }

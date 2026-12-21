@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -150,7 +152,13 @@ class WriteJournal(
      */
     private fun removeOrFail(live: File, relative: String, shaBefore: String) {
         if (shaBefore.isNotEmpty()) {
-            throw IOException("the saved copy of $relative is missing, so it cannot be restored")
+            throw IOException(
+                CoreText.t(
+                    "the saved copy of %1\$s is missing, so it cannot be restored",
+                    "%1\$s 的已存副本不见了，所以无法恢复",
+                    relative,
+                )
+            )
         }
         live.delete()
     }
@@ -161,7 +169,13 @@ class WriteJournal(
      */
     private fun requireIntact(saved: File, relative: String, shaBefore: String) {
         if (shaBefore.isNotEmpty() && sha256(saved) != shaBefore) {
-            throw IOException("the saved copy of $relative is damaged, so it was not restored")
+            throw IOException(
+                CoreText.t(
+                    "the saved copy of %1\$s is damaged, so it was not restored",
+                    "%1\$s 的已存副本已损坏，所以没有恢复",
+                    relative,
+                )
+            )
         }
     }
 
@@ -172,7 +186,7 @@ class WriteJournal(
         Durable.copy(saved, tmp)
         if (!tmp.renameTo(live)) {
             tmp.delete()
-            throw IOException("could not put $relative back")
+            throw IOException(CoreText.t("could not put %1\$s back", "无法把 %1\$s 放回去", relative))
         }
         Durable.syncDirectory(live.parentFile)
     }

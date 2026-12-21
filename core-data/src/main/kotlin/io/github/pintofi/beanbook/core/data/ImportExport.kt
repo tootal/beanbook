@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.BeancountText
 import java.io.File
 import java.io.InputStream
@@ -67,16 +69,16 @@ sealed interface ImportProblem {
 
     /** Describes the problem in the words the user sees. */
     fun describe(): String = when (this) {
-        is PathTraversal -> "\"$path\" tries to escape the ledger folder"
-        is AbsolutePath -> "\"$path\" is an absolute path"
-        is Symlink -> "\"$path\" is a symbolic link"
-        is CaseCollision -> "\"$path\" collides with \"$existing\" on case-insensitive storage"
-        is DuplicateEntry -> "\"$path\" appears more than once"
-        is TooDeep -> "\"$path\" is nested $segments levels deep"
-        is NameTooLong -> "the name in \"$path\" is too long"
-        is TooLarge -> "the project is larger than the import limit ($totalBytes bytes)"
-        is TooManyEntries -> "the ledger links to $count files"
-        is ReservedName -> "\"$path\" is a reserved name"
+        is PathTraversal -> CoreText.t("\"%1\$s\" tries to escape the ledger folder", "\"%1\$s\" 试图逃出账本文件夹", path)
+        is AbsolutePath -> CoreText.t("\"%1\$s\" is an absolute path", "\"%1\$s\" 是绝对路径", path)
+        is Symlink -> CoreText.t("\"%1\$s\" is a symbolic link", "\"%1\$s\" 是符号链接", path)
+        is CaseCollision -> CoreText.t("\"%1\$s\" collides with \"%2\$s\" on case-insensitive storage", "\"%1\$s\" 在不区分大小写的存储上与 \"%2\$s\" 冲突", path, existing)
+        is DuplicateEntry -> CoreText.t("\"%1\$s\" appears more than once", "\"%1\$s\" 出现了不止一次", path)
+        is TooDeep -> CoreText.t("\"%1\$s\" is nested %2\$s levels deep", "\"%1\$s\" 嵌套了 %2\$s 层", path, segments)
+        is NameTooLong -> CoreText.t("the name in \"%1\$s\" is too long", "\"%1\$s\" 里的名称太长了", path)
+        is TooLarge -> CoreText.t("the project is larger than the import limit (%1\$s bytes)", "这个项目超过了导入上限（%1\$s 字节）", totalBytes)
+        is TooManyEntries -> CoreText.t("the ledger links to %1\$s files", "账本链接了 %1\$s 个文件", count)
+        is ReservedName -> CoreText.t("\"%1\$s\" is a reserved name", "\"%1\$s\" 是保留名称", path)
     }
 }
 
@@ -175,7 +177,7 @@ class ProjectImporter(
 
     /** An entry delivered more bytes than the source said it would. */
     private class ArchiveOverrun(val path: String, val bytes: Long) : java.io.IOException(
-        "\"$path\" delivered more than the $bytes bytes it declared"
+        CoreText.t("\"%1\$s\" delivered more than the %2\$s bytes it declared", "\"%1\$s\" 实际传输的字节数超过了它声明的 %2\$s 字节", path, bytes)
     )
 
     /**
@@ -212,7 +214,11 @@ class ProjectImporter(
                 // Second line of defence: even if a rule above were wrong, the resolved
                 // path must still be inside the staging directory.
                 check(destination.canonicalPath.startsWith(staging.canonicalPath + File.separator)) {
-                    "refusing to write outside the ledger: ${entry.path}"
+                    CoreText.t(
+                        "refusing to write outside the ledger: %1\$s",
+                        "拒绝写到账本之外：%1\$s",
+                        entry.path,
+                    )
                 }
                 destination.parentFile?.mkdirs()
                 source.open(entry).use { input ->

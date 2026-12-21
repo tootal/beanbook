@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 
 /**
@@ -27,12 +29,20 @@ class PluginSafeMode(projectRoot: File) {
     /** What a recovery did, so the app can say it plainly. */
     data class Recovery(val pluginId: String, val module: String, val disabled: Boolean) {
         fun describe(): String = if (disabled) {
-            "\"$pluginId\" stopped the app while it was loading ($module), so it has been " +
-                "turned off. Everything else is running normally. You can turn it back on " +
-                "once you have a version that works."
+            CoreText.t(
+                "\"%1\$s\" stopped the app while it was loading (%2\$s), so it has been " +
+                    "turned off. Everything else is running normally. You can turn it back on " +
+                    "once you have a version that works.",
+                "\"%1\$s\" 在加载（%2\$s）时让应用崩溃了，所以它已被关闭。其他一切运行正常。等你有可用版本后，可以再打开它。",
+                pluginId, module,
+            )
         } else {
-            "The app stopped last time while loading \"$pluginId\" ($module). That plugin " +
-                "is no longer installed, so nothing needed turning off."
+            CoreText.t(
+                "The app stopped last time while loading \"%1\$s\" (%2\$s). That plugin " +
+                    "is no longer installed, so nothing needed turning off.",
+                "上次应用在加载 \"%1\$s\"（%2\$s）时崩溃了。那个插件已经不在了，所以没有需要关闭的东西。",
+                pluginId, module,
+            )
         }
     }
 

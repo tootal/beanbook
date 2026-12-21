@@ -45,26 +45,38 @@ sealed interface PluginRejection {
 
     /** Says what is wrong and what the user can do, never just "not allowed". */
     fun describe(): String = when (this) {
-        UserCodeNotAllowed ->
-            "This edition does not run user Python at all."
-        is NativeCode ->
-            "This package contains compiled native code (${paths.size} file" +
-                "${if (paths.size == 1) "" else "s"}, for example ${paths.first()}). The " +
+        UserCodeNotAllowed -> CoreText.t(
+            "This edition does not run user Python at all.",
+            "这个版本完全不运行用户 Python。",
+        )
+        is NativeCode -> CoreText.t(
+            "This package contains compiled native code (%1\$s file%2\$s, for example %3\$s). The " +
                 "Play edition installs pure-Python plugins only. The same plugin works in " +
-                "the Expert edition, or look for a pure-Python alternative."
-        is AndroidBridge ->
-            "This code imports the Java/Android bridge (${imports.first().file} line " +
-                "${imports.first().line}). The Play edition does not make the bridge " +
-                "available to plugins, so it would fail when it ran."
-        is UnsafePaths ->
-            "This archive contains ${paths.size} entr${if (paths.size == 1) "y" else "ies"} " +
-                "that would be written outside the plugin folder, for example " +
-                "\"${paths.first()}\". Nothing was installed."
-        NoPythonFound ->
-            "There is no Python in this file, so there is nothing to load."
-        TooLarge ->
+                "the Expert edition, or look for a pure-Python alternative.",
+            "这个包里包含编译好的原生代码（%1\$s 个文件，例如 %3\$s）。Play 版只安装纯 Python 插件。同一个插件在 Expert 版里可以用，或者找一个纯 Python 的替代品。",
+            paths.size, if (paths.size == 1) "" else "s", paths.first(),
+        )
+        is AndroidBridge -> CoreText.t(
+            "This code imports the Java/Android bridge (%1\$s line %2\$s). The Play edition does not " +
+                "make the bridge available to plugins, so it would fail when it ran.",
+            "这段代码引入了 Java/Android 桥接（%1\$s 第 %2\$s 行）。Play 版不向插件提供这个桥接，所以它运行时会失败。",
+            imports.first().file, imports.first().line,
+        )
+        is UnsafePaths -> CoreText.t(
+            "This archive contains %1\$s entr%2\$s that would be written outside the plugin folder, " +
+                "for example \"%3\$s\". Nothing was installed.",
+            "这个压缩包里有 %1\$s 个条目会被写到插件文件夹之外，例如 \"%3\$s\"。没有安装任何东西。",
+            paths.size, if (paths.size == 1) "y" else "ies", paths.first(),
+        )
+        NoPythonFound -> CoreText.t(
+            "There is no Python in this file, so there is nothing to load.",
+            "这个文件里没有 Python，所以没有可以加载的内容。",
+        )
+        TooLarge -> CoreText.t(
             "This is larger than a plugin is expected to be and was not read to the end. " +
-                "Nothing was installed."
+                "Nothing was installed.",
+            "这个文件比插件应有的大小要大，所以没有读到最后。没有安装任何东西。",
+        )
     }
 }
 

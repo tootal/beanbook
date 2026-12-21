@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.BeancountText
 import io.github.pintofi.beanbook.core.domain.LedgerBlueprint
 import java.io.File
@@ -142,7 +144,7 @@ class ProjectWorkspace(private val root: File) {
         require(!dir.exists()) { "project already exists: $id" }
         // The currency goes into several lines of Beancount as written, so it has to be one.
         require(BeancountText.CURRENCY.matches(operatingCurrency)) {
-            "not a commodity name: $operatingCurrency"
+            CoreText.t("not a commodity name: %1\$s", "不是标的物名称：%1\$s", operatingCurrency)
         }
 
         // Built beside the project and moved into place, so a crash part-way through leaves
@@ -221,7 +223,9 @@ class ProjectWorkspace(private val root: File) {
         val errors = outcome.getOrNull().orEmpty()
         if (errors.isNotEmpty()) return BlueprintRejected(errors)
         return outcome.exceptionOrNull()?.takeIf { it !is LedgerUnavailable }
-            ?.let { BlueprintRejected(listOf(it.message ?: "the ledger could not be read")) }
+            ?.let {
+                BlueprintRejected(listOf(it.message ?: CoreText.t("the ledger could not be read", "无法读取账本")))
+            }
     }
 
     /** Deletes staging folders a crash left behind, once they are old enough not to be in use. */
@@ -319,4 +323,10 @@ class ProjectWorkspace(private val root: File) {
 
 /** The ledger a blueprint made was not accepted by Beancount; [errors] is what it said. */
 class BlueprintRejected(val errors: List<String>) :
-    IllegalStateException("Beancount did not accept the new ledger: ${errors.take(2).joinToString("; ")}")
+    IllegalStateException(
+        CoreText.t(
+            "Beancount did not accept the new ledger: %1\$s",
+            "Beancount 没有接受这个新账本：%1\$s",
+            errors.take(2).joinToString("; "),
+        ),
+    )

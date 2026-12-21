@@ -109,10 +109,10 @@ data class DocumentName(
             attached: Boolean = false,
         ): DocumentName {
             require(attached || BeancountText.ACCOUNT.matches(account)) {
-                "\"$account\" is not a valid account name"
+                CoreText.t("\"%1\$s\" is not a valid account name", "\"%1\$s\" 不是有效的账户名称", account)
             }
             require(EXTENSION.matches(extension)) {
-                "\"$extension\" is not a usable file extension"
+                CoreText.t("\"%1\$s\" is not a usable file extension", "\"%1\$s\" 不是可用的文件扩展名", extension)
             }
             return DocumentName(
                 account = account,
@@ -150,9 +150,13 @@ enum class DocumentRemoval {
 
     fun describe(path: String): String = when (this) {
         UNLINK ->
-            "Removes the link. The file stays at $path."
+            CoreText.t("Removes the link. The file stays at %1\$s.", "移除关联。文件仍留在 %1\$s。", path)
         DELETE_FILE ->
-            "Deletes $path. You can undo right away, and it stays in the trash for 30 days. " +
-                "Entries that link to it will show it as missing."
+            CoreText.t(
+                "Deletes %1\$s. You can undo right away, and it stays in the trash for 30 days. " +
+                    "Entries that link to it will show it as missing.",
+                "删除 %1\$s。你可以马上撤销，它会在回收站里保留 30 天。链接到它的分录会显示它缺失。",
+                path,
+            )
     }
 }

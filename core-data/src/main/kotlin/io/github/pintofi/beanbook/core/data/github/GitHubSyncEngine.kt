@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data.github
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.data.Durable
 import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 import java.io.File
@@ -52,7 +54,7 @@ class GitHubSyncEngine(
     ): GitHubSyncResult {
         val (owner, repoName) = config.validatedOwnerAndRepo()
 
-        onProgress(GitHubSyncProgress("Fetching repository file index…"))
+        onProgress(GitHubSyncProgress(CoreText.t("Fetching repository file index…", "正在获取仓库文件索引…")))
         val resolved = kotlinx.coroutines.withContext(Dispatchers.IO) {
             client.resolveTreeWithRepoConfig(
                 owner = owner,
@@ -68,7 +70,11 @@ class GitHubSyncEngine(
         val projectId = effectiveConfig.projectId.trim()
         val normalizedRoot = requireNotNull(ProjectWorkspace.validRoot(effectiveConfig.rootFile.trim()))
         require(normalizedRoot in remoteFiles) {
-            "Root file '$normalizedRoot' was not found (or was excluded) in $owner/$repoName"
+            CoreText.t(
+                "Root file '%1\$s' was not found (or was excluded) in %2\$s/%3\$s",
+                "在 %2\$s/%3\$s 中找不到根文件 '%1\$s'（或它被排除了）",
+                normalizedRoot, owner, repoName,
+            )
         }
 
         val manifestFile = GitHubSyncManifest.fileFor(stateDir, projectId)
@@ -164,7 +170,7 @@ class GitHubSyncEngine(
         if (toDownload.isEmpty()) return
         val total = toDownload.size
         val done = AtomicInteger(0)
-        onProgress(GitHubSyncProgress("Downloading $total file(s)…", completed = 0, total = total))
+        onProgress(GitHubSyncProgress(CoreText.t("Downloading %1\$s file(s)…", "正在下载 %1\$s 个文件…", total), completed = 0, total = total))
         val gate = Semaphore(MAX_CONCURRENT_BLOB_DOWNLOADS)
         try {
             coroutineScope {
@@ -181,7 +187,7 @@ class GitHubSyncEngine(
                                     writeCheckpointManifest(manifestFile, previousTreeSha, syncedFiles)
                                 }
                             }
-                            onProgress(GitHubSyncProgress("Downloading files…", completed = finished, total = total))
+                            onProgress(GitHubSyncProgress(CoreText.t("Downloading files…", "正在下载文件…"), completed = finished, total = total))
                         }
                     }
                 }.awaitAll()
@@ -250,12 +256,12 @@ class GitHubSyncEngine(
 
     private fun resolveInside(canonicalRoot: File, relativePath: String): File {
         require(GitHubSyncConfig.isSafeRelativePath(relativePath)) {
-            "Unsafe relative path: $relativePath"
+            CoreText.t("Unsafe relative path: %1\$s", "不安全的相对路径：%1\$s", relativePath)
         }
         val resolved = canonicalRoot.resolve(relativePath).canonicalFile
         val rootPrefix = canonicalRoot.path.trimEnd(File.separatorChar) + File.separatorChar
         require(resolved.path.startsWith(rootPrefix)) {
-            "Path escapes project root: $relativePath"
+            CoreText.t("Path escapes project root: %1\$s", "路径超出了项目根目录：%1\$s", relativePath)
         }
         return resolved
     }

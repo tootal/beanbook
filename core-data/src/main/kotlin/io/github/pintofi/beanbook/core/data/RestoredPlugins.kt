@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.PluginPolicy
 import io.github.pintofi.beanbook.core.domain.PluginPreflight
 import io.github.pintofi.beanbook.core.domain.PluginVerdict
@@ -31,15 +33,29 @@ object RestoredPlugins {
             val off = if (turnedOff.isEmpty()) {
                 null
             } else {
-                (if (turnedOff.size == 1) "1 plugin" else "${turnedOff.size} plugins") +
-                    " came back turned off (" + turnedOff.joinToString(", ") + "). A plugin is code: " +
-                    "turn one on in Plugins only when you trust where it came from."
+                CoreText.t(
+                    if (turnedOff.size == 1) "1 plugin" else "${turnedOff.size} plugins",
+                    if (turnedOff.size == 1) "1 个插件" else "${turnedOff.size} 个插件",
+                ) +
+                    CoreText.t(" came back turned off (", " 恢复后是关闭的（") +
+                    turnedOff.joinToString(", ") +
+                    CoreText.t(
+                        "). A plugin is code: turn one on in Plugins only when you trust where it came from.",
+                        "）。插件就是代码：只有在你信任它的来源时，才在「插件」里打开它。",
+                    )
             }
             val refused = if (notAllowed.isEmpty()) {
                 null
             } else {
-                notAllowed.joinToString(", ") + (if (notAllowed.size == 1) " is" else " are") +
-                    " not allowed in this edition and cannot be turned on."
+                notAllowed.joinToString(", ") +
+                    CoreText.t(
+                        if (notAllowed.size == 1) {
+                            " is not allowed in this edition and cannot be turned on."
+                        } else {
+                            " are not allowed in this edition and cannot be turned on."
+                        },
+                        " 在这个版本里不允许使用，无法打开。",
+                    )
             }
             return listOfNotNull(off, refused).joinToString(" ")
         }

@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 /**
  * A newer version found upstream, and what is needed to fetch and judge it.
  *
@@ -36,9 +38,9 @@ object UpstreamReleases {
      * [pythonVersion]; pre-releases count only when the installed one is already a pre-release.
      */
     fun pypi(json: String, installed: String?, pythonVersion: String = "3.13"): Result<UpstreamRelease?> = runCatching {
-        val root = Json.parse(json) as? Json.Obj ?: error("PyPI's answer could not be read")
+        val root = Json.parse(json) as? Json.Obj ?: error(CoreText.t("PyPI's answer could not be read", "无法读取 PyPI 的响应"))
         val info = root.obj("info")
-        val releases = root.obj("releases") ?: error("PyPI's answer has no releases")
+        val releases = root.obj("releases") ?: error(CoreText.t("PyPI's answer has no releases", "PyPI 的响应里没有发布版本"))
         val python = Pep440.parse(pythonVersion)
         val have = installed?.let(Pep440::parseOrNull)
 
@@ -58,9 +60,9 @@ object UpstreamReleases {
         if (have != null && best.version <= have) return@runCatching null
         if (have == null && installed != null && best.version.text == installed) return@runCatching null
         val url = best.file.string("url")?.takeIf { it.startsWith("https://files.pythonhosted.org/") }
-            ?: error("PyPI named a file from somewhere other than its file host")
+            ?: error(CoreText.t("PyPI named a file from somewhere other than its file host", "PyPI 指向的文件不在它的文件主机上"))
         val digest = best.file.obj("digests")?.string("sha256")?.takeIf { Regex("[0-9a-f]{64}").matches(it) }
-            ?: error("PyPI published no SHA-256 for ${best.version}")
+            ?: error(CoreText.t("PyPI published no SHA-256 for %1\$s", "PyPI 没有为 %1\$s 发布 SHA-256", best.version))
         // Only the latest release's requirements are in this answer.
         val requires = if (info?.string("version") == best.version.text) {
             info.array("requires_dist")?.mapNotNull { (it as? Json.Str)?.value }?.let(::plainRequirements)
@@ -128,12 +130,16 @@ object UpstreamReleases {
      * stage and changes nothing.
      */
     fun entryFor(entry: PluginCatalogue.Entry, release: UpstreamRelease, archive: ByteArray): PluginCatalogue.Entry {
-        val install = checkNotNull(entry.install) { "${entry.name} has no install source" }
+        val install = checkNotNull(entry.install) { CoreText.t("%1\$s has no install source", "%1\$s 没有安装来源", entry.name) }
         val digest = java.security.MessageDigest.getInstance("SHA-256").digest(archive)
             .joinToString("") { "%02x".format(it) }
         check(release.sha256 == null || release.sha256 == digest) {
-            "the download of ${entry.name} ${release.version} is not the file ${release.source} published " +
-                "(expected ${release.sha256?.take(12)}…, got ${digest.take(12)}…)"
+            CoreText.t(
+                "the download of %1\$s %2\$s is not the file %3\$s published " +
+                    "(expected %4\$s…, got %5\$s…)",
+                "%1\$s %2\$s 的下载内容不是 %3\$s 发布的文件（应为 %4\$s…，实际是 %5\$s…）",
+                entry.name, release.version, release.source, release.sha256?.take(12), digest.take(12),
+            )
         }
         val strip = if (install.source == "github" || release.source == "github") topFolder(archive) else install.strip
         return entry.copy(

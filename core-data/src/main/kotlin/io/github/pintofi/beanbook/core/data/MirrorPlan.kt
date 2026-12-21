@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 
 /**
@@ -50,17 +52,29 @@ sealed interface MirrorAction {
         }
 
         fun describe(): String = when (kind) {
-            Kind.BOTH_CHANGED ->
-                "\"$path\" changed both on this device and in your folder. Both versions are " +
-                    "kept; choose which one to keep."
-            Kind.DELETED_HERE_CHANGED_THERE ->
-                "\"$path\" was deleted on this device but changed in your folder. Nothing has " +
-                    "been removed there."
-            Kind.CHANGED_HERE_DELETED_THERE ->
-                "\"$path\" changed on this device but is gone from your folder."
-            Kind.DELETED_THERE ->
-                "\"$path\" is gone from your folder but is unchanged on this device. Nothing " +
-                    "has been deleted here."
+            Kind.BOTH_CHANGED -> CoreText.t(
+                "\"%1\$s\" changed both on this device and in your folder. Both versions are " +
+                    "kept; choose which one to keep.",
+                "\"%1\$s\" 在这台设备和你的文件夹里都改了。两个版本都保留着；请选择保留哪一个。",
+                path,
+            )
+            Kind.DELETED_HERE_CHANGED_THERE -> CoreText.t(
+                "\"%1\$s\" was deleted on this device but changed in your folder. Nothing has " +
+                    "been removed there.",
+                "\"%1\$s\" 在这台设备上被删除了，但在你的文件夹里有改动。那里没有删除任何东西。",
+                path,
+            )
+            Kind.CHANGED_HERE_DELETED_THERE -> CoreText.t(
+                "\"%1\$s\" changed on this device but is gone from your folder.",
+                "\"%1\$s\" 在这台设备上有改动，但在你的文件夹里已经不见了。",
+                path,
+            )
+            Kind.DELETED_THERE -> CoreText.t(
+                "\"%1\$s\" is gone from your folder but is unchanged on this device. Nothing " +
+                    "has been deleted here.",
+                "\"%1\$s\" 在你的文件夹里已经不见了，但这台设备上没有改动。这里没有删除任何东西。",
+                path,
+            )
         }
     }
 }

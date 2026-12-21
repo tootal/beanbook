@@ -80,7 +80,7 @@ data class EntryTemplate(
      */
     fun validate(): List<DraftProblem> {
         val problems = mutableListOf<DraftProblem>()
-        if (name.isBlank()) problems += DraftProblem.MissingText("template name")
+        if (name.isBlank()) problems += DraftProblem.MissingText("template name", "模板名称")
         if (!BeancountText.CURRENCY.matches(currency)) {
             problems += DraftProblem.InvalidCurrency(currency)
         }

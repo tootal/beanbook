@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data.github
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.data.Json
 import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 
@@ -27,21 +29,21 @@ data class GitHubSyncConfig(
     fun validatedOwnerAndRepo(): Pair<String, String> {
         val trimmed = repo.trim()
         require(REPO_REGEX.matches(trimmed)) {
-            "Repository must be in owner/repo format"
+            CoreText.t("Repository must be in owner/repo format", "仓库必须写成 owner/repo 的格式")
         }
         val parts = trimmed.split('/')
         require(parts.size == 2 && parts[0] !in RESERVED_SEGMENTS && parts[1] !in RESERVED_SEGMENTS) {
-            "Invalid repository name"
+            CoreText.t("Invalid repository name", "仓库名称无效")
         }
         val cleanBranch = branch.trim()
         require(cleanBranch.isNotEmpty() && !cleanBranch.any { it.isWhitespace() } && ".." !in cleanBranch) {
-            "Branch must not be empty or contain spaces or '..'"
+            CoreText.t("Branch must not be empty or contain spaces or '..'", "分支不能为空，也不能包含空格或 '..'")
         }
         require(ProjectWorkspace.validRoot(rootFile.trim()) != null) {
-            "Root file must be a relative path inside the project"
+            CoreText.t("Root file must be a relative path inside the project", "根文件必须是项目内的相对路径")
         }
         require(pythonDirs.all { ProjectWorkspace.validRoot(it.trim()) != null }) {
-            "Python extension directories must be relative paths inside the project"
+            CoreText.t("Python extension directories must be relative paths inside the project", "Python 扩展目录必须是项目内的相对路径")
         }
         val cleanId = projectId.trim()
         require(
@@ -53,7 +55,7 @@ data class GitHubSyncConfig(
                 '\\' !in cleanId &&
                 '\u0000' !in cleanId,
         ) {
-            "Project ID must be a valid folder name"
+            CoreText.t("Project ID must be a valid folder name", "项目 ID 必须是有效的文件夹名称")
         }
         return parts[0] to parts[1]
     }
@@ -82,13 +84,13 @@ data class GitHubSyncConfig(
         /** Parses [REPO_CONFIG_FILE] JSON, allowing any subset of optional keys to be omitted. */
         fun parseRepoConfig(jsonText: String): RepoSyncConfig {
             val obj = Json.parse(jsonText) as? Json.Obj
-                ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: expected a JSON object")
+                ?: throw IllegalArgumentException(CoreText.t("Invalid %1\$s: expected a JSON object", "%1\$s 无效：应为一个 JSON 对象", REPO_CONFIG_FILE))
 
             fun optionalString(key: String): String? {
                 val raw = obj[key]
                 if (raw == null || raw is Json.Null) return null
                 val str = raw as? Json.Str
-                    ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: '$key' must be a string")
+                    ?: throw IllegalArgumentException(CoreText.t("Invalid %1\$s: '%2\$s' must be a string", "%1\$s 无效：'%2\$s' 必须是字符串", REPO_CONFIG_FILE, key))
                 return str.value
             }
 
@@ -96,10 +98,10 @@ data class GitHubSyncConfig(
                 val raw = obj[key]
                 if (raw == null || raw is Json.Null) return null
                 val arr = raw as? Json.Arr
-                    ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: '$key' must be an array of strings")
+                    ?: throw IllegalArgumentException(CoreText.t("Invalid %1\$s: '%2\$s' must be an array of strings", "%1\$s 无效：'%2\$s' 必须是字符串数组", REPO_CONFIG_FILE, key))
                 return arr.items.map { item ->
                     val str = item as? Json.Str
-                        ?: throw IllegalArgumentException("Invalid $REPO_CONFIG_FILE: '$key' must contain strings")
+                        ?: throw IllegalArgumentException(CoreText.t("Invalid %1\$s: '%2\$s' must contain strings", "%1\$s 无效：'%2\$s' 必须只包含字符串", REPO_CONFIG_FILE, key))
                     str.value.trim()
                 }.filter { it.isNotEmpty() }
             }

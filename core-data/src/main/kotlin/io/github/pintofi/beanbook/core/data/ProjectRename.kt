@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.BeancountText
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -23,9 +25,9 @@ object ProjectRename {
 
     /** Why [title] cannot be used, or null when it can. */
     fun problemWith(title: String): String? = when {
-        title.isBlank() -> "A name cannot be empty."
-        title.any { it == '\n' || it == '\r' || it == '\u0000' } -> "A name must be on one line."
-        title.trim().length > MAX_TITLE_LENGTH -> "A name can be at most $MAX_TITLE_LENGTH characters."
+        title.isBlank() -> CoreText.t("A name cannot be empty.", "名称不能为空。")
+        title.any { it == '\n' || it == '\r' || it == '\u0000' } -> CoreText.t("A name must be on one line.", "名称必须只有一行。")
+        title.trim().length > MAX_TITLE_LENGTH -> CoreText.t("A name can be at most %1\$s characters.", "名称最多 %1\$s 个字符。", MAX_TITLE_LENGTH)
         else -> null
     }
 
@@ -47,7 +49,7 @@ object ProjectRename {
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: CharacterCodingException) {
-            return Result.failure(Failure("The main file is not UTF-8 text, so the app will not rewrite it."))
+            return Result.failure(Failure(CoreText.t("The main file is not UTF-8 text, so the app will not rewrite it.", "主文件不是 UTF-8 文本，所以应用不会重写它。")))
         }
         val option = "option ${BeancountText.quote("title")} ${BeancountText.quote(clean)}"
         val replaced = TITLE_OPTION.replace(text) { it.groupValues[1] + option }

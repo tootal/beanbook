@@ -62,12 +62,22 @@ data class DocumentRow(
     val summary: String
         get() = when {
             status == DocumentStatus.MISSING ->
-                "Linked to ${account.orEmpty()}, but the file is missing"
-            status == DocumentStatus.FILED && !filedByFolder -> "Filed under ${account.orEmpty()}"
-            attachedTo.isNotEmpty() -> "Attached to " + attachedTo.joinToString("; ")
+                CoreText.t(
+                    "Linked to %1\$s, but the file is missing",
+                    "已关联到 %1\$s，但文件缺失",
+                    account.orEmpty(),
+                )
+            status == DocumentStatus.FILED && !filedByFolder ->
+                CoreText.t("Filed under %1\$s", "已归档到 %1\$s", account.orEmpty())
+            attachedTo.isNotEmpty() ->
+                CoreText.t("Attached to %1\$s", "已附到 %1\$s", attachedTo.joinToString("; "))
             status == DocumentStatus.FILED ->
-                "Not linked. It counts under ${account.orEmpty()} because of the folder it is in"
-            else -> "Not linked to any account yet"
+                CoreText.t(
+                    "Not linked. It counts under %1\$s because of the folder it is in",
+                    "未关联。因为它所在的文件夹，它计入 %1\$s",
+                    account.orEmpty(),
+                )
+            else -> CoreText.t("Not linked to any account yet", "还没有关联到任何账户")
         }
 }
 

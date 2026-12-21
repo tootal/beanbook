@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.PluginKind
 import io.github.pintofi.beanbook.core.domain.PluginPolicy
 import io.github.pintofi.beanbook.core.domain.PluginPreflight
@@ -176,10 +178,24 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
     }
 
     private fun damagedMessage(keptAs: String?) =
-        "The list of installed plugins (plugins/installed.json) is damaged. " +
-            (if (keptAs != null) "Nothing was changed, and a copy of it is kept as $keptAs. " else
-                "Installing, turning on and removing plugins are paused so no plugin is forgotten. ") +
-            "Fix or delete the file in Files, then try again."
+        CoreText.t(
+            "The list of installed plugins (plugins/installed.json) is damaged. ",
+            "已安装插件的列表（plugins/installed.json）已损坏。",
+        ) + (if (keptAs != null) {
+            CoreText.t(
+                "Nothing was changed, and a copy of it is kept as %1\$s. ",
+                "什么都没有改动，它的副本保留为 %1\$s。",
+                keptAs,
+            )
+        } else {
+            CoreText.t(
+                "Installing, turning on and removing plugins are paused so no plugin is forgotten. ",
+                "安装、启用和移除插件已暂停，以免漏掉任何插件。",
+            )
+        }) + CoreText.t(
+            "Fix or delete the file in Files, then try again.",
+            "请在「文件」中修复或删除该文件，然后重试。",
+        )
 
     fun directoryFor(plugin: InstalledPlugin): File = File(pluginsDir, plugin.id)
 
@@ -195,7 +211,7 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         now: Long = System.currentTimeMillis(),
         overwrite: Boolean = true,
     ): InstallResult {
-        if (!candidate.exists()) return InstallResult.Failed("that file is no longer there")
+        if (!candidate.exists()) return InstallResult.Failed(CoreText.t("that file is no longer there", "那个文件已经不在了"))
         // Before anything is copied: a plugin folder with no line in the index is a plugin
         // nobody can see, turn off or remove.
         val before = try {
@@ -205,7 +221,7 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         }
 
         val scan = runCatching { PluginPreflight.scan(candidate) }
-            .getOrElse { return InstallResult.Failed(it.message ?: "could not be read") }
+            .getOrElse { return InstallResult.Failed(it.message ?: CoreText.t("could not be read", "无法读取")) }
 
         when (val verdict = policy.judge(scan)) {
             is PluginVerdict.Rejected -> return InstallResult.Refused(verdict, scan)
@@ -223,19 +239,19 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         val copied = runCatching { copyInto(scan.kind, candidate, staging) }
         if (copied.isFailure) {
             staging.deleteRecursively()
-            return InstallResult.Failed(copied.exceptionOrNull()?.message ?: "could not be copied")
+            return InstallResult.Failed(copied.exceptionOrNull()?.message ?: CoreText.t("could not be copied", "无法复制"))
         }
 
         target.deleteRecursively()
         if (!staging.renameTo(target)) {
             staging.deleteRecursively()
-            return InstallResult.Failed("could not be moved into place")
+            return InstallResult.Failed(CoreText.t("could not be moved into place", "无法移动到位"))
         }
 
         // Hashed from what is now on disk, the same way verify() will hash it. Reusing the
         // candidate's own checksum here is what made every plugin look modified.
         val installedSha = runCatching { PluginPreflight.scan(target).sha256 }
-            .getOrElse { return InstallResult.Failed("installed copy could not be read back") }
+            .getOrElse { return InstallResult.Failed(CoreText.t("installed copy could not be read back", "无法读回已安装的副本")) }
 
         val plugin = InstalledPlugin(
             id = id,
@@ -320,16 +336,16 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         sourceLabel: String,
         now: Long = System.currentTimeMillis(),
     ): ReplaceResult {
-        val keep = keepDir(id) ?: return ReplaceResult.Failed("there is nowhere to keep the earlier copy")
-        if (!candidate.exists()) return ReplaceResult.Failed("that file is no longer there")
+        val keep = keepDir(id) ?: return ReplaceResult.Failed(CoreText.t("there is nowhere to keep the earlier copy", "没有地方保留之前的副本"))
+        if (!candidate.exists()) return ReplaceResult.Failed(CoreText.t("that file is no longer there", "那个文件已经不在了"))
         val before = try {
             indexForChange()
         } catch (damaged: PluginIndexDamaged) {
             return ReplaceResult.Failed(damaged.message.orEmpty())
         }
-        val old = before.firstOrNull { it.id == id } ?: return ReplaceResult.Failed("that plugin is not added")
+        val old = before.firstOrNull { it.id == id } ?: return ReplaceResult.Failed(CoreText.t("that plugin is not added", "那个插件还没有添加"))
         val scan = runCatching { PluginPreflight.scan(candidate) }
-            .getOrElse { return ReplaceResult.Failed(it.message ?: "could not be read") }
+            .getOrElse { return ReplaceResult.Failed(it.message ?: CoreText.t("could not be read", "无法读取")) }
         when (val verdict = policy.judge(scan)) {
             is PluginVerdict.Rejected -> return ReplaceResult.Refused(verdict, scan)
             PluginVerdict.Allowed -> Unit
@@ -343,14 +359,14 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         val copied = runCatching { copyInto(scan.kind, candidate, staging) }
         if (copied.isFailure) {
             staging.deleteRecursively()
-            return ReplaceResult.Failed(copied.exceptionOrNull()?.message ?: "could not be copied")
+            return ReplaceResult.Failed(copied.exceptionOrNull()?.message ?: CoreText.t("could not be copied", "无法复制"))
         }
         val newSha = runCatching { PluginPreflight.scan(staging).sha256 }.getOrNull()
         // Judged on the folder as staged, which is what will run, so that what is hashed below is
         // what verify() will hash later: a plugin is hashed where it sits, not where it came from.
         if (newSha == null) {
             staging.deleteRecursively()
-            return ReplaceResult.Failed("the copy could not be read back")
+            return ReplaceResult.Failed(CoreText.t("the copy could not be read back", "无法读回这个副本"))
         }
 
         keep.deleteRecursively()
@@ -359,13 +375,13 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         if (target.exists() && !target.renameTo(File(keep, FILES))) {
             keep.deleteRecursively()
             staging.deleteRecursively()
-            return ReplaceResult.Failed("could not set the plugin aside, so it is as it was")
+            return ReplaceResult.Failed(CoreText.t("could not set the plugin aside, so it is as it was", "无法把插件挪开，所以它保持原样"))
         }
         if (!staging.renameTo(target)) {
             File(keep, FILES).renameTo(target)
             keep.deleteRecursively()
             staging.deleteRecursively()
-            return ReplaceResult.Failed("could not move the new file into place, so the plugin is as it was")
+            return ReplaceResult.Failed(CoreText.t("could not move the new file into place, so the plugin is as it was", "无法把新文件移动到位，所以插件保持原样"))
         }
         val installedSha = runCatching { PluginPreflight.scan(target).sha256 }.getOrDefault(newSha)
         val plugin = old.copy(
@@ -393,8 +409,8 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
      * The folders are exchanged, and a kill part-way is undone by [recover].
      */
     fun goBack(id: String): ReplaceResult {
-        val keep = keepDir(id) ?: return ReplaceResult.Failed("there is nowhere the earlier copy is kept")
-        val old = previous(id) ?: return ReplaceResult.Failed("there is no earlier copy to go back to")
+        val keep = keepDir(id) ?: return ReplaceResult.Failed(CoreText.t("there is nowhere the earlier copy is kept", "没有地方保留之前的副本"))
+        val old = previous(id) ?: return ReplaceResult.Failed(CoreText.t("there is no earlier copy to go back to", "没有可以回退的早期副本"))
         val before = try {
             indexForChange()
         } catch (damaged: PluginIndexDamaged) {
@@ -403,19 +419,19 @@ class PluginStore(private val projectRoot: File, private val keepRoot: File? = n
         val kept = File(keep, FILES)
         val keptSha = runCatching { PluginPreflight.scan(kept).sha256 }.getOrNull()
         if (keptSha != old.installedSha256) {
-            return ReplaceResult.Failed("the earlier copy has changed since it was set aside, so it is not used")
+            return ReplaceResult.Failed(CoreText.t("the earlier copy has changed since it was set aside, so it is not used", "早期副本在挪开之后被改过，所以没有使用它"))
         }
         val target = File(pluginsDir, id)
         val swap = File(keep, SWAP)
         File(keep, SWAP_NOTE).writeText("1")
         if (target.exists() && !target.renameTo(swap)) {
             File(keep, SWAP_NOTE).delete()
-            return ReplaceResult.Failed("could not set the current plugin aside, so it is as it was")
+            return ReplaceResult.Failed(CoreText.t("could not set the current plugin aside, so it is as it was", "无法把当前插件挪开，所以它保持原样"))
         }
         if (!kept.renameTo(target)) {
             swap.renameTo(target)
             File(keep, SWAP_NOTE).delete()
-            return ReplaceResult.Failed("could not bring the earlier copy back, so the plugin is as it was")
+            return ReplaceResult.Failed(CoreText.t("could not bring the earlier copy back, so the plugin is as it was", "无法把早期副本恢复回来，所以插件保持原样"))
         }
         write(before.map { if (it.id == id) old else it })
         keep.deleteRecursively()

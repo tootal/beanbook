@@ -42,11 +42,21 @@ object SharedText {
 
     fun read(text: CharSequence?): Result {
         val raw = text?.toString().orEmpty()
-        if (raw.isBlank()) return Result.Refused("There was no text to make an entry from.")
-        if (raw.length > MAX_CHARS) return Result.Refused("That text is too long to be one entry.")
+        if (raw.isBlank()) {
+            return Result.Refused(
+                CoreText.t("There was no text to make an entry from.", "没有可以用来生成分录的文本。")
+            )
+        }
+        if (raw.length > MAX_CHARS) {
+            return Result.Refused(
+                CoreText.t("That text is too long to be one entry.", "这段文本太长，不能作为一条分录。")
+            )
+        }
         // Control and invisible format characters (bidi overrides, zero-width) would reach the ledger file.
         if (raw.any { (it.isISOControl() && it !in "\n\r\t") || Character.getType(it) == Character.FORMAT.toInt() }) {
-            return Result.Refused("That is not plain text, so it was not used.")
+            return Result.Refused(
+                CoreText.t("That is not plain text, so it was not used.", "这不是纯文本，所以没有使用。")
+            )
         }
         val description = raw.trim().replace(Regex("\\s+"), " ").take(MAX_DESCRIPTION)
         val dates = DATE.findAll(raw).mapNotNull { m ->

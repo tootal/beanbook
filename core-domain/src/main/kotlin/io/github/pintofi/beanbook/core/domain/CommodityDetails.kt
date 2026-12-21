@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.domain
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.math.BigDecimal
 
 /**
@@ -75,7 +77,7 @@ sealed interface CommodityDetails {
             if (rest.startsWith("{")) {
                 val double = rest.startsWith("{{")
                 val close = if (double) rest.indexOf("}}") else rest.indexOf('}')
-                if (close < 0) return Unreadable("the lot is not closed with ${if (double) "}}" else "}"}")
+                if (close < 0) return Unreadable(CoreText.t("the lot is not closed with %1\$s", "这个批次没有以 %1\$s 结束", if (double) "}}" else "}"))
                 val inside = rest.substring(if (double) 2 else 1, close).trim()
                 rest = rest.substring(close + if (double) 2 else 1).trim()
                 read = read.copy(hasLot = true)
@@ -89,7 +91,7 @@ sealed interface CommodityDetails {
                             BeancountText.DATE.matches(token) -> Unit
                             token.startsWith('"') && token.endsWith('"') && token.length >= 2 -> Unit
                             else -> amount = readAmount(token) ?: return Unreadable(
-                                "\"$token\" in the lot is not an amount, a date, or a quoted label",
+                                CoreText.t("\"%1\$s\" in the lot is not an amount, a date, or a quoted label", "批次里的 \"%1\$s\" 不是金额、日期或带引号的标签", token),
                             )
                         }
                     }
@@ -99,10 +101,10 @@ sealed interface CommodityDetails {
 
             if (rest.isNotEmpty()) {
                 val total = rest.startsWith("@@")
-                if (!rest.startsWith("@")) return Unreadable("\"$rest\" is not a lot in braces or a price after @")
+                if (!rest.startsWith("@")) return Unreadable(CoreText.t("\"%1\$s\" is not a lot in braces or a price after @", "\"%1\$s\" 不是花括号里的批次，也不是 @ 之后的价格", rest))
                 val priceText = rest.removePrefix(if (total) "@@" else "@").trim()
                 val price = readAmount(priceText)
-                    ?: return Unreadable("\"$priceText\" is not a price such as 13.00 USD")
+                    ?: return Unreadable(CoreText.t("\"%1\$s\" is not a price such as 13.00 USD", "\"%1\$s\" 不是形如 13.00 USD 的价格", priceText))
                 read = if (total) read.copy(totalPrice = price) else read.copy(pricePerUnit = price)
             }
             return read

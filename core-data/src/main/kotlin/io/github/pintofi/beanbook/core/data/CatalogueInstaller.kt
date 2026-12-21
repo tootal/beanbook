@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
@@ -22,7 +24,7 @@ class CatalogueInstaller(private val root: File) {
     fun siteFor(id: String): File = File(folderFor(id), "site")
 
     private fun folderFor(id: String): File {
-        require(ID.matches(id)) { "\"$id\" is not a catalogue id" }
+        require(ID.matches(id)) { CoreText.t("\"%1\$s\" is not a catalogue id", "\"%1\$s\" 不是目录 id", id) }
         return File(root, id)
     }
 
@@ -114,7 +116,7 @@ class CatalogueInstaller(private val root: File) {
         val staging = stage(entry, archive)
         val folder = folderFor(entry.id)
         folder.deleteRecursively()
-        check(staging.renameTo(folder)) { "could not move ${entry.name} into place" }
+        check(staging.renameTo(folder)) { CoreText.t("could not move %1\$s into place", "无法把 %1\$s 移动到位", entry.name) }
         siteFor(entry.id)
     }.onFailure { File(root, ".${entry.id}-staging").deleteRecursively() }
 
@@ -130,14 +132,14 @@ class CatalogueInstaller(private val root: File) {
         val staging = stage(entry, archive)
         val folder = folderFor(entry.id)
         val previous = previousFolder(entry.id)
-        check(folder.isDirectory) { "${entry.name} is not installed, so there is nothing to update" }
+        check(folder.isDirectory) { CoreText.t("%1\$s is not installed, so there is nothing to update", "%1\$s 还没有安装，所以没有可更新的内容", entry.name) }
         previous.deleteRecursively()
         // Until the update is shown to work ([proven]), a restart puts the earlier version back.
         trialNote(entry.id).writeText("")
-        check(folder.renameTo(previous)) { "could not set the installed ${entry.name} aside" }
+        check(folder.renameTo(previous)) { CoreText.t("could not set the installed %1\$s aside", "无法把已安装的 %1\$s 挪开", entry.name) }
         if (!staging.renameTo(folder)) {
             previous.renameTo(folder)
-            error("could not move the new ${entry.name} into place; the installed one is as it was")
+            error(CoreText.t("could not move the new %1\$s into place; the installed one is as it was", "无法把新的 %1\$s 移动到位；已安装的那个保持原样", entry.name))
         }
         siteFor(entry.id)
     }.onFailure {
@@ -146,7 +148,7 @@ class CatalogueInstaller(private val root: File) {
     }
 
     private fun trialNote(id: String): File {
-        require(ID.matches(id)) { "\"$id\" is not a catalogue id" }
+        require(ID.matches(id)) { CoreText.t("\"%1\$s\" is not a catalogue id", "\"%1\$s\" 不是目录 id", id) }
         return File(root, ".$id-trial")
     }
 
@@ -171,13 +173,13 @@ class CatalogueInstaller(private val root: File) {
     fun rollback(id: String): Result<Unit> = runCatching {
         val folder = folderFor(id)
         val previous = previousFolder(id)
-        check(previous.isDirectory) { "there is no earlier version of $id to go back to" }
+        check(previous.isDirectory) { CoreText.t("there is no earlier version of %1\$s to go back to", "没有可以回退的 %1\$s 早期版本", id) }
         val failed = File(root, ".$id-failed")
         failed.deleteRecursively()
-        if (folder.exists()) check(folder.renameTo(failed)) { "could not set the current $id aside" }
+        if (folder.exists()) check(folder.renameTo(failed)) { CoreText.t("could not set the current %1\$s aside", "无法把当前的 %1\$s 挪开", id) }
         if (!previous.renameTo(folder)) {
             failed.renameTo(folder)
-            error("could not bring the earlier $id back; the current one is as it was")
+            error(CoreText.t("could not bring the earlier %1\$s back; the current one is as it was", "无法把 %1\$s 的早期版本恢复回来；当前的那个保持原样", id))
         }
         failed.deleteRecursively()
         trialNote(id).delete()
@@ -189,17 +191,20 @@ class CatalogueInstaller(private val root: File) {
     }
 
     private fun previousFolder(id: String): File {
-        require(ID.matches(id)) { "\"$id\" is not a catalogue id" }
+        require(ID.matches(id)) { CoreText.t("\"%1\$s\" is not a catalogue id", "\"%1\$s\" 不是目录 id", id) }
         return File(root, ".$id-previous")
     }
 
     /** Verifies [archive] and takes the named code out of it into a staging folder, which it returns. */
     private fun stage(entry: PluginCatalogue.Entry, archive: ByteArray): File {
-        val install = checkNotNull(entry.install) { "${entry.name} has no install source" }
+        val install = checkNotNull(entry.install) { CoreText.t("%1\$s has no install source", "%1\$s 没有安装来源", entry.name) }
         val digest = MessageDigest.getInstance("SHA-256").digest(archive).joinToString("") { "%02x".format(it) }
         check(digest == install.sha256) {
-            "the download of ${entry.name} does not match the catalogue " +
-                "(expected ${install.sha256.take(12)}…, got ${digest.take(12)}…)"
+            CoreText.t(
+                "the download of %1\$s does not match the catalogue (expected %2\$s…, got %3\$s…)",
+                "%1\$s 的下载内容与目录不符（应为 %2\$s…，实际是 %3\$s…）",
+                entry.name, install.sha256.take(12), digest.take(12),
+            )
         }
         val staging = File(root, ".${entry.id}-staging")
         staging.deleteRecursively()
@@ -212,14 +217,14 @@ class CatalogueInstaller(private val root: File) {
                 val target = targetFor(name, install) ?: return@forEach
                 val file = File(site, target).canonicalFile
                 check(file.path.startsWith(site.canonicalPath + File.separator)) {
-                    "archive member escapes the install folder: ${member.name}"
+                    CoreText.t("archive member escapes the install folder: %1\$s", "压缩包成员超出了安装文件夹：%1\$s", member.name)
                 }
                 file.parentFile?.mkdirs()
                 file.outputStream().use { zip.copyTo(it) }
                 copied++
             }
         }
-        check(copied > 0) { "the archive for ${entry.name} holds none of ${install.paths}" }
+        check(copied > 0) { CoreText.t("the archive for %1\$s holds none of %2\$s", "%1\$s 的压缩包里没有 %2\$s 中的任何内容", entry.name, install.paths) }
         return staging
     }
 
@@ -229,14 +234,14 @@ class CatalogueInstaller(private val root: File) {
             val recordFile = File(folderFor(entry.id), RECORD_FILE)
             val recordTemp = File(recordFile.parentFile, "$RECORD_FILE.tmp")
             recordTemp.writeText(record.toJson().write() + "\n")
-            check(recordTemp.renameTo(recordFile)) { "could not record where ${entry.name} came from" }
+            check(recordTemp.renameTo(recordFile)) { CoreText.t("could not record where %1\$s came from", "无法记录 %1\$s 的来源", entry.name) }
         }
         // Written beside and renamed over, so a kill never leaves an empty version file that
         // reads as an installed plugin of no version.
         val target = File(folderFor(entry.id), VERSION_FILE)
         val temporary = File(target.parentFile, "$VERSION_FILE.tmp")
         temporary.writeText(entry.install?.version.orEmpty())
-        check(temporary.renameTo(target)) { "could not record that ${entry.name} is installed" }
+        check(temporary.renameTo(target)) { CoreText.t("could not record that %1\$s is installed", "无法记录 %1\$s 已安装", entry.name) }
     }
 
     /**

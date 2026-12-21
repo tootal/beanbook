@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.domain
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -11,11 +13,20 @@ import java.time.LocalDate
  * comparison period is always the same length as the period, immediately before it, so the
  * two figures mean the same thing.
  */
-enum class SpendingPeriod(val label: String, val shortLabel: String) {
-    THIS_MONTH("This month", "Month"),
-    LAST_30_DAYS("Last 30 days", "30 days"),
-    THIS_YEAR("This year", "Year"),
+enum class SpendingPeriod(
+    private val labelEn: String,
+    private val labelZh: String,
+    private val shortEn: String,
+    private val shortZh: String,
+) {
+    THIS_MONTH("This month", "本月", "Month", "月"),
+    LAST_30_DAYS("Last 30 days", "过去 30 天", "30 days", "30 天"),
+    THIS_YEAR("This year", "今年", "Year", "年"),
     ;
+
+    val label: String get() = CoreText.pick(labelEn, labelZh)
+    val shortLabel: String get() = CoreText.pick(shortEn, shortZh)
+
 
     /** The window, inclusive of both ends. */
     fun range(today: LocalDate): ClosedRange<LocalDate> = when (this) {
@@ -224,11 +235,21 @@ object HomeInsights {
         val errorCount = ledger.errors.size
         if (errorCount > 0) {
             items += AttentionItem(
-                headline = if (errorCount == 1) "1 error in this ledger" else "$errorCount errors in this ledger",
+                headline = CoreText.t(
+                    if (errorCount == 1) "1 error in this ledger" else "$errorCount errors in this ledger",
+                    if (errorCount == 1) "账本里有 1 个错误" else "账本里有 $errorCount 个错误",
+                ),
                 detail = if (onEntries.isEmpty()) {
-                    "None of them is on a particular entry. Tap to read them in the Journal."
+                    CoreText.t(
+                        "None of them is on a particular entry. Tap to read them in the Journal.",
+                        "它们都不在具体的某条分录上。点击可在流水中查看。",
+                    )
                 } else {
-                    "${onEntries.values.sumOf { it.size }} of them are on entries, marked in the Journal."
+                    CoreText.t(
+                        "%1\$s of them are on entries, marked in the Journal.",
+                        "其中 %1\$s 个在分录上，已在流水中标出。",
+                        onEntries.values.sumOf { it.size },
+                    )
                 },
                 destination = AttentionItem.Destination.JOURNAL,
             )
@@ -238,47 +259,64 @@ object HomeInsights {
         val failedExtensions = ledger.extensionHealth.filterValues { it != null }.keys.sorted()
         if (failedExtensions.isNotEmpty()) {
             items += AttentionItem(
-                headline = if (failedExtensions.size == 1) {
-                    "1 report extension did not load"
-                } else {
-                    "${failedExtensions.size} report extensions did not load"
-                },
+                headline = CoreText.t(
+                    if (failedExtensions.size == 1) "1 report extension did not load"
+                    else "${failedExtensions.size} report extensions did not load",
+                    if (failedExtensions.size == 1) "有 1 个报表扩展没有加载"
+                    else "有 ${failedExtensions.size} 个报表扩展没有加载",
+                ),
                 detail = failedExtensions.joinToString(", ") +
-                    (if (failedExtensions.size == 1) ". Its pages are" else ". Their pages are") +
-                    " missing from Reports. Tap to see why in Plugins.",
+                    CoreText.t(
+                        if (failedExtensions.size == 1) {
+                            ". Its pages are missing from Reports. Tap to see why in Plugins."
+                        } else {
+                            ". Their pages are missing from Reports. Tap to see why in Plugins."
+                        },
+                        if (failedExtensions.size == 1) {
+                            "。它的页面在报表里缺失。点击可在插件中查看原因。"
+                        } else {
+                            "。它们的页面在报表里缺失。点击可在插件中查看原因。"
+                        },
+                    ),
                 destination = AttentionItem.Destination.PLUGINS,
             )
         }
         if (brokenDocumentLinks > 0) {
             items += AttentionItem(
-                headline = if (brokenDocumentLinks == 1) {
-                    "1 document is missing"
-                } else {
-                    "$brokenDocumentLinks documents are missing"
-                },
-                detail = "The ledger links to a file that is no longer in the ledger.",
+                headline = CoreText.t(
+                    if (brokenDocumentLinks == 1) "1 document is missing" else "$brokenDocumentLinks documents are missing",
+                    if (brokenDocumentLinks == 1) "有 1 份文档缺失" else "有 $brokenDocumentLinks 份文档缺失",
+                ),
+                detail = CoreText.t(
+                    "The ledger links to a file that is no longer in the ledger.",
+                    "账本链接了一个已经不在账本里的文件。",
+                ),
                 destination = AttentionItem.Destination.DOCUMENTS,
             )
         }
         if (unfiledDocuments > 0) {
             items += AttentionItem(
-                headline = if (unfiledDocuments == 1) {
-                    "1 document is not linked"
-                } else {
-                    "$unfiledDocuments documents are not linked"
-                },
-                detail = "They are in the ledger, but no entry or account links to them.",
+                headline = CoreText.t(
+                    if (unfiledDocuments == 1) "1 document is not linked" else "$unfiledDocuments documents are not linked",
+                    if (unfiledDocuments == 1) "有 1 份文档没有关联" else "有 $unfiledDocuments 份文档没有关联",
+                ),
+                detail = CoreText.t(
+                    "They are in the ledger, but no entry or account links to them.",
+                    "它们在账本里，但没有任何分录或账户关联它们。",
+                ),
                 destination = AttentionItem.Destination.DOCUMENTS,
             )
         }
         if (mirrorConflicts > 0) {
             items += AttentionItem(
-                headline = if (mirrorConflicts == 1) {
-                    "1 file needs your decision"
-                } else {
-                    "$mirrorConflicts files need your decision"
-                },
-                detail = "Changed here and in your folder. Both versions are kept.",
+                headline = CoreText.t(
+                    if (mirrorConflicts == 1) "1 file needs your decision" else "$mirrorConflicts files need your decision",
+                    if (mirrorConflicts == 1) "有 1 个文件需要你决定" else "有 $mirrorConflicts 个文件需要你决定",
+                ),
+                detail = CoreText.t(
+                    "Changed here and in your folder. Both versions are kept.",
+                    "本机和你的文件夹里都改过。两个版本都保留着。",
+                ),
                 destination = AttentionItem.Destination.MIRROR,
             )
         }

@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -246,35 +248,62 @@ sealed interface ArchiveProblem {
     data object WrongPassphrase : ArchiveProblem
 
     /** Something in the archive is bigger than this app reads into memory; see [BackupArchive.MAX_MANIFEST_BYTES]. */
-    data class TooLarge(val what: String, val limit: Long) : ArchiveProblem
+    data class TooLarge(val what: String, val limit: Long, val whatZh: String = what) : ArchiveProblem
 
     fun describe(): String = when (this) {
-        NotAnArchive ->
-            "That file is not a Beancount backup — it has no manifest."
-        is UnsupportedSchema ->
-            "This backup was written by a newer version of the app (format $version). " +
-                "Update the app and try again; nothing has been changed."
-        is MissingFile ->
-            "The backup is incomplete: \"$path\" is listed in its manifest but not in the " +
-                "archive. Nothing has been restored."
-        is ChecksumMismatch ->
-            "\"$path\" does not match its checksum, so this archive is damaged or was " +
-                "altered. Nothing has been restored."
-        is SizeMismatch ->
-            "\"$path\" is $actual bytes but the manifest says $expected. Nothing has been " +
-                "restored."
-        is UnexpectedFile ->
-            "The archive contains \"$path\", which its manifest does not list. Nothing has " +
-                "been restored."
-        is Unreadable -> "The backup could not be read: $reason. Nothing has been restored."
-        PassphraseNeeded ->
+        NotAnArchive -> CoreText.t(
+            "That file is not a Beancount backup — it has no manifest.",
+            "该文件不是 Beancount 备份——它没有清单。",
+        )
+        is UnsupportedSchema -> CoreText.t(
+            "This backup was written by a newer version of the app (format %1\$s). " +
+                "Update the app and try again; nothing has been changed.",
+            "这个备份是用更新版本的应用写的（格式 %1\$s）。请更新应用后重试；什么都没有改动。",
+            version,
+        )
+        is MissingFile -> CoreText.t(
+            "The backup is incomplete: \"%1\$s\" is listed in its manifest but not in the " +
+                "archive. Nothing has been restored.",
+            "备份不完整：\"%1\$s\" 列在清单里，但不在压缩包里。什么都没有恢复。",
+            path,
+        )
+        is ChecksumMismatch -> CoreText.t(
+            "\"%1\$s\" does not match its checksum, so this archive is damaged or was " +
+                "altered. Nothing has been restored.",
+            "\"%1\$s\" 与校验和不符，所以这个压缩包已损坏或被改动过。什么都没有恢复。",
+            path,
+        )
+        is SizeMismatch -> CoreText.t(
+            "\"%1\$s\" is %2\$s bytes but the manifest says %3\$s. Nothing has been restored.",
+            "\"%1\$s\" 是 %2\$s 字节，但清单里写的是 %3\$s。什么都没有恢复。",
+            path, actual, expected,
+        )
+        is UnexpectedFile -> CoreText.t(
+            "The archive contains \"%1\$s\", which its manifest does not list. Nothing has " +
+                "been restored.",
+            "压缩包里有 \"%1\$s\"，但清单里没有列出它。什么都没有恢复。",
+            path,
+        )
+        is Unreadable -> CoreText.t(
+            "The backup could not be read: %1\$s. Nothing has been restored.",
+            "无法读取这个备份：%1\$s。什么都没有恢复。",
+            reason,
+        )
+        PassphraseNeeded -> CoreText.t(
             "This backup is encrypted. Enter the passphrase it was made with — nobody, " +
-                "including us, can open it without one."
-        WrongPassphrase ->
-            "That passphrase does not open this backup. Nothing has been restored."
-        is TooLarge ->
-            "The backup's $what is larger than the ${limit / (1024 * 1024)} MiB this app reads at once, " +
-                "so it was not opened. Nothing has been restored."
+                "including us, can open it without one.",
+            "这个备份已加密。请输入创建它时使用的口令——没有口令，包括我们在内，谁都打不开它。",
+        )
+        WrongPassphrase -> CoreText.t(
+            "That passphrase does not open this backup. Nothing has been restored.",
+            "这个口令打不开这个备份。什么都没有恢复。",
+        )
+        is TooLarge -> CoreText.t(
+            "The backup's %1\$s is larger than the %2\$s MiB this app reads at once, " +
+                "so it was not opened. Nothing has been restored.",
+            "备份里的%1\$s超过了这个应用一次能读取的 %2\$s MiB，所以没有打开。什么都没有恢复。",
+            CoreText.pick(what, whatZh), limit / (1024 * 1024),
+        )
     }
 }
 
@@ -344,10 +373,12 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                 staged.delete()
             }
         }
-        throw java.io.IOException(
-            "\"$lastChanged\" kept changing while the backup was being made, so no backup was written. " +
+        throw java.io.IOException(CoreText.t(
+            "\"%1\$s\" kept changing while the backup was being made, so no backup was written. " +
                 "Try again when nothing is saving.",
-        )
+            "\"%1\$s\" 在备份过程中一直在变，所以没有写出备份。请在没有东西正在保存时重试。",
+            lastChanged,
+        ))
     }
 
     /** Set by tests, to change a file at the moment the manifest has been worked out and the copying has not begun. */
@@ -530,7 +561,9 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                 return@forEach
             }
             if (entry.size > MAX_APP_DATA_FILE_BYTES) {
-                problems += ArchiveProblem.TooLarge("app data ${entry.path}", MAX_APP_DATA_FILE_BYTES.toLong())
+                problems += ArchiveProblem.TooLarge(
+            "app data ${entry.path}", MAX_APP_DATA_FILE_BYTES.toLong(), "应用数据 ${entry.path}",
+        )
                 stream.close()
                 return@forEach
             }
@@ -581,13 +614,15 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                 // Belt and braces: the manifest is ours, but a path in it is still input.
                 check(
                     destination.canonicalPath.startsWith(target.canonicalFile.path + File.separator),
-                ) { "refusing to write outside the restore target: ${entry.path}" }
+                ) { CoreText.t("refusing to write outside the restore target: %1\$s", "拒绝写到恢复目标之外：%1\$s", entry.path) }
                 destination.parentFile?.mkdirs()
-                val stream = payload.open(entry.path) ?: error("missing ${entry.path}")
+                val stream = payload.open(entry.path) ?: error(CoreText.t("missing %1\$s", "缺少 %1\$s", entry.path))
                 destination.outputStream().use { out ->
                     stream.use { input ->
                         val copied = input.copyTo(out)
-                        check(copied == entry.size) { "${entry.path} changed while it was being restored" }
+                        check(copied == entry.size) {
+                            CoreText.t("%1\$s changed while it was being restored", "%1\$s 在恢复过程中变了", entry.path)
+                        }
                     }
                 }
             }
@@ -596,13 +631,15 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                     val destination = File(appDataTarget, entry.path)
                     check(
                         destination.canonicalPath.startsWith(appDataTarget.canonicalFile.path + File.separator),
-                    ) { "refusing to write outside the app-data target: ${entry.path}" }
+                    ) { CoreText.t("refusing to write outside the app-data target: %1\$s", "拒绝写到应用数据目标之外：%1\$s", entry.path) }
                     destination.parentFile?.mkdirs()
-                    val stream = payload.openAppData(entry.path) ?: error("missing appdata/${entry.path}")
+                    val stream = payload.openAppData(entry.path) ?: error(CoreText.t("missing appdata/%1\$s", "缺少 appdata/%1\$s", entry.path))
                     destination.outputStream().use { out ->
                         stream.use { input ->
                             val copied = input.copyTo(out)
-                            check(copied == entry.size) { "appdata/${entry.path} changed while it was being restored" }
+                            check(copied == entry.size) {
+                                CoreText.t("appdata/%1\$s changed while it was being restored", "appdata/%1\$s 在恢复过程中变了", entry.path)
+                            }
                         }
                     }
                 }
@@ -653,7 +690,11 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                 }
                 // A main file the backup does not hold is a backup that cannot be opened.
                 if (manifest.rootFile != null && manifest.files.none { it.path == manifest.rootFile }) {
-                    return listOf(ArchiveProblem.Unreadable("its main file ${manifest.rootFile} is not in the backup"))
+                    return listOf(ArchiveProblem.Unreadable(CoreText.t(
+                        "its main file %1\$s is not in the backup",
+                        "它的主文件 %1\$s 不在备份里",
+                        manifest.rootFile,
+                    )))
                 }
 
                 when (val encryption = manifest.encryption) {
@@ -684,7 +725,7 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                                 temp.outputStream().buffered().use { sink ->
                                     zip.getInputStream(sealed).use { source ->
                                         PayloadCipher.decryptTo(
-                                            LimitedInput(source, MAX_STREAMED_PAYLOAD_BYTES, "encrypted project"),
+                                            LimitedInput(source, MAX_STREAMED_PAYLOAD_BYTES, "encrypted project", "加密的账本"),
                                             sink, passphrase, derivation, encryption,
                                         )
                                     }
@@ -693,7 +734,7 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                                 // Archives from before chunking: sealed in one piece, so read whole.
                                 temp.writeBytes(
                                     PayloadCipher.decrypt(
-                                        ciphertext = readEntry(zip, sealed, MAX_PAYLOAD_BYTES, "encrypted project"),
+                                        ciphertext = readEntry(zip, sealed, MAX_PAYLOAD_BYTES, "encrypted project", "加密的账本"),
                                         passphrase = passphrase,
                                         derivation = derivation,
                                         encryption = encryption,
@@ -713,7 +754,7 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
             }
         }.getOrElse { failure ->
             if (failure is TooLargeException) {
-                listOf(ArchiveProblem.TooLarge(failure.what, failure.limit))
+                listOf(ArchiveProblem.TooLarge(failure.what, failure.limit, failure.whatZh))
             } else {
                 listOf(ArchiveProblem.Unreadable(failure.message ?: failure.javaClass.simpleName))
             }
@@ -769,12 +810,16 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
     }
 
 
-    private class TooLargeException(val what: String, val limit: Long) :
+    private class TooLargeException(val what: String, val limit: Long, val whatZh: String = what) :
         java.io.IOException("$what is over $limit bytes")
 
     /** Passes [source] through but fails with [TooLargeException] once more than [limit] bytes have been read. */
-    private class LimitedInput(source: InputStream, private val limit: Long, private val what: String) :
-        java.io.FilterInputStream(source) {
+    private class LimitedInput(
+        source: InputStream,
+        private val limit: Long,
+        private val what: String,
+        private val whatZh: String = what,
+    ) : java.io.FilterInputStream(source) {
         private var count = 0L
 
         override fun read(): Int = super.read().also { if (it >= 0) add(1) }
@@ -784,7 +829,7 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
 
         private fun add(n: Int) {
             count += n
-            if (count > limit) throw TooLargeException(what, limit)
+            if (count > limit) throw TooLargeException(what, limit, whatZh)
         }
     }
 
@@ -792,8 +837,14 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
      * Reads [entry] whole, but never more than [limit] bytes. The size the archive declares for an
      * entry is only a hint (a crafted file can understate it), so the read itself is counted too.
      */
-    private fun readEntry(zip: ZipFile, entry: java.util.zip.ZipEntry, limit: Long, what: String): ByteArray {
-        if (entry.size > limit) throw TooLargeException(what, limit)
+    private fun readEntry(
+        zip: ZipFile,
+        entry: java.util.zip.ZipEntry,
+        limit: Long,
+        what: String,
+        whatZh: String = what,
+    ): ByteArray {
+        if (entry.size > limit) throw TooLargeException(what, limit, whatZh)
         zip.getInputStream(entry).use { input ->
             val out = java.io.ByteArrayOutputStream(minOf(maxOf(entry.size, 0L), limit).toInt())
             val buffer = ByteArray(64 * 1024)
@@ -802,7 +853,7 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
                 val read = input.read(buffer)
                 if (read < 0) break
                 total += read
-                if (total > limit) throw TooLargeException(what, limit)
+                if (total > limit) throw TooLargeException(what, limit, whatZh)
                 out.write(buffer, 0, read)
             }
             return out.toByteArray()
@@ -841,7 +892,7 @@ class BackupArchive(private val workspace: ProjectWorkspace) {
     }
 
     private fun checkEntryCount(zip: ZipFile) {
-        if (zip.size() > MAX_ENTRIES) throw TooLargeException("list of files", MAX_ENTRIES.toLong())
+        if (zip.size() > MAX_ENTRIES) throw TooLargeException("list of files", MAX_ENTRIES.toLong(), "文件列表")
     }
 
     companion object {

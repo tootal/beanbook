@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.domain.Amount
 import io.github.pintofi.beanbook.core.domain.Cost
 import io.github.pintofi.beanbook.core.domain.EntryTemplate
@@ -153,7 +155,11 @@ class TemplateStore(private val workspace: ProjectWorkspace) {
     private fun write(projectId: String, templates: List<EntryTemplate>) {
         val file = fileFor(projectId)
         check(file.isFile.not() || file.readLines().firstOrNull() in READABLE) {
-            "refusing to overwrite a templates file this version cannot read: $file"
+            CoreText.t(
+                "refusing to overwrite a templates file this version cannot read: %1\$s",
+                "拒绝覆盖一个这个版本读不了的模板文件：%1\$s",
+                file,
+            )
         }
         file.parentFile?.mkdirs()
 

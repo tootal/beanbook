@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 
 /**
@@ -89,11 +91,14 @@ class PackageSwap(private val root: File) {
                     previous.renameTo(root)
                     next.deleteRecursively()
                     trialNote.delete()
-                    did = "put the earlier packages back after an interrupted switch"
+                    did = CoreText.t(
+                        "put the earlier packages back after an interrupted switch",
+                        "在切换被中断后把早先的包放了回去",
+                    )
                 }
                 !root.exists() && next.isDirectory -> {
                     next.renameTo(root)
-                    did = "finished an interrupted switch"
+                    did = CoreText.t("finished an interrupted switch", "完成了一次被中断的切换")
                 }
             }
             swapNote.delete()
@@ -101,7 +106,10 @@ class PackageSwap(private val root: File) {
         if (trialNote.exists()) {
             if (previous.isDirectory) {
                 rollback()
-                did = "put the earlier packages back, because the update was never proved"
+                did = CoreText.t(
+                    "put the earlier packages back, because the update was never proved",
+                    "把早先的包放了回去，因为这次更新从未通过验证",
+                )
             }
             trialNote.delete()
         }

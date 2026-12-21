@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data.github
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import io.github.pintofi.beanbook.core.data.Json
 import java.io.IOException
 import java.net.URI
@@ -218,10 +220,24 @@ class HttpsGitHubTransport(
             (Json.parse(body.toString(Charsets.UTF_8)) as? Json.Obj)?.string("message")
         }.getOrNull()
         return when (code) {
-            HTTP_UNAUTHORIZED -> "GitHub rejected the token (401 Unauthorized)"
-            HTTP_FORBIDDEN -> "GitHub access denied or rate-limited (403): ${message ?: "check token permissions"}"
-            HTTP_NOT_FOUND -> "Repository, branch, or file not found on GitHub (404)"
-            else -> "GitHub API returned HTTP $code${message?.let { ": $it" }.orEmpty()}"
+            HTTP_UNAUTHORIZED -> CoreText.t(
+                "GitHub rejected the token (401 Unauthorized)",
+                "GitHub 拒绝了这个令牌（401 Unauthorized）",
+            )
+            HTTP_FORBIDDEN -> CoreText.t(
+                "GitHub access denied or rate-limited (403): %1\$s",
+                "GitHub 拒绝访问或已限流（403）：%1\$s",
+                message ?: CoreText.t("check token permissions", "请检查令牌权限"),
+            )
+            HTTP_NOT_FOUND -> CoreText.t(
+                "Repository, branch, or file not found on GitHub (404)",
+                "在 GitHub 上找不到仓库、分支或文件（404）",
+            )
+            else -> CoreText.t(
+                "GitHub API returned HTTP %1\$s%2\$s",
+                "GitHub API 返回了 HTTP %1\$s%2\$s",
+                code, message?.let { ": $it" }.orEmpty(),
+            )
         }
     }
 
@@ -254,10 +270,10 @@ class HttpsGitHubTransport(
 
         fun parseTreeJson(jsonText: String): GitTreeResponse {
             val obj = Json.parse(jsonText) as? Json.Obj
-                ?: throw IOException("Invalid tree response from GitHub")
-            val sha = obj.string("sha") ?: throw IOException("Missing tree sha in GitHub response")
+                ?: throw IOException(CoreText.t("Invalid tree response from GitHub", "GitHub 返回的 tree 响应无效"))
+            val sha = obj.string("sha") ?: throw IOException(CoreText.t("Missing tree sha in GitHub response", "GitHub 响应里缺少 tree sha"))
             val truncated = (obj["truncated"] as? Json.Bool)?.value ?: false
-            val items = obj.array("tree") ?: throw IOException("Missing tree entries in GitHub response")
+            val items = obj.array("tree") ?: throw IOException(CoreText.t("Missing tree entries in GitHub response", "GitHub 响应里缺少 tree 条目"))
             val nodes = items.mapNotNull { item ->
                 val nodeObj = item as? Json.Obj ?: return@mapNotNull null
                 val path = nodeObj.string("path") ?: return@mapNotNull null
@@ -270,7 +286,7 @@ class HttpsGitHubTransport(
 
         fun parseCommitsJson(jsonText: String): List<GitHubCommitSummary> {
             val items = Json.parse(jsonText) as? Json.Arr
-                ?: throw IOException("Invalid commits response from GitHub")
+                ?: throw IOException(CoreText.t("Invalid commits response from GitHub", "GitHub 返回的 commits 响应无效"))
             return items.items.mapNotNull { item ->
                 val obj = item as? Json.Obj ?: return@mapNotNull null
                 val sha = obj.string("sha") ?: return@mapNotNull null
@@ -304,12 +320,12 @@ class HttpsGitHubTransport(
          */
         fun parseBranchTreeSha(jsonText: String): String {
             val obj = Json.parse(jsonText) as? Json.Obj
-                ?: throw IOException("Invalid branch response from GitHub")
+                ?: throw IOException(CoreText.t("Invalid branch response from GitHub", "GitHub 返回的 branch 响应无效"))
             val treeSha = obj.obj("commit")
                 ?.obj("commit")
                 ?.obj("tree")
                 ?.string("sha")
-            return treeSha ?: throw IOException("Missing tree sha in GitHub branch response")
+            return treeSha ?: throw IOException(CoreText.t("Missing tree sha in GitHub branch response", "GitHub 的 branch 响应里缺少 tree sha"))
         }
     }
 }

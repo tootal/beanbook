@@ -5,28 +5,38 @@ sealed interface AccountProblem {
     fun describe(roots: AccountNames = AccountNames.DEFAULT): String
 
     data object UnknownRoot : AccountProblem {
-        override fun describe(roots: AccountNames) =
-            "Accounts start with ${roots.assets}, ${roots.liabilities}, ${roots.equity}, " +
-                "${roots.income} or ${roots.expenses}."
+        override fun describe(roots: AccountNames) = CoreText.t(
+            "Accounts start with %1\$s, %2\$s, %3\$s, %4\$s or %5\$s.",
+            "账户以 %1\$s、%2\$s、%3\$s、%4\$s 或 %5\$s 开头。",
+            roots.assets, roots.liabilities, roots.equity, roots.income, roots.expenses,
+        )
     }
 
     data class NoName(val root: String) : AccountProblem {
-        override fun describe(roots: AccountNames) =
-            "Give it a name under $root, like $root:Coffee."
+        override fun describe(roots: AccountNames) = CoreText.t(
+            "Give it a name under %1\$s, like %2\$s:Coffee.",
+            "请在 %1\$s 下给它起个名字，比如 %2\$s:Coffee。",
+            root, root,
+        )
     }
 
     data class BadComponent(val text: String) : AccountProblem {
-        override fun describe(roots: AccountNames) =
+        override fun describe(roots: AccountNames) = CoreText.t(
             "Each part starts with a capital letter or a number, and has only letters, numbers and " +
-                "hyphens: Food:Coffee, not \"$text\"."
+                "hyphens: Food:Coffee, not \"%1\$s\".",
+            "每一段都要以大写字母或数字开头，并且只能包含字母、数字和连字符：Food:Coffee，而不是 \"%1\$s\"。",
+            text,
+        )
     }
 
     data object EmptyComponent : AccountProblem {
-        override fun describe(roots: AccountNames) = "A part between two colons is empty."
+        override fun describe(roots: AccountNames) =
+            CoreText.t("A part between two colons is empty.", "两个冒号之间的一段是空的。")
     }
 
     data class Duplicate(val name: String) : AccountProblem {
-        override fun describe(roots: AccountNames) = "$name is already on the list."
+        override fun describe(roots: AccountNames) =
+            CoreText.t("%1\$s is already on the list.", "%1\$s 已经在列表里了。", name)
     }
 }
 

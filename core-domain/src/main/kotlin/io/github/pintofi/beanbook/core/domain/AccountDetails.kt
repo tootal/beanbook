@@ -60,10 +60,16 @@ object AccountDetails {
      */
     fun rewriteCurrencies(block: String, currencies: List<String>): Result {
         val bad = currencies.firstOrNull { !BeancountText.CURRENCY.matches(it) }
-        if (bad != null) return Result.Refused("\"$bad\" is not a valid currency name.")
+        if (bad != null) {
+            return Result.Refused(
+                CoreText.t("\"%1\$s\" is not a valid currency name.", "\"%1\$s\" 不是有效的币种名称。", bad)
+            )
+        }
         val lines = block.split("\n")
         val match = lines.firstOrNull()?.let { OPEN_LINE.matchEntire(it) }
-            ?: return Result.Refused("that is not an open directive this app can read")
+            ?: return Result.Refused(
+                CoreText.t("that is not an open directive this app can read", "这不是这个应用能读的 open 指令")
+            )
         val list = currencies.distinct()
         val first = match.groups["head"]!!.value +
             (if (list.isEmpty()) "" else " " + list.joinToString(",")) +
@@ -75,11 +81,17 @@ object AccountDetails {
     private fun rewriteMetadata(block: String, original: Map<String, String>, edited: Map<String, String>): Result {
         val keep = edited.filterValues { it.isNotBlank() }
         val bad = keep.keys.firstOrNull { !DirectiveDraft.isMetadataKey(it) }
-        if (bad != null) return Result.Refused("\"$bad\" is not a valid name for a detail.")
+        if (bad != null) {
+            return Result.Refused(
+                CoreText.t("\"%1\$s\" is not a valid name for a detail.", "\"%1\$s\" 不是有效的细项名称。", bad)
+            )
+        }
 
         val lines = block.split("\n")
         if (lines.isEmpty() || !lines.first().contains(" open ")) {
-            return Result.Refused("that is not an open directive")
+            return Result.Refused(
+                CoreText.t("that is not an open directive", "这不是一条 open 指令")
+            )
         }
 
         val seen = mutableSetOf<String>()

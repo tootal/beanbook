@@ -318,7 +318,7 @@ sealed interface DraftProblem {
 
     /** Metadata keys are lower-case and may not start with a digit. */
     data class InvalidMetadataKey(val key: String) : DraftProblem
-    data class MissingText(val what: String) : DraftProblem
+    data class MissingText(val what: String, val whatZh: String = what) : DraftProblem
     data class PathOutsideProject(val path: String) : DraftProblem
     data object MissingAmount : DraftProblem
 
@@ -327,34 +327,96 @@ sealed interface DraftProblem {
 
     /** Wording the user sees. Says what is wrong, never "invalid input". */
     fun describe(): String = when (this) {
-        is InvalidDate -> "\"$value\" is not a date in YYYY-MM-DD form"
+        is InvalidDate -> CoreText.t(
+            "\"%1\$s\" is not a date in YYYY-MM-DD form",
+            "\"%1\$s\" 不是 YYYY-MM-DD 形式的日期",
+            value,
+        )
         is InvalidFlag -> when {
-            value.isBlank() -> "the other flag is empty; type one capital letter, or one of & # ? %"
-            value.codePointCount(0, value.length) > 1 ->
-                "\"$value\" is more than one character; a flag is a single character"
-            value.length == 1 && value[0] in 'a'..'z' ->
-                "\"$value\" cannot be a flag; flags are capital letters, so type \"${value.uppercase()}\""
-            else -> "\"$value\" cannot be a flag; use a capital letter from A to Z, or one of & # ? %"
+            value.isBlank() -> CoreText.t(
+                "the other flag is empty; type one capital letter, or one of & # ? %",
+                "另一个标记是空的；请输入一个大写字母，或 & # ? % 中的一个",
+            )
+            value.codePointCount(0, value.length) > 1 -> CoreText.t(
+                "\"%1\$s\" is more than one character; a flag is a single character",
+                "\"%1\$s\" 不止一个字符；标记只能是单个字符",
+                value,
+            )
+            value.length == 1 && value[0] in 'a'..'z' -> CoreText.t(
+                "\"%1\$s\" cannot be a flag; flags are capital letters, so type \"%2\$s\"",
+                "\"%1\$s\" 不能作标记；标记是大写字母，请输入 \"%2\$s\"",
+                value, value.uppercase(),
+            )
+            else -> CoreText.t(
+                "\"%1\$s\" cannot be a flag; use a capital letter from A to Z, or one of & # ? %%",
+                "\"%1\$s\" 不能作标记；请使用 A 到 Z 的大写字母，或 & # ? %% 中的一个",
+                value,
+            )
         }
-        is TooFewPostings -> "a transaction needs at least two postings; this has $count"
-        is InvalidAccount -> "\"$account\" is not a valid account name; accounts look like Expenses:Food"
-        is UnknownAccount ->
-            "\"$account\" is not an account in this ledger; pick one from the list, or open it first"
-        is ClosedAccount ->
-            "\"$account\" was closed on $closed; use an earlier date for this entry, or pick another account"
-        is TooManyElidedPostings -> "$count postings have no amount; Beancount can work out only one"
-        is DoesNotBalance -> "does not balance: " + residuals.joinToString(", ") { it.format() }
-        is InvalidTag -> "\"$tag\" is not a valid tag; tags are letters, digits, - _ / . and no spaces"
-        is InvalidLink -> "\"$link\" is not a valid link; links are letters, digits, - _ / . and no spaces"
-        is InvalidCurrency -> "\"$currency\" is not a valid commodity"
-        is InvalidMetadataKey ->
-            "\"$key\" cannot be a detail name; start it with a lower-case letter, then use " +
-                "letters, digits, - or _"
-        is MissingText -> "the $what is empty"
-        is PathOutsideProject ->
-            "\"$path\" points outside the ledger; document links must stay inside it"
-        MissingAmount -> "an amount is required"
-        is UnreadableDetails -> "the commodity details on $account: $reason"
+        is TooFewPostings -> CoreText.t(
+            "a transaction needs at least two postings; this has %1\$s",
+            "一笔交易至少需要两条分录行；这里有 %1\$s 条",
+            count,
+        )
+        is InvalidAccount -> CoreText.t(
+            "\"%1\$s\" is not a valid account name; accounts look like Expenses:Food",
+            "\"%1\$s\" 不是有效的账户名；账户名形如 Expenses:Food",
+            account,
+        )
+        is UnknownAccount -> CoreText.t(
+            "\"%1\$s\" is not an account in this ledger; pick one from the list, or open it first",
+            "\"%1\$s\" 不是这个账本里的账户；请从列表中选择，或先开设它",
+            account,
+        )
+        is ClosedAccount -> CoreText.t(
+            "\"%1\$s\" was closed on %2\$s; use an earlier date for this entry, or pick another account",
+            "\"%1\$s\" 已在 %2\$s 关闭；请为这条分录使用更早的日期，或换一个账户",
+            account, closed,
+        )
+        is TooManyElidedPostings -> CoreText.t(
+            "%1\$s postings have no amount; Beancount can work out only one",
+            "有 %1\$s 条分录行没有金额；Beancount 只能推算一条",
+            count,
+        )
+        is DoesNotBalance ->
+            CoreText.t("does not balance: ", "不平衡：") + residuals.joinToString(", ") { it.format() }
+        is InvalidTag -> CoreText.t(
+            "\"%1\$s\" is not a valid tag; tags are letters, digits, - _ / . and no spaces",
+            "\"%1\$s\" 不是有效的标签；标签由字母、数字、- _ / . 组成，不能有空格",
+            tag,
+        )
+        is InvalidLink -> CoreText.t(
+            "\"%1\$s\" is not a valid link; links are letters, digits, - _ / . and no spaces",
+            "\"%1\$s\" 不是有效的链接；链接由字母、数字、- _ / . 组成，不能有空格",
+            link,
+        )
+        is InvalidCurrency -> CoreText.t(
+            "\"%1\$s\" is not a valid commodity",
+            "\"%1\$s\" 不是有效的标的物",
+            currency,
+        )
+        is InvalidMetadataKey -> CoreText.t(
+            "\"%1\$s\" cannot be a detail name; start it with a lower-case letter, then use " +
+                "letters, digits, - or _",
+            "\"%1\$s\" 不能作为详情名称；请以小写字母开头，然后使用字母、数字、- 或 _",
+            key,
+        )
+        is MissingText -> CoreText.t(
+            "the %1\$s is empty",
+            "%1\$s 是空的",
+            CoreText.pick(what, whatZh),
+        )
+        is PathOutsideProject -> CoreText.t(
+            "\"%1\$s\" points outside the ledger; document links must stay inside it",
+            "\"%1\$s\" 指向账本之外；文档链接必须留在账本内",
+            path,
+        )
+        MissingAmount -> CoreText.t("an amount is required", "必须填写金额")
+        is UnreadableDetails -> CoreText.t(
+            "the commodity details on %1\$s: %2\$s",
+            "%1\$s 上的标的物详情：%2\$s",
+            account, reason,
+        )
     }
 }
 

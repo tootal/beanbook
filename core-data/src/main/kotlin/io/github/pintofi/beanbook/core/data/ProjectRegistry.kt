@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.CoreText
+
 import java.io.File
 import java.util.Locale
 
@@ -24,7 +26,11 @@ data class ProjectSummary(
             totalBytes >= 1_000 -> "${totalBytes / 1000} KB"
             else -> "$totalBytes B"
         }
-        return "$fileCount file${if (fileCount == 1) "" else "s"} · $size"
+        return CoreText.t(
+            "%1\$s file%2\$s · %3\$s",
+            "%1\$s 个文件 · %3\$s",
+            fileCount, if (fileCount == 1) "" else "s", size,
+        )
     }
 }
 

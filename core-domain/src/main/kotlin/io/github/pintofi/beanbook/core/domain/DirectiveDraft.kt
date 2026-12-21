@@ -42,7 +42,7 @@ sealed interface DirectiveDraft {
         /** Metadata under the directive, as many keys as the person gives: `institution: "Bank"`. */
         val metadata: Map<String, String> = emptyMap(),
     ) : DirectiveDraft {
-        override val label get() = "Open account"
+        override val label get() = CoreText.t("Open account", "开户")
 
         override fun render(currencyColumn: Int): String = buildString {
             append(date).append(" open ").append(account)
@@ -63,7 +63,7 @@ sealed interface DirectiveDraft {
 
     /** `2026-09-01 close Assets:Cash` */
     data class Close(override val date: String, val account: String) : DirectiveDraft {
-        override val label get() = "Close account"
+        override val label get() = CoreText.t("Close account", "关闭账户")
         override fun render(currencyColumn: Int): String = "$date close $account\n"
         override fun validate(): List<DraftProblem> = commonChecks(date, account)
     }
@@ -81,7 +81,7 @@ sealed interface DirectiveDraft {
         val account: String,
         val amount: Amount?,
     ) : DirectiveDraft {
-        override val label get() = "Balance assertion"
+        override val label get() = CoreText.t("Balance assertion", "余额断言")
 
         override fun render(currencyColumn: Int): String {
             val left = "$date balance $account"
@@ -106,7 +106,7 @@ sealed interface DirectiveDraft {
         val account: String,
         val sourceAccount: String,
     ) : DirectiveDraft {
-        override val label get() = "Pad"
+        override val label get() = CoreText.t("Pad", "补齐")
         override fun render(currencyColumn: Int): String = "$date pad $account $sourceAccount\n"
         override fun validate(): List<DraftProblem> = buildList {
             addAll(commonChecks(date, account))
@@ -124,11 +124,11 @@ sealed interface DirectiveDraft {
         val account: String,
         val text: String,
     ) : DirectiveDraft {
-        override val label get() = "Note"
+        override val label get() = CoreText.t("Note", "备注")
         override fun render(currencyColumn: Int): String = "$date note $account ${BeancountText.quote(text)}\n"
         override fun validate(): List<DraftProblem> = buildList {
             addAll(commonChecks(date, account))
-            if (text.isBlank()) add(DraftProblem.MissingText("note"))
+            if (text.isBlank()) add(DraftProblem.MissingText("note", "备注"))
         }
     }
 
@@ -138,7 +138,7 @@ sealed interface DirectiveDraft {
         val commodity: String,
         val amount: Amount?,
     ) : DirectiveDraft {
-        override val label get() = "Price"
+        override val label get() = CoreText.t("Price", "价格")
 
         override fun render(currencyColumn: Int): String {
             val left = "$date price $commodity"
@@ -161,13 +161,13 @@ sealed interface DirectiveDraft {
         val account: String,
         val path: String,
     ) : DirectiveDraft {
-        override val label get() = "Document"
+        override val label get() = CoreText.t("Document", "文档")
         override fun render(currencyColumn: Int): String =
             "$date document $account ${BeancountText.quote(path)}\n"
 
         override fun validate(): List<DraftProblem> = buildList {
             addAll(commonChecks(date, account))
-            if (path.isBlank()) add(DraftProblem.MissingText("document path"))
+            if (path.isBlank()) add(DraftProblem.MissingText("document path", "文档路径"))
             // A document link that escapes the project would break on export
             // (invariant 5), so it is refused at entry rather than discovered later.
             if (path.startsWith("/") || path.contains("..")) {
@@ -182,14 +182,14 @@ sealed interface DirectiveDraft {
         val type: String,
         val description: String,
     ) : DirectiveDraft {
-        override val label get() = "Event"
+        override val label get() = CoreText.t("Event", "事件")
         override fun render(currencyColumn: Int): String =
             "$date event ${BeancountText.quote(type)} ${BeancountText.quote(description)}\n"
 
         override fun validate(): List<DraftProblem> = buildList {
             if (!BeancountText.DATE.matches(date)) add(DraftProblem.InvalidDate(date))
-            if (type.isBlank()) add(DraftProblem.MissingText("event type"))
-            if (description.isBlank()) add(DraftProblem.MissingText("event description"))
+            if (type.isBlank()) add(DraftProblem.MissingText("event type", "事件类型"))
+            if (description.isBlank()) add(DraftProblem.MissingText("event description", "事件描述"))
         }
     }
 
@@ -200,7 +200,7 @@ sealed interface DirectiveDraft {
         /** Metadata under the directive, such as the `name` a `commodity_attr` ledger requires. */
         val metadata: Map<String, String> = emptyMap(),
     ) : DirectiveDraft {
-        override val label get() = "Commodity"
+        override val label get() = CoreText.t("Commodity", "标的物")
         override fun render(currencyColumn: Int): String =
             "$date commodity $currency\n" + renderMetadata(metadata)
 
@@ -219,14 +219,14 @@ sealed interface DirectiveDraft {
         val name: String,
         val query: String,
     ) : DirectiveDraft {
-        override val label get() = "Query"
+        override val label get() = CoreText.t("Query", "查询")
         override fun render(currencyColumn: Int): String =
             "$date query ${BeancountText.quote(name)} ${BeancountText.quote(query)}\n"
 
         override fun validate(): List<DraftProblem> = buildList {
             if (!BeancountText.DATE.matches(date)) add(DraftProblem.InvalidDate(date))
-            if (name.isBlank()) add(DraftProblem.MissingText("query name"))
-            if (query.isBlank()) add(DraftProblem.MissingText("query"))
+            if (name.isBlank()) add(DraftProblem.MissingText("query name", "查询名称"))
+            if (query.isBlank()) add(DraftProblem.MissingText("query", "查询"))
         }
     }
 
@@ -241,7 +241,7 @@ sealed interface DirectiveDraft {
         val type: String,
         val values: List<String>,
     ) : DirectiveDraft {
-        override val label get() = "Custom"
+        override val label get() = CoreText.t("Custom", "自定义")
 
         // The reader accepts any non-ASCII text as an account, so a value like "Größe:XL" would be
         // written bare and read back as a bad account. Beancount's own rule decides what is bare.
@@ -264,7 +264,7 @@ sealed interface DirectiveDraft {
 
         override fun validate(): List<DraftProblem> = buildList {
             if (!BeancountText.DATE.matches(date)) add(DraftProblem.InvalidDate(date))
-            if (type.isBlank()) add(DraftProblem.MissingText("custom type"))
+            if (type.isBlank()) add(DraftProblem.MissingText("custom type", "自定义类型"))
         }
     }
 
@@ -297,7 +297,7 @@ sealed interface DirectiveDraft {
         private fun metadataProblems(metadata: Map<String, String>): List<DraftProblem> =
             metadata.filterValues { it.isNotBlank() }.keys
                 .filterNot { KEY.matches(it) }
-                .map { DraftProblem.MissingText("a valid name for \"$it\"") }
+                .map { DraftProblem.MissingText("a valid name for \"$it\"", "\u201c$it\u201d 的有效名称") }
 
         private fun commonChecks(date: String, account: String): List<DraftProblem> = buildList {
             if (!BeancountText.DATE.matches(date)) add(DraftProblem.InvalidDate(date))

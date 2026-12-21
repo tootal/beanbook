@@ -69,19 +69,42 @@ data class LedgerBlueprint(
 
     /** What is wrong with this blueprint, in words. Empty when it can be written. */
     fun problems(): List<String> = buildList {
-        if (title.isBlank()) add("The ledger needs a name.")
-        if (!CommodityName.isValid(mainCurrency)) add("\"$mainCurrency\" is not a currency code Beancount accepts.")
+        if (title.isBlank()) add(CoreText.t("The ledger needs a name.", "账本需要一个名称。"))
+        if (!CommodityName.isValid(mainCurrency)) {
+            add(CoreText.t(
+                "\"%1\$s\" is not a currency code Beancount accepts.",
+                "\"%1\$s\" 不是 Beancount 接受的币种代码。",
+                mainCurrency,
+            ))
+        }
         (otherCurrencies + reportCurrencies).filterNot(CommodityName::isValid)
-            .forEach { add("\"$it\" is not a currency code Beancount accepts.") }
+            .forEach {
+                add(CoreText.t(
+                    "\"%1\$s\" is not a currency code Beancount accepts.",
+                    "\"%1\$s\" 不是 Beancount 接受的币种代码。",
+                    it,
+                ))
+            }
         accounts.groupBy { it.name }.filterValues { it.size > 1 }.keys
-            .forEach { add("$it is on the list twice.") }
+            .forEach { add(CoreText.t("%1\$s is on the list twice.", "%1\$s 在列表里出现了两次。", it)) }
         accounts.forEach { plan ->
-            AccountName.problems(plan.name).forEach { add("${plan.name}: ${it.describe()}") }
+            AccountName.problems(plan.name).forEach {
+                add(CoreText.t("%1\$s: %2\$s", "%1\$s：%2\$s", plan.name, it.describe()))
+            }
             plan.currencies.filterNot(CommodityName::isValid)
-                .forEach { add("${plan.name}: \"$it\" is not a currency code Beancount accepts.") }
+                .forEach {
+                    add(CoreText.t(
+                        "%1\$s: \"%2\$s\" is not a currency code Beancount accepts.",
+                        "%1\$s：\"%2\$s\" 不是 Beancount 接受的币种代码。",
+                        plan.name, it,
+                    ))
+                }
         }
         if (accounts.none { it.root == AccountNames.DEFAULT.assets }) {
-            add("Choose at least one Assets account. It is where your money is.")
+            add(CoreText.t(
+                "Choose at least one Assets account. It is where your money is.",
+                "至少选择一个资产账户。你的钱就在这里。",
+            ))
         }
     }
 
