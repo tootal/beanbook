@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin update that does not load, and other failed actions, now open in a dialog with the reason instead of a note far down the screen. ([#590])
 - The What's new sheet no longer shows empty brackets where an entry named an issue. ([#554])
 
+## [1.0.12] - 2026-12-21
+
+### Fixed
+
+- GitHub sync now records the branch's real tree sha instead of the commit sha GitHub echoes when the tree endpoint is called with a branch name, so a finished sync is reported as up to date and its commits as synced instead of forever "behind".
+
 ## [1.0.11] - 2026-12-21
 
 ### Fixed

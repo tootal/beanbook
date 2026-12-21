@@ -23,6 +23,7 @@ class GitHubSyncEngineTest {
         var onGetBlob: (String) -> Unit = {},
     ) : GitHubTransport {
         val fetchedBlobs: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        val treeRefs: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
         override fun getTree(
             owner: String,
@@ -30,7 +31,10 @@ class GitHubSyncEngineTest {
             ref: String,
             recursive: Boolean,
             token: CharArray?,
-        ): GitTreeResponse = trees[ref] ?: error("missing tree for ref=$ref")
+        ): GitTreeResponse {
+            treeRefs.add(ref)
+            return trees[ref] ?: trees.values.firstOrNull { it.sha == ref } ?: error("missing tree for ref=$ref")
+        }
 
         override fun getBlob(owner: String, repo: String, sha: String, token: CharArray?): ByteArray {
             fetchedBlobs.add(sha)
@@ -47,7 +51,7 @@ class GitHubSyncEngineTest {
         ): List<GitHubCommitSummary> = emptyList()
 
         override fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String =
-            error("branch status not used by sync engine tests")
+            trees[branch]?.sha ?: error("missing branch=$branch")
     }
 
     @Test fun `shouldIncludePath filters unsafe paths, git internals, and excluded prefixes`() {
@@ -134,6 +138,7 @@ class GitHubSyncEngineTest {
 
                 val first = engine.sync(config, "tok".toCharArray(), workspace, stateDir)
                 assertEquals("tree-v1", first.treeSha)
+                assertEquals(listOf("tree-v1"), transport.treeRefs)
                 assertEquals(3, first.downloadedCount)
                 assertEquals(0, first.skippedCount)
                 assertEquals(0, first.deletedCount)
@@ -161,6 +166,7 @@ class GitHubSyncEngineTest {
 
                 val second = engine.sync(config, "tok".toCharArray(), workspace, stateDir)
                 assertEquals("tree-v2", second.treeSha)
+                assertEquals(listOf("tree-v1", "tree-v2"), transport.treeRefs)
                 assertEquals(1, second.downloadedCount)
                 assertEquals(1, second.skippedCount)
                 assertEquals(1, second.deletedCount)

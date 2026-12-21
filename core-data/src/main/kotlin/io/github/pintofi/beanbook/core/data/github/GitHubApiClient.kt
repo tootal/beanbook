@@ -375,7 +375,12 @@ class GitHubApiClient(private val transport: GitHubTransport) {
         baseConfig: GitHubSyncConfig,
         readRepoConfig: Boolean = true,
     ): ResolvedTree {
-        val recursive = transport.getTree(owner, repo, branch, recursive = true, token = token)
+        // Resolve the branch to its head *tree* sha first. When a branch name is passed
+        // straight to /git/trees, GitHub echoes the head *commit* sha in the response's
+        // top-level "sha" field; that commit sha then never matches the branch endpoint's
+        // tree sha, leaving the status card stuck on "behind" and every commit "not synced".
+        val branchTreeSha = transport.getBranchTreeSha(owner, repo, branch, token)
+        val recursive = transport.getTree(owner, repo, branchTreeSha, recursive = true, token = token)
         if (!recursive.truncated) {
             val repoCfgNode = if (readRepoConfig) {
                 recursive.entries.firstOrNull {
@@ -402,13 +407,13 @@ class GitHubApiClient(private val transport: GitHubTransport) {
                 }
             }
             return ResolvedTree(
-                treeSha = recursive.sha,
+                treeSha = branchTreeSha,
                 files = files,
                 effectiveConfig = effective,
                 usedRepoConfig = repoCfgNode != null,
             )
         }
-        val rootTree = transport.getTree(owner, repo, recursive.sha, recursive = false, token = token)
+        val rootTree = transport.getTree(owner, repo, branchTreeSha, recursive = false, token = token)
         val repoCfgNode = if (readRepoConfig) {
             rootTree.entries.firstOrNull {
                 it.type == "blob" && it.path == GitHubSyncConfig.REPO_CONFIG_FILE
@@ -435,7 +440,7 @@ class GitHubApiClient(private val transport: GitHubTransport) {
             out = files,
         )
         return ResolvedTree(
-            treeSha = recursive.sha,
+            treeSha = branchTreeSha,
             files = files,
             effectiveConfig = effective,
             usedRepoConfig = repoCfgNode != null,
