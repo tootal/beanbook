@@ -39,9 +39,11 @@ fun StatusLine(
     modifier: Modifier = Modifier,
     working: Boolean = isWorking(text),
     onDismissError: (() -> Unit)? = null,
+    /** Fills the bar along the foot when the work can say how far it is; null keeps it moving. */
+    progress: (() -> Float)? = null,
 ) {
     if (working) {
-        WorkingBanner(text, modifier)
+        WorkingBanner(text, modifier, progress)
         return
     }
     // A failure the caller can clear is told in a dialog only, so it is not missed below the fold and not
@@ -66,7 +68,7 @@ fun StatusLine(
  * the words at reading size, a larger indicator, and a bar that keeps moving along its foot.
  */
 @Composable
-fun WorkingBanner(text: String, modifier: Modifier = Modifier) {
+fun WorkingBanner(text: String, modifier: Modifier = Modifier, progress: (() -> Float)? = null) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -88,7 +90,7 @@ fun WorkingBanner(text: String, modifier: Modifier = Modifier) {
                 Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             }
             // Still when animations are off, like the other rules (LedgerProgressRule).
-            LedgerProgressRule()
+            LedgerProgressRule(progress = progress)
         }
     }
 }

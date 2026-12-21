@@ -83,8 +83,14 @@ class WheelFetcher(
      * Returns the closure in install order, so the caller can show a size and a list and ask
      * before anything crosses the network — which is the difference between a download the
      * user chose and one that happened to them.
+     *
+     * [onDownload] hears the bytes of a wheel the Chaquopy index serves while resolving it,
+     * which is the one download that happens before [install], and can be a large one.
      */
-    fun resolve(names: List<String>): Result<Resolution> = runCatching {
+    fun resolve(
+        names: List<String>,
+        onDownload: (name: String, done: Long, total: Long) -> Unit = { _, _, _ -> },
+    ): Result<Resolution> = runCatching {
         val resolved = LinkedHashMap<String, Wheel>()
         val unavailable = mutableListOf<String>()
         val queue = ArrayDeque(names)
@@ -102,7 +108,7 @@ class WheelFetcher(
                 continue
             }
 
-            val wheel = fromChaquopy(name) ?: fromPyPI(name)
+            val wheel = fromChaquopy(name, onDownload) ?: fromPyPI(name)
             if (wheel == null) {
                 // No Android build exists. Recorded rather than fatal: see [Resolution].
                 // The one exception is a package the *user* asked for by name — failing
@@ -125,7 +131,11 @@ class WheelFetcher(
     }
 
     /** Fetches and unpacks [wheels], verifying each digest before it is opened. */
-    fun install(wheels: List<Wheel>, asked: List<String> = emptyList()): FetchResult {
+    fun install(
+        wheels: List<Wheel>,
+        asked: List<String> = emptyList(),
+        onWheel: (index: Int, count: Int, name: String, done: Long, total: Long) -> Unit = { _, _, _, _, _ -> },
+    ): FetchResult {
         if (!allowed) {
             return FetchResult.Refused("this edition does not download packages")
         }
@@ -151,10 +161,19 @@ class WheelFetcher(
         }
 
         var total = 0L
-        wheels.forEach { wheel ->
+        wheels.forEachIndexed { position, wheel ->
             val spooled = spooledAt(wheel.url)
             val bytes = try {
-                if (spooled.isFile) spooled.readBytes() else download(wheel.url)
+                if (spooled.isFile) {
+                    // Already fetched while resolving: nothing to wait for, said as done.
+                    val size = spooled.length()
+                    onWheel(position + 1, wheels.size, wheel.name, size, size)
+                    spooled.readBytes()
+                } else {
+                    download(wheel.url) { done, bytes ->
+                        onWheel(position + 1, wheels.size, wheel.name, done, bytes)
+                    }
+                }
             } catch (problem: java.io.IOException) {
                 Log.w(TAG, "could not fetch ${wheel.name}", problem)
                 return abandon("${wheel.name} could not be downloaded")
@@ -462,15 +481,22 @@ class WheelFetcher(
         }
     }
 
-    private fun download(url: String): ByteArray {
+    /**
+     * Reads [url], telling [onProgress] how many bytes have arrived and the length the server
+     * declared (0 when it declared none).
+     */
+    private fun download(url: String, onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }): ByteArray {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 30_000
         connection.readTimeout = 60_000
-        return connection.use { it.inputStream.use(::readCapped) }
+        return connection.use {
+            val total = it.contentLengthLong.takeIf { length -> length > 0L } ?: 0L
+            it.inputStream.use { input -> readCapped(input) { done -> onProgress(done, total) } }
+        }
     }
 
     /** At most [MAX_DOWNLOAD_BYTES]: the largest wheel measured is a fraction of it. */
-    private fun readCapped(input: java.io.InputStream): ByteArray {
+    private fun readCapped(input: java.io.InputStream, onRead: (Long) -> Unit = {}): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
         while (true) {
@@ -478,6 +504,7 @@ class WheelFetcher(
             if (read < 0) break
             out.write(buffer, 0, read)
             if (out.size() > MAX_DOWNLOAD_BYTES) throw java.io.IOException("the download is larger than expected")
+            onRead(out.size().toLong())
         }
         return out.toByteArray()
     }
@@ -515,7 +542,7 @@ class WheelFetcher(
         }
 
     /** An Android wheel from Chaquopy's index, if it has one for this interpreter. */
-    private fun fromChaquopy(name: String): Wheel? {
+    private fun fromChaquopy(name: String, onDownload: (name: String, done: Long, total: Long) -> Unit): Wheel? {
         val listing = get("$chaquopyIndex/$name/") ?: return null
         val href = CHAQUOPY_WHEEL.findAll(listing)
             .map { it.groupValues[1] }
@@ -525,7 +552,8 @@ class WheelFetcher(
         // Chaquopy's index publishes no digests, so the digest is of what we received. That
         // pins nothing about the index and everything about this install: a second run gets
         // the same bytes or fails.
-        val bytes = runCatching { download(url) }.getOrNull() ?: return null
+        val bytes = runCatching { download(url) { done, total -> onDownload(name, done, total) } }.getOrNull()
+            ?: return null
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         spool.mkdirs()

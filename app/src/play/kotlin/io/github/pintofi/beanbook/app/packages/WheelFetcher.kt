@@ -27,12 +27,17 @@ class WheelFetcher(
     @Suppress("UNUSED_PARAMETER") allowNative: Boolean,
     @Suppress("UNUSED_PARAMETER") assets: android.content.res.AssetManager? = null,
 ) {
-    fun resolve(names: List<String>): Result<Resolution> =
+    fun resolve(
+        names: List<String>,
+        @Suppress("UNUSED_PARAMETER") onDownload: (name: String, done: Long, total: Long) -> Unit = { _, _, _ -> },
+    ): Result<Resolution> =
         Result.failure(UnsupportedOperationException(REASON))
 
     fun install(
         wheels: List<Wheel>,
         @Suppress("UNUSED_PARAMETER") asked: List<String> = emptyList(),
+        @Suppress("UNUSED_PARAMETER") onWheel: (index: Int, count: Int, name: String, done: Long, total: Long) -> Unit =
+            { _, _, _, _, _ -> },
     ): FetchResult = FetchResult.Refused(REASON)
 
     fun installed(): Set<String> = emptySet()

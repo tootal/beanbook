@@ -13,36 +13,44 @@ import java.net.URL
  */
 class ArchiveFetcher {
 
-    fun fetch(url: String): Result<ByteArray> = runCatching {
-        val address = URL(url)
-        check(address.protocol == "https" && address.host in HOSTS) {
-            "the catalogue may only download from ${HOSTS.joinToString()}, not ${address.host}"
-        }
-        val connection = address.openConnection() as HttpURLConnection
-        try {
-            // Not followed: the host check above is made on the address we were given, and a
-            // redirect would move the download to a host nobody checked. The catalogue pins
-            // direct file URLs, so a redirect from either host is an error, not a route.
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 60_000
-            val code = connection.responseCode
-            check(code in 200..299) { "$url returned HTTP $code" }
-            connection.inputStream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    out.write(buffer, 0, read)
-                    check(out.size() <= MAX_BYTES) { "the archive is larger than ${MAX_BYTES / 1_000_000} MB" }
-                }
-                out.toByteArray()
+    /**
+     * Reads [url], telling [onProgress] how many bytes have arrived and the length the server
+     * declared (0 when it declared none).
+     */
+    fun fetch(url: String, onProgress: (done: Long, total: Long) -> Unit = { _, _ -> }): Result<ByteArray> =
+        runCatching {
+            val address = URL(url)
+            check(address.protocol == "https" && address.host in HOSTS) {
+                "the catalogue may only download from ${HOSTS.joinToString()}, not ${address.host}"
             }
-        } finally {
-            connection.disconnect()
+            val connection = address.openConnection() as HttpURLConnection
+            try {
+                // Not followed: the host check above is made on the address we were given, and a
+                // redirect would move the download to a host nobody checked. The catalogue pins
+                // direct file URLs, so a redirect from either host is an error, not a route.
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = 20_000
+                connection.readTimeout = 60_000
+                val code = connection.responseCode
+                check(code in 200..299) { "$url returned HTTP $code" }
+                connection.inputStream.use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    val total = runCatching { connection.contentLengthLong }.getOrDefault(0L)
+                        .takeIf { length -> length > 0L } ?: 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        check(out.size() <= MAX_BYTES) { "the archive is larger than ${MAX_BYTES / 1_000_000} MB" }
+                        onProgress(out.size().toLong(), total)
+                    }
+                    out.toByteArray()
+                }
+            } finally {
+                connection.disconnect()
+            }
         }
-    }
 
     companion object {
         val HOSTS = setOf("files.pythonhosted.org", "codeload.github.com")

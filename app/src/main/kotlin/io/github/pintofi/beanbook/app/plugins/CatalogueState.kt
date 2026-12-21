@@ -9,6 +9,7 @@ import io.github.pintofi.beanbook.app.packages.Resolution
 import io.github.pintofi.beanbook.app.packages.UpdateChecker
 import io.github.pintofi.beanbook.app.packages.WheelFetcher
 import io.github.pintofi.beanbook.core.data.CatalogueInstaller
+import io.github.pintofi.beanbook.core.engine.EngineStatus
 import io.github.pintofi.beanbook.core.data.PluginCatalogue
 import io.github.pintofi.beanbook.core.data.UpstreamRelease
 import io.github.pintofi.beanbook.core.data.UpstreamReleases
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.Strings
 
@@ -33,7 +35,7 @@ import io.github.pintofi.beanbook.app.Strings
  *
  * Each plugin is installed with the Python packages it needs into a folder of its own
  * ([CatalogueInstaller]), so installing or removing one never touches another. [request]
- * installs at once and reports only the outcome.
+ * installs at once and reports each stage on [status] until the engine has picked it up.
  *
  * The Play edition lists the catalogue and installs nothing from it: its [ArchiveFetcher] and
  * `WheelFetcher` both refuse, and the screen says to add a plugin from a file instead.
@@ -44,6 +46,13 @@ class CatalogueState(
     private val scope: CoroutineScope,
     val root: File = rootOf(context),
     private val onEngineStale: () -> Unit = {},
+    /**
+     * The engine's status and whether the ledger is being read, so an install can say when the
+     * restart and re-read it set off have finished. Null in tests: the install then ends as soon
+     * as its files are in place.
+     */
+    private val engineStatus: StateFlow<EngineStatus>? = null,
+    private val ledgerLoading: StateFlow<Boolean>? = null,
 ) {
     private val installer = CatalogueInstaller(root)
     private val overlay = CatalogueOverlay(context.assets)
@@ -274,7 +283,7 @@ class CatalogueState(
             _message.value = CodeChanges.BUSY
             return
         }
-        _status.value = CatalogueStatus.Installing(id)
+        _status.value = CatalogueStatus.Installing(id, CatalogueInstallProgress(InstallStage.PREPARING))
         _message.value = null
         scope.launch {
             try {
@@ -315,16 +324,29 @@ class CatalogueState(
         // What the overlay has already removed from the code is not fetched and not reported
         // as missing: the file that imported it is replaced during this same install.
         val removed = overlay.removes(entry)
-        entry.install?.requires.orEmpty()
+        val requirements = entry.install?.requires.orEmpty()
             .filterNot { it.lowercase().replace('_', '-') in removed }
-            .forEach { requirement ->
-                fetcher(entry.id).resolve(listOf(requirement))
-                    .onSuccess { result ->
-                        result.wheels.forEach { wheels.putIfAbsent(it.name, it) }
-                        unavailable += result.unavailable
-                    }
-                    .onFailure { unavailable += requirement }
+        val started = android.os.SystemClock.elapsedRealtime()
+        requirements.forEachIndexed { position, requirement ->
+            report(CatalogueInstallProgress(InstallStage.RESOLVING, requirement, position + 1, requirements.size))
+            fetcher(entry.id).resolve(listOf(requirement)) { name, done, total ->
+                // The Chaquopy index serves a wheel to read its metadata: the wait is a download.
+                report(
+                    CatalogueInstallProgress(
+                        InstallStage.INSTALLING_PACKAGES, name, position + 1, requirements.size, done, total,
+                    ),
+                )
             }
+                .onSuccess { result ->
+                    result.wheels.forEach { wheels.putIfAbsent(it.name, it) }
+                    unavailable += result.unavailable
+                }
+                .onFailure { unavailable += requirement }
+        }
+        Diagnostics.i(
+            TAG,
+            "resolved ${entry.id}: ${wheels.size} package(s) in ${android.os.SystemClock.elapsedRealtime() - started} ms",
+        )
         return Resolution(wheels.values.toList(), unavailable.distinct().sorted())
     }
 
@@ -335,7 +357,10 @@ class CatalogueState(
     private suspend fun updateFromUpstream(entry: PluginCatalogue.Entry, release: UpstreamRelease) {
         val prepared = withContext(Dispatchers.IO) {
             runCatching {
-                val bytes = ArchiveFetcher().fetch(release.archive).getOrThrow()
+                report(CatalogueInstallProgress(InstallStage.DOWNLOADING_PLUGIN, entry.name, 1, 1))
+                val bytes = ArchiveFetcher().fetch(release.archive) { done, total ->
+                    report(CatalogueInstallProgress(InstallStage.DOWNLOADING_PLUGIN, entry.name, 1, 1, done, total))
+                }.getOrThrow()
                 UpstreamReleases.entryFor(entry, release, bytes) to bytes
             }
         }
@@ -345,7 +370,6 @@ class CatalogueState(
                 install(updated, resolution, upgrade = true, prefetched = bytes, trial = true)
             }
             .onFailure {
-                _status.value = CatalogueStatus.Idle
                 _message.value = Strings.get(R.string.catalogue_update_failed, entry.name, it.message ?: Strings.get(R.string.download_failed))
             }
     }
@@ -378,10 +402,14 @@ class CatalogueState(
         // The installed version is only touched once the new one has passed its checks, and only then is
         // there anything to go back to: a failure before that must leave the installed plugin alone.
         var swapped = false
+        val started = android.os.SystemClock.elapsedRealtime()
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
                 val install = checkNotNull(entry.install)
-                val archive = prefetched ?: ArchiveFetcher().fetch(install.archive).getOrThrow()
+                if (prefetched == null) report(CatalogueInstallProgress(InstallStage.DOWNLOADING_PLUGIN, entry.name, 1, 1))
+                val archive = prefetched ?: ArchiveFetcher().fetch(install.archive) { done, total ->
+                    report(CatalogueInstallProgress(InstallStage.DOWNLOADING_PLUGIN, entry.name, 1, 1, done, total))
+                }.getOrThrow()
                 val site = if (upgrade) {
                     installer.upgradeCode(entry, archive).getOrThrow().also { swapped = true }
                 } else {
@@ -389,7 +417,17 @@ class CatalogueState(
                 }
                 overlay.apply(entry, site)
                 if (resolution.wheels.isNotEmpty()) {
-                    when (val result = fetcher(entry.id).install(resolution.wheels)) {
+                    val count = resolution.wheels.size
+                    report(CatalogueInstallProgress(InstallStage.INSTALLING_PACKAGES, resolution.wheels.first().name, 1, count))
+                    when (
+                        val result = fetcher(entry.id).install(resolution.wheels) { index, total, name, done, bytes ->
+                            report(
+                                CatalogueInstallProgress(
+                                    InstallStage.INSTALLING_PACKAGES, name, index, total, done, bytes,
+                                ),
+                            )
+                        }
+                    ) {
                         is FetchResult.Installed -> Unit
                         is FetchResult.Refused -> error(result.reason)
                         is FetchResult.Failed -> error(result.reason)
@@ -405,11 +443,14 @@ class CatalogueState(
                 }
             }
         }
-        _status.value = CatalogueStatus.Idle
-        Diagnostics.i(TAG, "catalogue install ${entry.id} -> ${outcome.isSuccess}")
+        Diagnostics.i(
+            TAG,
+            "catalogue install ${entry.id} -> ${outcome.isSuccess} in ${android.os.SystemClock.elapsedRealtime() - started} ms",
+        )
         outcome
             .onSuccess {
-                onEngineStale()
+                _installed.value = installer.installed()
+                _previous.value = previousVersions()
                 _updates.value = _updates.value - entry.id
                 val done = if (upgrade) Strings.get(R.string.catalogue_updated) else Strings.get(R.string.catalogue_installed)
                 _message.value = if (resolution.unavailable.isEmpty()) {
@@ -417,6 +458,9 @@ class CatalogueState(
                 } else {
                     Strings.get(R.string.catalogue_parts_unavailable, done, entry.name, resolution.unavailable.joinToString())
                 }
+                // Held open while the engine restarts and the ledger is read again, so the screen
+                // that was waiting for the plugin keeps saying so instead of showing the old notice.
+                awaitActivation(entry)
             }
             .onFailure { failure ->
                 if (failure is TrialFailed) {
@@ -440,6 +484,51 @@ class CatalogueState(
             }
         _installed.value = installer.installed()
         _previous.value = previousVersions()
+    }
+
+    /** Points the running install at [progress]; ignored once nothing is installing. */
+    private fun report(progress: CatalogueInstallProgress) {
+        val running = _status.value as? CatalogueStatus.Installing ?: return
+        _status.value = running.copy(progress = progress)
+    }
+
+    /**
+     * Marks the engine stale and, when one is serving, holds the status on [InstallStage.ACTIVATING]
+     * until it serves again and the ledger has been read again. Without that wait the screen shows
+     * "installed but not loaded" between the install finishing and the reload landing, and a second
+     * tap looks possible. Returns at once when no engine is serving (nothing to reload) or when no
+     * restart begins: the Activity that reacts to [onEngineStale] is not there to do it.
+     */
+    private suspend fun awaitActivation(entry: PluginCatalogue.Entry) {
+        val status = engineStatus
+        val loading = ledgerLoading
+        if (status == null || loading == null || status.value !is EngineStatus.Serving) {
+            onEngineStale()
+            return
+        }
+        report(CatalogueInstallProgress(InstallStage.ACTIVATING, entry.name, 1, 1))
+        onEngineStale()
+        val began = android.os.SystemClock.elapsedRealtime()
+        val left = withTimeoutOrNull(ACTIVATION_START_TIMEOUT_MILLIS) {
+            status.first { it !is EngineStatus.Serving }
+        }
+        if (left == null) {
+            Diagnostics.w(TAG, "catalogue install ${entry.id}: no engine restart began within $ACTIVATION_START_TIMEOUT_MILLIS ms")
+            return
+        }
+        val finished = withTimeoutOrNull(ACTIVATION_TIMEOUT_MILLIS) {
+            val back = status.first { it is EngineStatus.Serving || it is EngineStatus.Failed }
+            if (back is EngineStatus.Serving) loading.first { !it }
+            true
+        }
+        if (finished == null) {
+            Diagnostics.w(TAG, "catalogue install ${entry.id}: engine did not come back within $ACTIVATION_TIMEOUT_MILLIS ms")
+        } else {
+            Diagnostics.i(
+                TAG,
+                "catalogue install ${entry.id}: activation took ${android.os.SystemClock.elapsedRealtime() - began} ms",
+            )
+        }
     }
 
     fun clearMessage() {
@@ -525,6 +614,12 @@ class CatalogueState(
     companion object {
         private const val TAG = "CatalogueState"
 
+        /** How long the engine may take to leave Serving once marked stale before we stop waiting. */
+        private const val ACTIVATION_START_TIMEOUT_MILLIS = 5_000L
+
+        /** How long the restarted engine may take to serve and read the ledger before we stop waiting. */
+        private const val ACTIVATION_TIMEOUT_MILLIS = 60_000L
+
         /** Where catalogue plugins live: app-private, outside every project, never backed up. */
         fun rootOf(context: Context): File = File(context.filesDir, "catalogue")
     }
@@ -548,7 +643,12 @@ fun CatalogueState.collectUi(): CatalogueUi {
 
 sealed interface CatalogueStatus {
     data object Idle : CatalogueStatus
-    data class Installing(val id: String) : CatalogueStatus
+
+    /** One catalogue entry is being installed, at [progress]; ends when the work has finished. */
+    data class Installing(
+        val id: String,
+        val progress: CatalogueInstallProgress = CatalogueInstallProgress(),
+    ) : CatalogueStatus
 }
 
 /** Everything the catalogue section of the Plugins screen takes. */

@@ -9,7 +9,10 @@ package io.github.pintofi.beanbook.app.packages
  * they supply.
  */
 class ArchiveFetcher {
-    fun fetch(@Suppress("UNUSED_PARAMETER") url: String): Result<ByteArray> =
+    fun fetch(
+        @Suppress("UNUSED_PARAMETER") url: String,
+        @Suppress("UNUSED_PARAMETER") onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+    ): Result<ByteArray> =
         Result.failure(UnsupportedOperationException("This edition does not download plugins."))
 
     companion object {

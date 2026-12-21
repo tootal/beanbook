@@ -675,11 +675,18 @@ private fun CatalogueRow(
                 }
             }
         }
-        val busy = (working as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)?.id == entry.id
+        val running = working as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing
         when {
-            busy -> StatusLine(
-                if (updatable) stringResource(R.string.plugins_updating) else stringResource(R.string.plugins_installing),
-            )
+            running?.id == entry.id -> {
+                val progress = checkNotNull(running).progress
+                StatusLine(
+                    text = installStageLine(progress, entry.name),
+                    progress = progress.fraction?.let { value -> { value } },
+                )
+                if (progress.stage != io.github.pintofi.beanbook.app.plugins.InstallStage.PREPARING) {
+                    InstallProgressDetail(progress)
+                }
+            }
             installed -> androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Measure.snug),
                 verticalArrangement = Arrangement.spacedBy(Measure.snug),

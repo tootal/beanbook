@@ -619,7 +619,21 @@ QuickAddScreen(
                         )
                     }
                 } else if (serving == null) {
-                    LoadingOrError(engineStatus, Modifier.padding(padding), onRetry = onEngineRetry)
+                    // A plugin install restarts the engine and reads the ledger again: say that,
+                    // with the bar, rather than the generic "reading the ledger" page.
+                    val activating = (plugins.packages.catalogue.status as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)
+                        ?.takeIf { it.progress.stage == io.github.pintofi.beanbook.app.plugins.InstallStage.ACTIVATING }
+                    if (activating != null) {
+                        val pluginName = plugins.packages.catalogue.entries
+                            .firstOrNull { it.id == activating.id }?.name ?: activating.id
+                        io.github.pintofi.beanbook.app.ui.ReportPluginActivatingNotice(
+                            name = pluginName,
+                            progress = activating.progress,
+                            modifier = Modifier.fillMaxSize().padding(padding),
+                        )
+                    } else {
+                        LoadingOrError(engineStatus, Modifier.padding(padding), onRetry = onEngineRetry)
+                    }
                 } else {
                     // Once per origin and token, not on every recomposition: the cookie has to
                     // be in place before the page loads, and setting it again each time the

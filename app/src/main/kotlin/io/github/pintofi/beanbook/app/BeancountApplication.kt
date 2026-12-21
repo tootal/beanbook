@@ -340,6 +340,8 @@ class BeancountApplication : Application() {
             currentPluginPolicy(),
             appScope,
             onEngineStale = engineRestart::markNeeded,
+            engineStatus = engineManager.status,
+            ledgerLoading = ledgerState.loading,
         )
     }
 

@@ -906,6 +906,16 @@
     <string name="report_plugin_safe_mode_detail">Safe Mode is keeping %1$s from loading. Turn Safe Mode off to use this report.</string>
     <string name="report_plugin_install">Install %1$s</string>
     <string name="report_plugin_installing">Installing…</string>
+    <string name="report_plugin_activating_title">Turning on %1$s</string>
+    <string name="report_plugin_activating_detail">%1$s is installed. The engine is restarting and the ledger is being read again, which usually takes about 15 seconds.</string>
+    <string name="catalogue_stage_preparing">Preparing to install…</string>
+    <string name="catalogue_stage_resolving">Checking what it needs…</string>
+    <string name="catalogue_stage_downloading_plugin">Downloading %1$s…</string>
+    <string name="catalogue_stage_installing_packages">Installing what it needs…</string>
+    <string name="catalogue_stage_activating">Restarting the engine and reloading the ledger…</string>
+    <string name="catalogue_stage_activating_detail">The plugin is installed. Reading a large ledger again takes about 15 seconds; keep the app open.</string>
+    <string name="catalogue_stage_item_of">%1$s (%2$d of %3$d)</string>
+    <string name="catalogue_stage_percent">%1$d%%</string>
     <string name="report_plugin_open_plugins">Open Plugins</string>
     <string name="report_plugin_use_native">Open Income statement</string>
     <string name="report_plugin_disable_safe_mode">Turn off Safe Mode</string>

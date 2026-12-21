@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.17] - 2026-12-21
+
+### Changed
+
+- Installing a plugin from the catalogue or the Reports page now shows each stage — checking its requirements, downloading, installing packages, then restarting the engine and reloading the ledger — with a progress bar and a note that the restart takes about 15 seconds, instead of one "Installing…" that could sit still for over a minute.
+
 ## [1.0.16] - 2026-12-21
 
 ### Fixed
