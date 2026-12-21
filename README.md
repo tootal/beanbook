@@ -641,6 +641,7 @@ accessibility checks. [CONTRIBUTING.md](CONTRIBUTING.md) lists the commands and 
 | [docs/known-limitations.md](docs/known-limitations.md) | What the app cannot do, and why |
 | [docs/on-demand-packages.md](docs/on-demand-packages.md) | Fetching extra Python packages, Expert only |
 | [docs/plugin-compatibility.md](docs/plugin-compatibility.md) | Which plugins and extensions work, and how that was tested |
+| [docs/personal-builds.md](docs/personal-builds.md) | personal 分支的个人交付约定：release 包、zip 最高压缩、豆包渠道 |
 
 ## Contributing
 
