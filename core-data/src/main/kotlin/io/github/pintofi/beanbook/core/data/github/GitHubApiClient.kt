@@ -27,6 +27,11 @@ data class GitHubCommitSummary(
     val title: String,
     val author: String,
     val committedAtEpochMs: Long,
+    /**
+     * The commit's root tree. This is the kind of sha the sync manifest records, so it -- not
+     * [sha] -- is what says whether a commit is already on this device.
+     */
+    val treeSha: String,
 )
 
 /** Transport abstraction over GitHub's Git Data API so sync logic is testable on the JVM. */
@@ -41,7 +46,11 @@ interface GitHubTransport {
         token: CharArray?,
     ): List<GitHubCommitSummary>
 
-    fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String
+    /**
+     * The root tree of the branch's head commit -- the same sha [getTree] returns for the branch,
+     * and the one the sync manifest records.
+     */
+    fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String
 }
 
 /**
@@ -104,7 +113,7 @@ class HttpsGitHubTransport(
         return parseCommitsJson(body)
     }
 
-    override fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String {
+    override fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String {
         val encodedOwner = encodeSegment(owner)
         val encodedRepo = encodeSegment(repo)
         val encodedBranch = encodePathSegments(branch)
@@ -117,7 +126,7 @@ class HttpsGitHubTransport(
             connectTimeoutMs = STATUS_CONNECT_TIMEOUT_MS,
             readTimeoutMs = STATUS_READ_TIMEOUT_MS,
         ).toString(Charsets.UTF_8)
-        return parseBranchHeadSha(body)
+        return parseBranchTreeSha(body)
     }
 
     private fun requestBytes(
@@ -281,17 +290,26 @@ class HttpsGitHubTransport(
                     title = title,
                     author = authorName,
                     committedAtEpochMs = epochMs,
+                    treeSha = commit.obj("tree")?.string("sha").orEmpty(),
                 )
             }
         }
 
-        fun parseBranchHeadSha(jsonText: String): String {
+        /**
+         * The tree of the branch's head commit.
+         *
+         * The status card compares this with the tree the manifest recorded, so it has to be the
+         * same kind of sha: a head *commit* sha never equals a tree sha, and comparing the two
+         * made "up to date" unreachable.
+         */
+        fun parseBranchTreeSha(jsonText: String): String {
             val obj = Json.parse(jsonText) as? Json.Obj
                 ?: throw IOException("Invalid branch response from GitHub")
-            val branchObj = obj.obj("commit") ?: throw IOException("Missing commit in GitHub branch response")
-            return obj.string("sha")
-                ?: branchObj.string("sha")
-                ?: throw IOException("Missing head sha in GitHub branch response")
+            val treeSha = obj.obj("commit")
+                ?.obj("commit")
+                ?.obj("tree")
+                ?.string("sha")
+            return treeSha ?: throw IOException("Missing tree sha in GitHub branch response")
         }
     }
 }
@@ -454,6 +472,6 @@ class GitHubApiClient(private val transport: GitHubTransport) {
         limit: Int = 5,
     ): List<GitHubCommitSummary> = transport.getCommits(owner, repo, branch, limit, token)
 
-    fun fetchBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String =
-        transport.getBranchHeadSha(owner, repo, branch, token)
+    fun fetchBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String =
+        transport.getBranchTreeSha(owner, repo, branch, token)
 }

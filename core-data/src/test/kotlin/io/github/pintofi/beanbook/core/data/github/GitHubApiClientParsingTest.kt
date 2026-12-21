@@ -17,14 +17,16 @@ class GitHubApiClientParsingTest {
                 "sha": "760d0290abcdef1234567890",
                 "commit": {
                   "author": { "name": "Da Congming", "date": "2026-12-20T12:02:00Z" },
-                  "message": "更新 12 月账单\n\n补充报销明细"
+                  "message": "更新 12 月账单\n\n补充报销明细",
+                  "tree": { "sha": "tree-760d029" }
                 }
               },
               {
                 "sha": "1111111abcdef",
                 "commit": {
                   "author": { "name": "Alice", "date": "2026-12-19T08:30:00Z" },
-                  "message": "Add budget file"
+                  "message": "Add budget file",
+                  "tree": { "sha": "tree-1111111" }
                 }
               }
             ]
@@ -37,8 +39,10 @@ class GitHubApiClientParsingTest {
         assertEquals("更新 12 月账单", commits[0].title)
         assertEquals("Da Congming", commits[0].author)
         assertEquals(Instant.parse("2026-12-20T12:02:00Z").toEpochMilli(), commits[0].committedAtEpochMs)
+        assertEquals("tree-760d029", commits[0].treeSha)
         assertEquals("Add budget file", commits[1].title)
         assertEquals("Alice", commits[1].author)
+        assertEquals("tree-1111111", commits[1].treeSha)
     }
 
     @Test
@@ -62,10 +66,11 @@ class GitHubApiClientParsingTest {
         assertEquals("octocat", commits[0].author)
         assertEquals("abcdef1", commits[0].title)
         assertTrue(commits[0].committedAtEpochMs > 0L)
+        assertEquals("", commits[0].treeSha)
     }
 
     @Test
-    fun `parses the branch head commit sha`() {
+    fun `parses the branch head tree sha`() {
         val json = """
             {
               "name": "main",
@@ -78,13 +83,16 @@ class GitHubApiClientParsingTest {
             }
         """.trimIndent()
 
-        assertEquals("commitsha", HttpsGitHubTransport.parseBranchHeadSha(json))
+        assertEquals("treesha-123", HttpsGitHubTransport.parseBranchTreeSha(json))
     }
 
     @Test
     fun `rejects malformed commit and branch responses`() {
         assertFailsWith<IOException> { HttpsGitHubTransport.parseCommitsJson("{}") }
-        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchHeadSha("[]") }
-        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchHeadSha("{}") }
+        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchTreeSha("[]") }
+        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchTreeSha("{}") }
+        assertFailsWith<IOException> {
+            HttpsGitHubTransport.parseBranchTreeSha("""{"commit":{"sha":"commitsha"}}""")
+        }
     }
 }

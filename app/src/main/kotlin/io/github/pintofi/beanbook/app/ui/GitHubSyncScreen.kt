@@ -373,14 +373,15 @@ private fun GitHubSyncStatusSection(
     val headline = when {
         uiState.running -> stringResource(R.string.gh_sync_syncing)
         uiState.lastSyncedTree == null -> stringResource(R.string.gh_sync_status_not_synced)
-        uiState.cloudHeadSha != null && uiState.cloudHeadSha != uiState.lastSyncedTree ->
+        uiState.cloudHeadTreeSha != null && uiState.cloudHeadTreeSha != uiState.lastSyncedTree ->
             stringResource(R.string.gh_sync_status_behind)
-        uiState.cloudHeadSha != null -> stringResource(R.string.gh_sync_status_synced)
+        uiState.cloudHeadTreeSha != null -> stringResource(R.string.gh_sync_status_synced)
         uiState.statusLoading -> stringResource(R.string.gh_sync_status_checking)
         else -> stringResource(R.string.gh_sync_status_unknown)
     }
-    val isUpToDate = uiState.cloudHeadSha != null && uiState.cloudHeadSha == uiState.lastSyncedTree
-    val awaitingFirstStatus = uiState.statusLoading && uiState.cloudHeadSha == null &&
+    val isUpToDate = uiState.cloudHeadTreeSha != null &&
+        uiState.cloudHeadTreeSha == uiState.lastSyncedTree
+    val awaitingFirstStatus = uiState.statusLoading && uiState.cloudHeadTreeSha == null &&
         uiState.lastSyncedTree != null
     val showSyncAction = uiState.running || (!isUpToDate && !awaitingFirstStatus)
 
@@ -582,11 +583,12 @@ private fun GitHubCommitRow(commit: GitHubCommitSummary, synced: Boolean) {
 
 /**
  * Commits newer than [lastSyncedTree] sit before its index in GitHub's newest-first list.
- * When it is absent from the fetched window, every fetched commit is treated as newer.
+ * Matching uses each commit's root tree, because the manifest records a tree sha and never a
+ * commit sha; when it is absent from the fetched window, every fetched commit is treated as newer.
  */
 private fun syncedCommitBoundary(commits: List<GitHubCommitSummary>, lastSyncedTree: String?): Int {
-    if (lastSyncedTree == null) return commits.size
-    val index = commits.indexOfFirst { it.sha == lastSyncedTree }
+    if (lastSyncedTree.isNullOrBlank()) return commits.size
+    val index = commits.indexOfFirst { it.treeSha == lastSyncedTree }
     return if (index >= 0) index else commits.size
 }
 

@@ -46,7 +46,7 @@ class GitHubSyncEngineTest {
             token: CharArray?,
         ): List<GitHubCommitSummary> = emptyList()
 
-        override fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String =
+        override fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String =
             error("branch status not used by sync engine tests")
     }
 

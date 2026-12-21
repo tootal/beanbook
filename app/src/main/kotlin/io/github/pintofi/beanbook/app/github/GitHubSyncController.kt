@@ -32,7 +32,8 @@ data class GitHubSyncUiState(
     val error: String? = null,
     val notice: String? = null,
     val recentCommits: List<GitHubCommitSummary> = emptyList(),
-    val cloudHeadSha: String? = null,
+    /** Root tree of the cloud branch head -- comparable with [lastSyncedTree]. */
+    val cloudHeadTreeSha: String? = null,
     val statusLoading: Boolean = false,
     val statusError: String? = null,
     val progressCompleted: Int = 0,
@@ -92,7 +93,7 @@ class GitHubSyncController(
                 error = null,
                 notice = "Settings saved.",
                 recentCommits = if (targetChanged) emptyList() else _state.value.recentCommits,
-                cloudHeadSha = if (targetChanged) null else _state.value.cloudHeadSha,
+                cloudHeadTreeSha = if (targetChanged) null else _state.value.cloudHeadTreeSha,
                 statusLoading = if (targetChanged) false else _state.value.statusLoading,
                 statusError = if (targetChanged) null else _state.value.statusError,
             )
@@ -133,7 +134,7 @@ class GitHubSyncController(
             error = null,
             notice = "Token removed from this device.",
             recentCommits = emptyList(),
-            cloudHeadSha = null,
+            cloudHeadTreeSha = null,
             statusLoading = false,
             statusError = null,
         )
@@ -195,7 +196,7 @@ class GitHubSyncController(
                     lastSyncedTree = result.treeSha,
                     lastSyncedAtMs = System.currentTimeMillis(),
                     lastResultSummary = summary,
-                    cloudHeadSha = result.treeSha,
+                    cloudHeadTreeSha = result.treeSha,
                     statusLoading = false,
                     statusError = null,
                     error = null,
@@ -258,7 +259,7 @@ class GitHubSyncController(
             var token: CharArray? = null
             try {
                 token = withContext(Dispatchers.IO) { settings.readToken() }
-                val (commits, cloudHeadSha) = withContext(Dispatchers.IO) {
+                val (commits, cloudTreeSha) = withContext(Dispatchers.IO) {
                     val remoteCommits = client.fetchRecentCommits(
                         owner = owner,
                         repo = repo,
@@ -267,9 +268,9 @@ class GitHubSyncController(
                         limit = RECENT_COMMITS_FETCH_LIMIT,
                     )
                     Diagnostics.i(TAG, "Recent commits fetched: ${remoteCommits.size}")
-                    val headSha = client.fetchBranchHeadSha(owner, repo, branch, token)
-                    Diagnostics.i(TAG, "Cloud branch head fetched: ${headSha.take(8)}")
-                    remoteCommits to headSha
+                    val treeSha = client.fetchBranchTreeSha(owner, repo, branch, token)
+                    Diagnostics.i(TAG, "Cloud branch tree fetched: ${treeSha.take(8)}")
+                    remoteCommits to treeSha
                 }
                 if (!isCurrentStatusRequest(requestId, targetRepo, branch)) {
                     Diagnostics.i(TAG, "Discarded stale cloud status result")
@@ -277,7 +278,7 @@ class GitHubSyncController(
                 }
                 _state.value = _state.value.copy(
                     recentCommits = commits,
-                    cloudHeadSha = cloudHeadSha,
+                    cloudHeadTreeSha = cloudTreeSha,
                     statusLoading = false,
                     statusError = null,
                 )
