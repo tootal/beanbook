@@ -40,6 +40,22 @@ class ThemeSettingsLanguageTest {
         }
     }
 
+    @Test fun `addEntryInMenu defaults to true and persists across reloads`() {
+        val dir = Files.createTempDirectory("theme-add-entry-menu-test").toFile()
+        try {
+            val settings = ThemeSettings(dir)
+            assertTrue(settings.addEntryInMenu.value)
+
+            settings.setAddEntryInMenu(false)
+            assertFalse(ThemeSettings(dir).addEntryInMenu.value)
+
+            settings.setAddEntryInMenu(true)
+            assertTrue(ThemeSettings(dir).addEntryInMenu.value)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun `allowScreenshots defaults to true and persists across reloads`() {
         val dir = Files.createTempDirectory("theme-screenshots-test").toFile()
         try {

@@ -201,6 +201,38 @@ class AddFormChromeTest {
         ).assertIsDisplayed()
     }
 
+    @Test fun newEntryIsFirstWhenOfferedInTheMenu() {
+        var added = 0
+        compose.setContent {
+            MaterialTheme {
+                LedgerTopBar(
+                    projectName = "My Ledger",
+                    health = null,
+                    sectionTitle = null,
+                    onBack = {},
+                    onSwitchProject = {},
+                    help = HelpLink("https://example.invalid/journal.md", "Journal"),
+                    onAddEntry = { added++ },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription(
+            compose.activity.getString(R.string.nav_more_options_cd),
+        ).performClick()
+        val addItem = compose.onNodeWithText(compose.activity.getString(R.string.new_entry))
+        val helpItem = compose.onNodeWithContentDescription(
+            compose.activity.getString(R.string.help_for, "Journal"),
+        )
+        addItem.assertIsDisplayed()
+        helpItem.assertIsDisplayed()
+        assertTrue(
+            "New entry should sit above Help in the + menu",
+            addItem.fetchSemanticsNode().boundsInRoot.top < helpItem.fetchSemanticsNode().boundsInRoot.top,
+        )
+        addItem.performClick()
+        assertEquals(1, added)
+    }
+
     @Test fun noHelpActionWithoutAPage() {
         compose.setContent {
             MaterialTheme {

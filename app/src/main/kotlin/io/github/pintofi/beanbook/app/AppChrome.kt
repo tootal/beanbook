@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -131,6 +132,8 @@ internal fun LedgerTopBar(
     healthy: Boolean = health?.contains("no errors") == true,
     /** The guide page for what is on screen, or null where there is none. */
     help: io.github.pintofi.beanbook.app.about.HelpLink? = null,
+    /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
+    onAddEntry: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -261,26 +264,76 @@ internal fun LedgerTopBar(
                 }
             }
         },
-        actions = { help?.let { HelpMenuAction(it) } },
+        actions = {
+            if (help != null || onAddEntry != null) TopBarMenuAction(help, onAddEntry)
+        },
     )
 }
+
+/** One row in the + menu: white glyph and label on the dark card. */
+private data class TopBarMenuItem(
+    val title: String,
+    val icon: ImageVector,
+    /** Spoken label that adds context the visible title alone lacks; null reads the title. */
+    val description: String? = null,
+    val onClick: () -> Unit,
+)
 
 /**
  * The + in the top bar, and the floating menu it opens.
  *
  * Modelled on WeChat's +: a dark rounded card anchored under the button, with a small
- * pointer aimed at it. For now it holds one row, Help, which does exactly what the old
- * question-mark button did -- open the guide page for the screen in the browser.
+ * pointer aimed at it. New entry comes first when it has been tucked in there, then Help,
+ * which opens the guide page for the screen in the browser.
  */
 @Composable
-private fun HelpMenuAction(help: io.github.pintofi.beanbook.app.about.HelpLink) {
+private fun TopBarMenuAction(
+    help: io.github.pintofi.beanbook.app.about.HelpLink?,
+    onAddEntry: (() -> Unit)?,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val description = stringResource(R.string.help_for, help.topic)
     val moreDescription = stringResource(R.string.nav_more_options_cd)
+    val newEntryLabel = stringResource(R.string.new_entry)
     val helpLabel = stringResource(R.string.help)
+    val helpDescription = help?.let { stringResource(R.string.help_for, it.topic) }
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.roundToPx() }
+    val items = buildList {
+        onAddEntry?.let { action ->
+            add(
+                TopBarMenuItem(
+                    title = newEntryLabel,
+                    icon = Icons.Outlined.Add,
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                ),
+            )
+        }
+        if (help != null && helpDescription != null) {
+            val url = help.url
+            add(
+                TopBarMenuItem(
+                    title = helpLabel,
+                    icon = Icons.Filled.HelpOutline,
+                    description = helpDescription,
+                    onClick = {
+                        open = false
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(url),
+                                ),
+                            )
+                        }
+                    },
+                ),
+            )
+        }
+    }
 
     androidx.compose.foundation.layout.Box {
         IconButton(
@@ -295,22 +348,7 @@ private fun HelpMenuAction(help: io.github.pintofi.beanbook.app.about.HelpLink) 
                 onDismissRequest = { open = false },
                 properties = androidx.compose.ui.window.PopupProperties(focusable = true),
             ) {
-                TopBarMenu(
-                    title = helpLabel,
-                    description = description,
-                    layoutDirection = layoutDirection,
-                    onHelp = {
-                        open = false
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(help.url),
-                                ),
-                            )
-                        }
-                    },
-                )
+                TopBarMenu(items = items, layoutDirection = layoutDirection)
             }
         }
     }
@@ -343,10 +381,8 @@ private class TopBarMenuPosition(
  */
 @Composable
 private fun TopBarMenu(
-    title: String,
-    description: String,
+    items: List<TopBarMenuItem>,
     layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-    onHelp: () -> Unit,
 ) {
     val container = MaterialTheme.colorScheme.inverseSurface
     val content = MaterialTheme.colorScheme.inverseOnSurface
@@ -376,28 +412,46 @@ private fun TopBarMenu(
             shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
             shadowElevation = 6.dp,
         ) {
-            Row(
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                modifier = Modifier
-                    .widthIn(min = 136.dp)
-                    .heightIn(min = 52.dp)
-                    .clickable(role = Role.Button, onClick = onHelp)
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = description },
+            androidx.compose.foundation.layout.Column(
+                // Size the card to the widest row instead of letting the dividers fill the
+                // popup window. A fillMaxWidth divider inside a wrap-content Column took the
+                // whole screen width and turned the menu into a full-width sheet.
+                modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max),
             ) {
-                Icon(
-                    Icons.Filled.HelpOutline,
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.width(22.dp).height(22.dp),
-                )
-                androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = content,
-                    maxLines = 1,
-                )
+                androidx.compose.foundation.layout.Spacer(Modifier.width(136.dp))
+                items.forEachIndexed { index, item ->
+                    if (index > 0) {
+                        androidx.compose.material3.HorizontalDivider(
+                            color = content.copy(alpha = 0.14f),
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClick = item.onClick)
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .semantics(mergeDescendants = true) {
+                                item.description?.let { contentDescription = it }
+                            },
+                    ) {
+                        Icon(
+                            item.icon,
+                            contentDescription = null,
+                            tint = content,
+                            modifier = Modifier.width(22.dp).height(22.dp),
+                        )
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+                        Text(
+                            item.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = content,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
         }
     }

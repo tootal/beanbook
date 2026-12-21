@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.MotionPhotosOff
@@ -144,6 +145,8 @@ fun AppearanceScreen(
 
         ReadingSection()
 
+        LayoutSection()
+
         FolioHeading(stringResource(R.string.appearance_widgets))
         FolioGroup {
             item {
@@ -182,6 +185,30 @@ fun AppearanceScreen(
             stringResource(R.string.appearance_figures_note),
         )
     }
+    }
+}
+
+@Composable
+private fun LayoutSection() {
+    val controls = LocalAppearanceControls.current ?: return
+    val addEntryInMenu by controls.settings.addEntryInMenu.collectAsStateWithLifecycle()
+    val title = stringResource(R.string.add_entry_in_menu)
+    val detail = stringResource(R.string.add_entry_in_menu_detail)
+    FolioHeading(stringResource(R.string.appearance_layout))
+    FolioGroup {
+        item {
+            FolioSwitchRow(
+                title = title,
+                detail = detail,
+                checked = addEntryInMenu,
+                onCheckedChange = {
+                    controls.settings.setAddEntryInMenu(it)
+                    controls.onChanged()
+                },
+                icon = Icons.Outlined.AddCircleOutline,
+                describe = "$title. $detail",
+            )
+        }
     }
 }
 

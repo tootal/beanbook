@@ -681,7 +681,7 @@
     <string name="more_desc_remote">连接自行部署的远程 Fava 服务</string>
     <string name="more_desc_sharing">在同一 Wi-Fi 下的其他设备上查看报表</string>
     <string name="more_desc_plugins">管理 Beancount 插件与 Fava 看板扩展</string>
-    <string name="more_desc_appearance">切换语言、主题外观、深色模式与主题色</string>
+    <string name="more_desc_appearance">切换语言、主题外观、布局与主题色</string>
     <string name="more_desc_scripts">对当前打开的账本一次性运行 Python 脚本</string>
     <string name="more_desc_licences">本应用协议及全部第三方依赖许可</string>
     <string name="more_desc_diagnostics">查看应用运行日志以便排查问题</string>
@@ -729,6 +729,9 @@
     <string name="accent_plum">梅紫</string>
     <string name="accent_ochre">赭黄</string>
     <string name="accent_slate">岩灰</string>
+    <string name="appearance_layout">布局</string>
+    <string name="add_entry_in_menu">将「新条目」收进右上角 + 菜单</string>
+    <string name="add_entry_in_menu_detail">总览、流水和余额不再显示右下角悬浮按钮，改为从右上角 + 菜单的第一项「新条目」添加。</string>
     <string name="appearance_widgets">桌面小组件</string>
     <string name="appearance_privacy">隐私设置</string>
     <string name="allow_screenshots">允许截屏</string>

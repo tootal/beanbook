@@ -454,6 +454,7 @@ class MainActivity : ComponentActivity() {
             val comfort by app.themeSettings.comfort.collectAsStateWithLifecycle()
             val allowScreenshots by app.themeSettings.allowScreenshots.collectAsStateWithLifecycle()
             val defaultReports by app.themeSettings.defaultReports.collectAsStateWithLifecycle()
+            val addEntryInMenu by app.themeSettings.addEntryInMenu.collectAsStateWithLifecycle()
             val themeProjectId by app.projectsState.activeId.collectAsStateWithLifecycle()
             val defaultReport = defaultReports[themeProjectId].orEmpty()
             val themeProjects by app.projectsState.projects.collectAsStateWithLifecycle()
@@ -697,6 +698,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onDynamicColour = { on -> setDynamicColour(app, themeProjectId, on) },
                         hideWidgetAmounts = hideWidgetAmounts,
+                        addEntryInMenu = addEntryInMenu,
                         defaultReport = defaultReport,
                         onDefaultReport = { key ->
                             themeProjectId?.let { app.themeSettings.setDefaultReport(it, key) }

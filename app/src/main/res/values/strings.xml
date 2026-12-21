@@ -738,7 +738,7 @@
     <string name="more_desc_remote">Use a Fava server you host yourself</string>
     <string name="more_desc_sharing">Open your Reports from another device on this Wi-Fi</string>
     <string name="more_desc_plugins">Add checks, entries and report pages to your ledger</string>
-    <string name="more_desc_appearance">Theme, language, dark mode and colours</string>
+    <string name="more_desc_appearance">Theme, language, layout and colours</string>
     <string name="more_desc_scripts">Run a Python script once against the open ledger</string>
     <string name="more_desc_licences">This app\'s licence, and everything it is built on</string>
     <string name="more_desc_diagnostics">What the app recorded, for reporting a problem</string>
@@ -786,6 +786,9 @@
     <string name="accent_plum">Plum</string>
     <string name="accent_ochre">Ochre</string>
     <string name="accent_slate">Slate</string>
+    <string name="appearance_layout">Layout</string>
+    <string name="add_entry_in_menu">Put New entry in the + menu</string>
+    <string name="add_entry_in_menu_detail">Home, Journal and Balances hide the floating button; the first item in the top-right + menu adds an entry.</string>
     <string name="appearance_widgets">Widgets</string>
     <string name="appearance_privacy">Privacy</string>
     <string name="allow_screenshots">Allow screenshots</string>

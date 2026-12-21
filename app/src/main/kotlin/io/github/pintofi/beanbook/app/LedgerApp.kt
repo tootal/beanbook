@@ -233,6 +233,8 @@ internal fun LedgerApp(
     onDynamicColour: (Boolean) -> Unit,
     hideWidgetAmounts: Boolean,
     onHideWidgetAmounts: (Boolean) -> Unit,
+    /** Whether New entry is tucked into the top-right + menu instead of a floating button. */
+    addEntryInMenu: Boolean = true,
     /** Which report the active project's Reports tab opens on, by DefaultReport name. */
     defaultReport: String = "",
     onDefaultReport: (String) -> Unit = {},
@@ -433,6 +435,10 @@ internal fun LedgerApp(
     val actionScroll = remember { ActionScroll() }
     androidx.compose.runtime.LaunchedEffect(selected, adding, moreSection, ledger) { actionScroll.reset() }
     val addable = showsAddAction(selected, adding, hasLedger = ledger != null)
+    // The person can move New entry out of the corner and into the + menu. While it is
+    // there the corner button and the rail's add action step aside, so there is one way in.
+    val cornerAdd = addable && !addEntryInMenu
+    val menuAdd = addable && addEntryInMenu
     // What the form's save bar says: only what happened since this form opened. The
     // message is shared with deletes and document filing, and a refused delete from the
     // Journal used to greet the next new entry in red on its sticky bar.
@@ -452,7 +458,7 @@ internal fun LedgerApp(
             LedgerNavigationRail(
                 selected = selected,
                 adding = adding,
-                showAdd = addable && railHoldsAdd(),
+                showAdd = cornerAdd && railHoldsAdd(),
                 onAdd = { adding = true },
                 onSelect = { leavingAdd { goTo(it) } },
             )
@@ -525,6 +531,7 @@ internal fun LedgerApp(
                 adding = adding,
                 editing = adding && editSession != null,
                 help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
+                onAddEntry = if (menuAdd) ({ adding = true }) else null,
                 onBack = { if (adding) leavingAdd { adding = false } else openSection(null) },
                 onSwitchProject = {
                     goTo(Surface.MORE)
@@ -542,7 +549,7 @@ internal fun LedgerApp(
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             val keyboard = WindowInsets.isImeVisible
             io.github.pintofi.beanbook.app.ui.LedgerAction(
-                visible = addable &&
+                visible = cornerAdd &&
                     (layout == PaneLayout.COMPACT || !railHoldsAdd()) &&
                     !actionScroll.readingOn &&
                     !keyboard,
