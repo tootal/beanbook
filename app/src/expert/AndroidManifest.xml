@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Expert edition only.
+
+  `AppUpdate` commits a PackageInstaller session in MODE_FULL_INSTALL, and Android has
+  required REQUEST_INSTALL_PACKAGES for that since API 26. Without it a size-checked,
+  digest-verified, certificate-matched update fails at the very last step, after every check
+  has already passed.
+
+  It must never reach the Play edition: `gradle/play-boundaries.gradle.kts` fails the build if
+  an installer appears in a source set the Play edition compiles, and Google Play delivers
+  updates for that edition (docs/distribution.md 2.1, D3). Declaring it here, in the source set
+  only this edition compiles, is what makes that rule guard something rather than nothing.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!--
+          What Android says about a committed install session. Exported, because the
+          PackageInstaller sends the result from another process; the action names this app
+          and the app's own package is set on the intent, so nothing else can send it.
+        -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.pintofi.beanbook.app.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

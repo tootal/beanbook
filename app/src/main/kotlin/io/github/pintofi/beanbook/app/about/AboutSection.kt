@@ -131,6 +131,10 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 )
             }
 
+            // The expert edition's own updater. Nothing in the Play edition, where the store
+            // delivers updates (src/play/kotlin/io/github/pintofi/beanbook/app/update/UpdateEntry.kt).
+            io.github.pintofi.beanbook.app.update.UpdateEntry()
+
             if (whatsNew) {
                 WhatsNewSheet(releases = remember { loadWhatsNew(context) }, onDismiss = { whatsNew = false })
             }

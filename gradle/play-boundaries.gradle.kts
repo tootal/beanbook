@@ -44,16 +44,15 @@ val forbiddenPlaySourcePatterns = listOf(
 )
 
 /**
- * D3, widened: **no** edition may install a package.
+ * D3: the Play edition may not install a package.
  *
- * These three were play-only rules, because Expert shipped a self-updater and needed the API
- * and the permission. That updater is gone: Android already refuses any package not
- * signed with the key that signed the installed app, which is the check that protects an
- * update, so ours only added a paste-a-code step and a sensitive permission. With no caller
- * left in either flavor, the honest rule is the stronger one — and it is what stops the
- * subsystem being rebuilt without a decision, in Expert as much as in Play.
+ * These three were play-only rules, and they are again. Upstream removed Expert's self-updater
+ * and widened the rule to every edition; this fork's expert edition publishes its own builds as
+ * GitHub releases and updates itself from them (`app/src/expert/.../update/`), so the rule here
+ * covers what the Play edition compiles and nothing more.
  *
- * Scanned across `src/main`, `src/play` and `src/expert`, and their manifests.
+ * Scanned across `src/main` and `src/play`, and their manifests — everything that ends up in the
+ * Play APK. `src/expert` is deliberately not scanned: it is the edition that installs.
  */
 val forbiddenInstallerPatterns = listOf(
     Regex("""PackageInstaller"""),
@@ -282,7 +281,7 @@ val verifyPlayFlavorBoundaries = tasks.register("verifyPlayFlavorBoundaries") {
             }
         }
 
-        // --- R9 and D3: neither an interpreter nor an installer in the app process -----
+        // --- R9: no interpreter in the app process, in any edition ---------------------
         val appProcessDirs = listOf(file("src/main"), file("src/play"), file("src/expert"))
         for (dir in appProcessDirs) {
             if (!dir.exists()) continue
@@ -297,18 +296,29 @@ val verifyPlayFlavorBoundaries = tasks.register("verifyPlayFlavorBoundaries") {
                                 "interpreter in the app process; go through the engine binder"
                         }
                     }
+                }
+        }
+
+        // --- D3: no installer in anything the Play edition compiles --------------------
+        val playProcessDirs = listOf(file("src/main"), file("src/play"))
+        for (dir in playProcessDirs) {
+            if (!dir.exists()) continue
+            dir.walkTopDown()
+                .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+                .forEach { source ->
+                    val text = stripComments(source.readText())
                     for (pattern in forbiddenInstallerPatterns) {
                         if (pattern.containsMatchIn(text)) {
                             violations += "D3: /${pattern.pattern}/ in " +
-                                "${source.relativeTo(projectDir)} would install a package; " +
-                                "no edition does that any more"
+                                "${source.relativeTo(projectDir)} would install a package, " +
+                                "which the Play edition may not do"
                         }
                     }
                 }
         }
 
-        // Both editions' manifests, not only play's: the permission is forbidden everywhere.
-        for (manifest in appProcessDirs.map { File(it, "AndroidManifest.xml") }) {
+        // The Play edition's manifests, for the permission that has to be declared.
+        for (manifest in playProcessDirs.map { File(it, "AndroidManifest.xml") }) {
             if (!manifest.exists()) continue
             val text = manifest.readText()
             for (pattern in forbiddenInstallerPatterns) {
