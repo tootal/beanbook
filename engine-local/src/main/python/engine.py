@@ -261,10 +261,17 @@ def _record_extension_errors(flask_app) -> None:
 
     found: dict = {}
     try:
-        for ledger in (flask_app.config.get("LEDGERS") or {}).values():
+        ledgers = flask_app.config.get("LEDGERS") or {}
+        # Fava wraps this in `_LedgerSlugLoader`, which has `.items()` but no `.values()`.
+        # Calling `.values()` raised AttributeError, caught below, leaving every declared
+        # extension looking healthy (`None`) even when Fava had recorded its import error.
+        entries = ledgers.items() if hasattr(ledgers, "items") else ()
+        for _slug, ledger in entries:
             for error in getattr(ledger, "errors", None) or []:
                 message = str(getattr(error, "message", error))
-                named = re.match(r'Importing module "([^"]+)" failed', message)
+                named = re.match(r'Importing module "([^"]+)" failed', message) or re.match(
+                    r'Module "([^"]+)" contains no extensions', message
+                )
                 if named:
                     reason = re.search(r'Error: "(.*?)"\s*$', message, re.S)
                     found[named.group(1)] = (reason.group(1) if reason else message).strip()[:400]

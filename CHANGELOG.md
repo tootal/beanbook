@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.16] - 2026-12-21
+
+### Fixed
+
+- Reports now reads Fava extension load errors through Fava's slug loader, so a missing `fava_dashboards` shows install guidance instead of still landing on Fava's 404 page.
+
 ## [1.0.15] - 2026-12-21
 
 ### Added

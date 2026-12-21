@@ -5,9 +5,11 @@
 ## 交付约定（2026-12-21 起）
 
 - **只发 release 包**：日常迭代交给作者的安装包一律来自 `assembleExpertRelease`，不再发 `assembleExpertDebug` 的调试包（除非是为了排查某个只在调试包上才有的问题，并事先说明）。
-- **格式为 zip**：APK 外面再打一层 `.zip`，用 7-Zip 的 Deflate 最高压缩级别（`7z a -tzip -mx=9 -mm=Deflate`），不用系统自带 `Compress-Archive`（实测同一 release APK：前者 50.18 MB，后者 54.47 MB）。
-- **交付渠道是豆包会话的文件卡片**：构建好的 zip 通过豆包发文件给作者，不走 GitHub Release 分发开发包。
-- 文件名带版本与构建类型，例如 `beanbook-<version>-release-arm64-debugsigned.zip`；发出去时一并说明 zip 大小与 SHA-256。
+- **每次只发一个文件**：APK 和 zip 不同时发，只交付其中一个。
+- **安装包小于 100 MB 优先发 APK**：直接交付签名后的 `.apk`。当前 arm64 release 约 80 MB，属于这一档。
+- **达到或超过 100 MB（或 APK 发不出来）再压 zip**：用 7-Zip 的 Deflate 最高压缩级别（`7z a -tzip -mx=9 -mm=Deflate`）压成一个 `.zip` 后只交付 zip，不用系统自带 `Compress-Archive`（实测同一 release APK：前者 50.18 MB，后者 54.47 MB）。
+- **交付渠道是豆包会话的文件卡片**：构建好的单个文件通过豆包发给作者，不走 GitHub Release 分发开发包。
+- 文件名带版本与构建类型，例如 `beanbook-<version>-release-arm64-debugsigned.apk`（需要压缩时为同名 `.zip`）；发出去时一并说明该文件大小与 SHA-256。
 
 ## 构建
 
@@ -47,19 +49,21 @@ $apk = "app\build\outputs\apk\expert\release\app-expert-arm64-v8a-release-unsign
 
 ## 打包并交付
 
+只有 APK 达到或超过 100 MB，或 APK 单文件发不出来时，才需要额外压成 zip：
+
 ```powershell
 7z a -tzip -mx=9 -mm=Deflate -y beanbook-<version>-release-arm64-debugsigned.zip `
   beanbook-<version>-release-arm64-debugsigned.apk
 ```
 
-然后用豆包的文件工具把 zip 发给作者，并附上大小与 SHA-256。
+然后用豆包的文件工具只发一个文件（小于 100 MB 发 APK，否则发 zip）给作者，并附上大小与 SHA-256。
 
 ## 注意
 
 - **release 与 debug 是两个独立应用**：release 的包名是 `io.github.pintofi.beanbook.expert`（无 `.debug` 后缀），与调试版 `…expert.debug` 可以并存，互不覆盖，数据也不互通。切换安装等于全新空数据。
 - **更新日志中英双语**：`CHANGELOG.md` 保持英文为源，`CHANGELOG.zh-CN.md` 是对应中文翻译；两者版本号、日期、分组（`Added/Changed/Fixed/...` 标题保留英文）和条目数必须一致，`WhatsNewTest` 会校验。应用按当前语言选择资产：中文取 `CHANGELOG.zh-CN.md`，其他语言取 `CHANGELOG.md`，中文资产缺失时回退英文。新增日志条目时两份都要加；仅专家版条目在英文以 `Expert edition:`、中文以 `专家版：` 开头。
 - 关于页版本行会标明构建类型（`BuildConfig.DEBUG` → 中文「调试版 / 正式版」，英文「Debug / Release」），收到包后可在「更多 → 关于」核对。
-- 体积参考（1.0.14 / 构建 151）：release arm64 unsigned 79,440,828 字节，签名后 79,464,511 字节，7z zip 最高压缩后 43,022,629 字节（约 41.03 MB）；比 1.0.13 的 zip 小 9,609,251 字节（约 18.3%）。
+- 体积参考（1.0.16 / 构建 171）：release arm64 unsigned 79,459,744 字节，签名后 79,480,895 字节（约 75.8 MiB），小于 100 MB，按交付约定直接发 APK、不再附带 zip。1.0.14 时 7z zip 最高压缩后为 43,022,629 字节（约 41.03 MB）。
 - **安装包只保留中英文语言资源**：`engine-local/build.gradle.kts` 在 Chaquopy 安装任务后删掉 `babel/locale-data` 中除 `en*`、`zh*` 和 `root.dat` 外的 `.dat`，以及 `fava/translations` 中除 `zh`、`zh_Hant_TW` 外的目录；`app/build.gradle.kts` 用 `localeFilters = ["en", "zh-rCN"]` 过滤 Android 资源；`engine.py` 启动时把 Fava 的 `LOCALES` 限制为 `["zh", "zh_Hant_TW"]`，其余语言回退英文。以后若要新增语言，这三处要一起改。
 
 ## 体积还能怎么降（备忘）

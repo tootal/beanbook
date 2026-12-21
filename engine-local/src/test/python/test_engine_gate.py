@@ -49,6 +49,37 @@ class TokenGateTest(unittest.TestCase):
         self.assertTrue(status.startswith("403"))
 
 
+class ExtensionErrorRecordingTest(unittest.TestCase):
+    def setUp(self):
+        self.previous = dict(extension_state.errors)
+        extension_state.errors = {}
+
+    def tearDown(self):
+        extension_state.errors = self.previous
+
+    def test_errors_are_read_through_the_real_fava_slug_loader(self):
+        class Ledger:
+            errors = [
+                type(
+                    "Error",
+                    (),
+                    {
+                        "message": 'Importing module "fava_dashboards" failed.\n'
+                        'Error: "No module named \'yaml\'"'
+                    },
+                )(),
+            ]
+
+        # Fava's `_LedgerSlugLoader` exposes `.items()` but not `.values()`.
+        class SlugLoader:
+            def items(self):
+                return {"ledger": Ledger()}.items()
+
+        app = type("App", (), {"config": {"LEDGERS": SlugLoader()}})()
+        engine._record_extension_errors(app)
+        self.assertEqual(extension_state.errors, {"fava_dashboards": "No module named 'yaml'"})
+
+
 class StartFailureTest(unittest.TestCase):
     def test_a_start_that_fails_does_not_leave_the_engine_waiting_for_a_load(self):
         extension_state.starting = False
