@@ -136,6 +136,12 @@ internal fun LedgerTopBar(
     help: io.github.pintofi.beanbook.app.about.HelpLink? = null,
     /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
     onAddEntry: (() -> Unit)? = null,
+    /**
+     * On Reports the mark at the far left opens Fava's own navigation drawer instead of
+     * switching ledgers. Null everywhere else, where the mark stays part of the ledger
+     * switcher as before.
+     */
+    onOpenReportsMenu: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -153,77 +159,92 @@ internal fun LedgerTopBar(
             // tapping it does, so nothing depends on noticing the caret.
             val switchable = !adding && sectionTitle == null
             val switchCd = stringResource(R.string.nav_switch_ledger_cd, projectName)
-            Row(
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                modifier = if (switchable) {
-                    Modifier
-                        .clip(io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control)
-                        .clickable(role = Role.Button, onClick = onSwitchProject)
-                        .heightIn(min = 48.dp)
-                        .padding(horizontal = 8.dp)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = switchCd
-                        }
-                } else {
-                    Modifier
-                },
-            ) {
-                // The rule, in the chrome. Two rules where the ledger is healthy and one
-                // where it is not: the same vocabulary as the mark beside an entry, so the
-                // shape says "in balance" before the words under it are read.
-                if (switchable) {
-                    HealthRule(healthy = healthy)
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
-                }
-                // Shrinks to leave the caret and the menu button their room: at large text the
-                // lines end in an ellipsis rather than squeezing the caret away.
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    // The title changes when the app moves, and it changes *as* the app
-                    // moves: a section's name rises into place and the project's name settles
-                    // back, so the bar and the page are telling the same story.
-                    io.github.pintofi.beanbook.app.ui.LedgerContent(
-                        targetState = when {
-                            editing -> stringResource(R.string.edit_entry)
-                            adding -> stringResource(R.string.new_entry)
-                            sectionTitle != null -> sectionTitle
-                            else -> projectName
-                        },
-                        label = stringResource(R.string.title),
-                        move = { _, _ ->
-                            io.github.pintofi.beanbook.app.ui.Move.label(deeper = !switchable)
-                        },
-                    ) { title ->
-                        Text(
-                            title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    }
-                    io.github.pintofi.beanbook.app.ui.LedgerReveal(
-                        visible = switchable && health != null,
-                        label = stringResource(R.string.health),
+            val reportsMenuCd = stringResource(R.string.nav_reports_menu_cd)
+            val reportsMenuAction = onOpenReportsMenu
+            val titleBlock: @Composable (Modifier) -> Unit = { titleModifier ->
+                LedgerTitleBlock(
+                    projectName = projectName,
+                    health = health,
+                    switchable = switchable,
+                    editing = editing,
+                    adding = adding,
+                    sectionTitle = sectionTitle,
+                    modifier = titleModifier,
+                )
+            }
+            if (switchable && reportsMenuAction != null) {
+                // On Reports the two rules are the menu button; the ledger name and its
+                // caret remain the switcher beside it. Splitting the press targets keeps
+                // the old whole-row switch on every other surface and stops Reports from
+                // confusing "open the report menu" with "switch ledgers".
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .heightIn(min = 48.dp)
+                            .clip(io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control)
+                            .clickable(role = Role.Button, onClick = reportsMenuAction)
+                            .padding(start = 8.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = reportsMenuCd
+                            },
+                        contentAlignment = androidx.compose.ui.Alignment.CenterStart,
                     ) {
-                        val shown = remember(health) { health }
-                        // Ends in an ellipsis rather than a cut word at large text: "1 error
-                        // · 2" read as a different count. A screen reader still gets the whole
-                        // line: the row merges it.
-                        Text(
-                            shown.orEmpty(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        HealthRule(healthy = healthy, describe = false)
+                    }
+                    Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control)
+                            .clickable(role = Role.Button, onClick = onSwitchProject)
+                            .heightIn(min = 48.dp)
+                            .padding(end = 8.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = switchCd
+                            },
+                    ) {
+                        titleBlock(Modifier.weight(1f, fill = false))
+                        Icon(
+                            Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp),
                         )
                     }
                 }
-                if (switchable) {
-                    Icon(
-                        Icons.Filled.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+            } else {
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    modifier = if (switchable) {
+                        Modifier
+                            .clip(io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control)
+                            .clickable(role = Role.Button, onClick = onSwitchProject)
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 8.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = switchCd
+                            }
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    // The rule, in the chrome. Two rules where the ledger is healthy and one
+                    // where it is not: the same vocabulary as the mark beside an entry, so the
+                    // shape says "in balance" before the words under it are read.
+                    if (switchable) {
+                        HealthRule(healthy = healthy)
+                        androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                    }
+                    titleBlock(Modifier.weight(1f, fill = false))
+                    if (switchable) {
+                        Icon(
+                            Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
                 }
             }
         },
@@ -270,6 +291,59 @@ internal fun LedgerTopBar(
             if (help != null || onAddEntry != null) TopBarMenuAction(help, onAddEntry)
         },
     )
+}
+
+/** The ledger name, its health line and the section title animation, shared by both title layouts. */
+@Composable
+private fun LedgerTitleBlock(
+    projectName: String,
+    health: String?,
+    switchable: Boolean,
+    editing: Boolean,
+    adding: Boolean,
+    sectionTitle: String?,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        // The title changes when the app moves, and it changes *as* the app
+        // moves: a section's name rises into place and the project's name settles
+        // back, so the bar and the page are telling the same story.
+        io.github.pintofi.beanbook.app.ui.LedgerContent(
+            targetState = when {
+                editing -> stringResource(R.string.edit_entry)
+                adding -> stringResource(R.string.new_entry)
+                sectionTitle != null -> sectionTitle
+                else -> projectName
+            },
+            label = stringResource(R.string.title),
+            move = { _, _ ->
+                io.github.pintofi.beanbook.app.ui.Move.label(deeper = !switchable)
+            },
+        ) { title ->
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+        io.github.pintofi.beanbook.app.ui.LedgerReveal(
+            visible = switchable && health != null,
+            label = stringResource(R.string.health),
+        ) {
+            val shown = remember(health) { health }
+            // Ends in an ellipsis rather than a cut word at large text: "1 error
+            // · 2" read as a different count. A screen reader still gets the whole
+            // line: the row merges it.
+            Text(
+                shown.orEmpty(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 /** One row in the + menu: white glyph and label on the dark card. */
@@ -469,17 +543,20 @@ private fun TopBarMenu(
  * a pair of rules in the first place.
  */
 @Composable
-private fun HealthRule(healthy: Boolean) {
+private fun HealthRule(healthy: Boolean, describe: Boolean = true) {
     val ledger = io.github.pintofi.beanbook.app.ui.theme.BeancountTheme.ledger
     val colour = if (healthy) ledger.rule else ledger.pending
     val ruleCd = stringResource(if (healthy) R.string.nav_in_balance_cd else R.string.nav_needs_attention_cd)
+    val base = Modifier
+        .width(14.dp)
+        .androidHeight()
+    val modifier = if (describe) {
+        base.semantics { contentDescription = ruleCd }
+    } else {
+        base
+    }
     androidx.compose.foundation.Canvas(
-        modifier = Modifier
-            .width(14.dp)
-            .androidHeight()
-            .semantics {
-                contentDescription = ruleCd
-            },
+        modifier = modifier,
     ) {
         val thickness = 2.5.dp.toPx()
         val gap = 6.dp.toPx()

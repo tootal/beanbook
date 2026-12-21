@@ -128,14 +128,14 @@ class RemoteReports(
  * again — a test would only catch it afterwards.
  *
  * Add appears on the surfaces that show the ledger. Not on More, where it covered a row of
- * the list; not on Reports, which is a Fava page whose layout is not ours to float things
- * over; not while the form is already open, where a button that opens it is noise; and not
- * before there is a ledger to add to.
+ * the list; Reports is included too, where New entry sits in the top-bar + menu like the
+ * ledger screens; not while the form is already open, where a button that opens it is noise;
+ * and not before there is a ledger to add to.
  */
 internal fun showsAddAction(selected: Surface, adding: Boolean, hasLedger: Boolean): Boolean =
     !adding &&
         hasLedger &&
-        selected in setOf(Surface.HOME, Surface.JOURNAL, Surface.BALANCES)
+        selected in setOf(Surface.HOME, Surface.JOURNAL, Surface.BALANCES, Surface.REPORTS)
 
 /**
  * The places the app can be. Adding an entry is deliberately not one of them: it is an
@@ -368,6 +368,11 @@ internal fun LedgerApp(
         val named = request?.substringAfter(':', "")
         mutableStateOf(listOfNotNull(MoreSection.entries.firstOrNull { it.name == named }))
     }
+    // Tapping the ledger title jumps to More > Ledger management from whichever tab is
+    // open. That section belongs to the tab it was opened from: leaving it returns there
+    // instead of dropping the user on More's root. Cleared by any ordinary destination tap
+    // or as soon as the detour ends.
+    var switchReturn by remember(openOn) { mutableStateOf<Surface?>(null) }
     val moreSection = moreStack.lastOrNull()
     // Opening the section already open would stack it twice; `null` closes the top one.
     fun openSection(section: MoreSection?) {
@@ -382,9 +387,17 @@ internal fun LedgerApp(
     fun goTo(surface: Surface) {
         adding = false
         moreStack = emptyList()
+        switchReturn = null
         selected = surface
     }
-
+    fun leaveMoreSection() {
+        val returnTo = switchReturn
+        if (moreStack.size == 1 && returnTo != null) {
+            goTo(returnTo)
+        } else {
+            openSection(null)
+        }
+    }
     // Back walks out the way the user came in, rather than leaving the app from wherever
     // they happen to be standing. One handler over one stack: this was four handlers
     // whose `enabled` conditions each repeated every condition above them, so opening a
@@ -403,10 +416,20 @@ internal fun LedgerApp(
     )
     BackHandler(enabled = stack.back() != null) {
         leavingAdd {
-            stack.back()?.let { previous ->
+            val previous = stack.back() ?: return@leavingAdd
+            val nextSections = previous.overlays.filterIsInstance<Overlay.Section>().map { it.section }
+            val returnTo = switchReturn
+            if (returnTo != null && previous.tab == Surface.MORE && nextSections.isEmpty()) {
+                // Back out of the ledger-management detour to the tab it was opened from.
+                adding = false
+                moreStack = emptyList()
+                switchReturn = null
+                selected = returnTo
+            } else {
                 adding = previous.isAdding
-                moreStack = previous.overlays.filterIsInstance<Overlay.Section>().map { it.section }
+                moreStack = nextSections
                 selected = previous.tab
+                if (previous.tab != Surface.MORE) switchReturn = null
             }
         }
     }
@@ -503,6 +526,7 @@ internal fun LedgerApp(
         }
         if (!onHome || (errorCount ?: 0) > 0) stampShowing = false
     }
+    val reportsSidebar = remember { io.github.pintofi.beanbook.app.web.ReportsSidebarHandle() }
     Scaffold(
         // The keyboard is handled once, here, for every screen inside. Each form used
         // to apply `imePadding()` itself while the Scaffold went on reserving space for a
@@ -534,10 +558,17 @@ internal fun LedgerApp(
                 editing = adding && editSession != null,
                 help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
                 onAddEntry = if (menuAdd) ({ adding = true }) else null,
-                onBack = { if (adding) leavingAdd { adding = false } else openSection(null) },
+                onOpenReportsMenu = if (selected == Surface.REPORTS && !adding) {
+                    ({ reportsSidebar.toggle() })
+                } else {
+                    null
+                },
+                onBack = { if (adding) leavingAdd { adding = false } else leaveMoreSection() },
                 onSwitchProject = {
+                    val from = selected
                     goTo(Surface.MORE)
                     openSection(MoreSection.PROJECTS)
+                    if (from != Surface.MORE) switchReturn = from
                 },
             )
         },
@@ -721,6 +752,7 @@ internal fun LedgerApp(
                 onEngineRetry = onEngineRetry,
                 onDeleteEntries = onDeleteEntries,
                 onEngineUnreachable = onEngineUnreachable,
+                reportsSidebar = reportsSidebar,
             )
             }
             }

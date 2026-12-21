@@ -233,6 +233,35 @@ class AddFormChromeTest {
         assertEquals(1, added)
     }
 
+    @Test fun onReportsTheRuleOpensTheReportsMenuWhileTheNameStillSwitchesLedgers() {
+        var switched = 0
+        var opened = 0
+        compose.setContent {
+            MaterialTheme {
+                LedgerTopBar(
+                    projectName = "My Ledger",
+                    health = "8 entries · no errors",
+                    sectionTitle = null,
+                    onBack = {},
+                    onSwitchProject = { switched++ },
+                    onOpenReportsMenu = { opened++ },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.nav_reports_menu_cd))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, opened)
+        assertEquals("the rule must not open ledger management", 0, switched)
+
+        compose.onNodeWithContentDescription(
+            compose.activity.getString(R.string.nav_switch_ledger_cd, "My Ledger"),
+        ).assertIsDisplayed().performClick()
+        assertEquals(1, switched)
+        assertEquals(1, opened)
+    }
+
     @Test fun noHelpActionWithoutAPage() {
         compose.setContent {
             MaterialTheme {

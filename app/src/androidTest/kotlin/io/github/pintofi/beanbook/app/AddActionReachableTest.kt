@@ -22,7 +22,7 @@ import org.junit.Assert.assertTrue
 class AddActionReachableTest {
 
     @Test fun addIsOfferedOnEverySurfaceThatShowsTheLedger() {
-        listOf(Surface.HOME, Surface.JOURNAL, Surface.BALANCES).forEach { surface ->
+        listOf(Surface.HOME, Surface.JOURNAL, Surface.BALANCES, Surface.REPORTS).forEach { surface ->
             // Message first: this is org.junit's Assert. Written the kotlin.test way
             // round, the message becomes the condition and the assertion always passes.
             assertTrue(
@@ -33,9 +33,8 @@ class AddActionReachableTest {
     }
 
     @Test fun addIsNotOfferedWhereItWouldBeWrong() {
-        // More is a list it would cover a row of; Reports is a Fava page.
+        // More is a list it would cover a row of.
         assertFalse("Add on More", showsAddAction(Surface.MORE, adding = false, hasLedger = true))
-        assertFalse("Add on Reports", showsAddAction(Surface.REPORTS, adding = false, hasLedger = true))
         // A button that opens the form that is already open.
         assertFalse("Add while the form is open", showsAddAction(Surface.HOME, adding = true, hasLedger = true))
         // Nothing to add to yet.

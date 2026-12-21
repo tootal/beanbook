@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.19] - 2026-12-22
+
+### Changed
+
+- The Reports tab now has one top bar instead of two: the two rules at its left open Fava's sidebar, New entry joins Help in the + menu, and Fava's duplicate logo, breadcrumb and header buttons are hidden.
+
+### Fixed
+
+- Going back from Ledger management after opening it from a tab's ledger name now returns to that tab instead of staying on More.
+
 ## [1.0.18] - 2026-12-22
 
 ### Changed

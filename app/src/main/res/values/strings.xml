@@ -676,6 +676,7 @@
     <string name="nav_reports">Reports</string>
     <string name="nav_more">More</string>
     <string name="nav_switch_ledger_cd">Switch ledger. Currently open: %1$s</string>
+    <string name="nav_reports_menu_cd">Open reports menu</string>
     <string name="nav_close_entry_cd">Close the entry form</string>
     <string name="nav_back_to_more_cd">Back to More</string>
     <string name="nav_add_entry_cd">Add an entry</string>

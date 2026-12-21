@@ -362,6 +362,22 @@ class RetainedWebView {
 /** The report page kept for the app's Reports tab; provided by the app's composition. */
 val LocalReportsPage = androidx.compose.runtime.staticCompositionLocalOf<RetainedWebView?> { null }
 
+/**
+ * The Reports top bar's way into Fava's sidebar.
+ *
+ * A small handle rather than a callback threaded through every layer: the native bar lives
+ * above the surface, while the WebView that owns Fava is inside it. [FavaWebView] registers
+ * the one-way script here while its page is on screen; the bar calls [toggle]. Still no
+ * JavaScript bridge -- the app calls a script into the page, never the other way round.
+ */
+class ReportsSidebarHandle {
+    internal var onToggle: (() -> Unit)? = null
+
+    fun toggle() {
+        onToggle?.invoke()
+    }
+}
+
 @Composable
 fun FavaWebView(
     url: String,
@@ -374,6 +390,8 @@ fun FavaWebView(
     onLoadProblem: (String) -> Unit = {},
     /** Keeps the page across leaving and returning; null for a page of its own. */
     retained: RetainedWebView? = null,
+    /** Lets the native Reports bar toggle Fava's sidebar; null where the bar is absent. */
+    sidebarHandle: ReportsSidebarHandle? = null,
 ) {
     // Whether the page has ever finished loading, so the native shell can hold something in
     // front of a blank WebView. A report takes a moment to render and Fava paints white
@@ -413,6 +431,23 @@ fun FavaWebView(
     val webRef = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<WebView?>(null) }
     // Bumped when the page's renderer dies, which discards the WebView and builds a new one.
     val rebuilds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+
+    // The top bar's Reports mark drives Fava's hidden sidebar button through this one-way
+    // script. Registered with the live WebView and cleared when that same page leaves, so a
+    // tap can never aim at a destroyed view or the previous screen's page.
+    androidx.compose.runtime.DisposableEffect(webRef.value, sidebarHandle) {
+        val web = webRef.value
+        val handle = sidebarHandle
+        if (web != null && handle != null) {
+            val action = { web.evaluateJavascript(FavaTheme.TOGGLE_SIDEBAR, null) }
+            handle.onToggle = action
+            onDispose {
+                if (handle.onToggle === action) handle.onToggle = null
+            }
+        } else {
+            onDispose {}
+        }
+    }
 
     val onLoaded = androidx.compose.runtime.rememberUpdatedState { at: String ->
         documentLoading = false

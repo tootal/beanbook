@@ -19,16 +19,20 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerColours
  * 2026-10-10). Now it is the same tint as the app's own top bar, with ink text, and the accent
  * is kept for links, buttons and the logo -- the way the app itself uses it.
  *
+ * **The Reports top bar replaces Fava's own header row.** Fava's logo, breadcrumb, reload
+ * button and its floating hamburger/+ buttons either duplicate the native bar above or put a
+ * second control in front of it. They are hidden here: the two rules at the left of the app's
+ * top bar open Fava's sidebar through [TOGGLE_SIDEBAR] (a one-way script into the page, still
+ * no JavaScript bridge), New entry lives in the app's + menu, and Fava's filter row keeps the
+ * top of its page.
+ *
  * **The few rules that are not variables** are scoped to selectors Fava's own stylesheet uses
- * (`header`, `aside`, `.aside-buttons`, `article table`), and only change spacing, radius,
- * wrapping and scrolling -- never what is shown:
+ * (`header`, `aside`, `article table`), and only change spacing, radius, wrapping and
+ * scrolling -- never what is shown, apart from the redundant header controls above:
  * - phone width: tables scroll inside their own box instead of pushing the page sideways, text
- *   cells wrap (the Errors message column was off screen), and the sidebar buttons become 48dp
- *   rounded targets;
+ *   cells wrap (the Errors message column was off screen);
  * - phone width: a filter box's suggestion list becomes the width of the screen, under its own
  *   input, instead of hanging off the right edge with its entries cut off;
- * - phone width on a dashboard page: the sidebar buttons stop being pinned over the page (see the
- *   block at the end of [script]);
  * - type: the device's own sans and monospace, as in the rest of the app;
  * - the sidebar closes itself after one of its links is followed (it stayed open over the page).
  *
@@ -136,15 +140,20 @@ object FavaTheme {
             // Controls at the app's control radius.
             append("button:not(.unset):not(.round),.button,input,select,textarea{border-radius:10px;}")
 
+            // Reports already has a native top bar. Fava's logo, "ledger › report" breadcrumb,
+            // reload button and its floating hamburger/+ row all repeat or compete with that
+            // bar, so hide them and leave Fava's header as the filter row alone. The hamburger
+            // still exists in the DOM (hidden) because the app's two-rule mark clicks it via
+            // TOGGLE_SIDEBAR to slide the sidebar in; hiding it does not disable its click.
+            append(
+                "header>svg,header>h1,header>button.reload-page,header>.spacer," +
+                    ".aside-buttons{display:none!important;}",
+            )
+            append("header>.flex-row{flex:1 1 100%;min-width:0;}")
+
             // Phone width: Fava's own breakpoint.
             append("@media (width<=767px){")
-            append("header{padding-left:64px;}")
-            append(".aside-buttons{padding:4px 0 0 6px;gap:6px;}")
-            append(
-                ".aside-buttons>*{width:48px;height:48px;border-radius:12px;border:none;" +
-                    "display:flex;align-items:center;justify-content:center;" +
-                    "background-color:${scheme.surfaceContainerHigh.css()};color:${scheme.onSurface.css()};}",
-            )
+            append("header{padding:8px 12px;}")
             append("aside{box-shadow:4px 0 16px ${scheme.scrim.css()}40;}")
             append("article table{display:block;max-width:100%;overflow-x:auto;}")
             append("article td:not(.num){white-space:normal;word-break:break-word;}")
@@ -163,32 +172,6 @@ object FavaTheme {
                     "top:auto;bottom:auto;overflow:auto;max-height:50vh;}",
             )
             append("header ul[role=\"listbox\"] li{white-space:normal;word-break:break-word;}")
-            append("}")
-
-            // Dashboard pages (the fava-dashboards extension), phone width.
-            //
-            // Fava pins `.aside-buttons` to the top-left corner with `position:fixed`, so on a
-            // dashboard the two buttons sit on top of the panel titles and the first sub-tab for
-            // the whole scroll. They become ordinary flow content at the top-right of the header
-            // instead: still reachable, but they scroll away with the header instead of covering
-            // the page. The header's own left padding (which existed to clear them) goes with it.
-            //
-            // The filter row is left alone: it wraps to two lines at phone width, which is what the
-            // app's bundled Fava already does and works (a single scrolling row would hide the last
-            // box). Nothing here targets it.
-            //
-            // `body:has(#favaDashboardsApp)` rather than a class set from the script: Fava routes
-            // on the client, so a class set at page load would go stale after a navigation.
-            append("@media (width<=767px){")
-            append("body:has(#favaDashboardsApp) .aside-buttons{position:absolute;top:6px;right:8px;left:auto;padding:0;flex-direction:row;gap:6px;}")
-            // 44px, not the 48px the other phone pages use: at 48 the title row and the filter
-            // row below it move (measured on a 390px viewport), and this pair has to fit inside
-            // a header row that is only ~40px tall without covering the filter boxes.
-            append("body:has(#favaDashboardsApp) .aside-buttons>*{width:44px;height:44px;border-radius:10px;}")
-            // Only the title row has to clear the buttons; the filter row below it keeps the
-            // full width.
-            append("body:has(#favaDashboardsApp) header{padding-left:16px;}")
-            append("body:has(#favaDashboardsApp) header h1{padding-right:106px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}")
             append("}")
         }
 
@@ -245,6 +228,20 @@ object FavaTheme {
             "var a=document.querySelector('article');" +
             "if(a&&!a.innerText.trim())return true;}" +
             "return false;}catch(e){return false;}})()"
+
+    /**
+     * Clicks Fava's own sidebar toggle, the button its header hides on Reports.
+     *
+     * Fava's `AsideWithButton` keeps the open state in the component and toggles both the
+     * drawer and its overlay from that button's click handler, so a programmatic click is the
+     * same action the button itself took -- no bridge, no page-side API, and it also closes
+     * the drawer when it is already open. Runs through `evaluateJavascript` only.
+     */
+    const val TOGGLE_SIDEBAR =
+        "(function(){try{" +
+            "var button=document.querySelector('.aside-buttons > button');" +
+            "if(!button)return false;" +
+            "button.click();return true;}catch(e){return false;}})()"
 
     private fun StringBuilder.variable(name: String, colour: Color) {
         append("--").append(name).append(':').append(colour.css()).append(';')

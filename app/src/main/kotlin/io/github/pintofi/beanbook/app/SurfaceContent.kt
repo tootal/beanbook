@@ -132,6 +132,8 @@ internal fun SurfaceContent(
     onEngineUnreachable: () -> Unit = {},
     /** The ledger is in balance again: Home stamps it. */
     stamped: Boolean = false,
+    /** Lets the Reports top bar toggle Fava's sidebar inside the WebView. */
+    reportsSidebar: io.github.pintofi.beanbook.app.web.ReportsSidebarHandle? = null,
 ) {
     val padding = androidx.compose.foundation.layout.PaddingValues(0.dp)
     // The ledger as the shared filter sees it, for the three screens that obey it. The entry open on
@@ -616,6 +618,7 @@ QuickAddScreen(
                             onExternalLink = onOpenExternally,
                             httpAuth = remoteReports.auth,
                             onLoadProblem = { problem = it },
+                            sidebarHandle = reportsSidebar,
                         )
                     }
                 } else if (serving == null) {
@@ -701,6 +704,7 @@ QuickAddScreen(
                             // The local server stopped answering: its process is gone. A new
                             // one is started instead of leaving the browser's error page up.
                             onLoadProblem = { onEngineUnreachable() },
+                            sidebarHandle = reportsSidebar,
                         )
                     }
                     val workingReports: @Composable () -> Unit = {

@@ -622,6 +622,7 @@
     <string name="nav_reports">报表</string>
     <string name="nav_more">更多</string>
     <string name="nav_switch_ledger_cd">切换账本，当前打开：%1$s</string>
+    <string name="nav_reports_menu_cd">打开报表菜单</string>
     <string name="nav_close_entry_cd">关闭记账表单</string>
     <string name="nav_back_to_more_cd">返回“更多”</string>
     <string name="nav_add_entry_cd">记一笔</string>
