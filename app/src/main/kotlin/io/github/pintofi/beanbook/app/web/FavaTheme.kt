@@ -25,6 +25,8 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerColours
  * - phone width: tables scroll inside their own box instead of pushing the page sideways, text
  *   cells wrap (the Errors message column was off screen), and the sidebar buttons become 48dp
  *   rounded targets;
+ * - phone width: a filter box's suggestion list becomes the width of the screen, under its own
+ *   input, instead of hanging off the right edge with its entries cut off;
  * - phone width on a dashboard page: the sidebar buttons stop being pinned over the page (see the
  *   block at the end of [script]);
  * - type: the device's own sans and monospace, as in the rest of the app;
@@ -147,6 +149,20 @@ object FavaTheme {
             append("article table{display:block;max-width:100%;overflow-x:auto;}")
             append("article td:not(.num){white-space:normal;word-break:break-word;}")
             append("article pre{white-space:pre-wrap;word-break:break-word;}")
+            // The filter boxes' suggestion lists are anchored to their own box and sized by
+            // their longest entry, so on a phone they ran off the right edge of the screen
+            // (measured: a 462px list hanging off a box that starts at x=142, the account names
+            // cut off with no way to reach them). Making the box static hands the list to the
+            // page, `left/right:8px` makes it the width of the screen, and `top:auto` leaves it
+            // exactly where it would have been: under its own input. Long entries wrap instead
+            // of being clipped, and a long list scrolls inside itself rather than running off
+            // the bottom (the keyboard is up while one of these is open).
+            append("header span:has(>input[role=\"combobox\"]){position:static;}")
+            append(
+                "header ul[role=\"listbox\"]{left:8px;right:8px;width:auto;max-width:none;" +
+                    "top:auto;bottom:auto;overflow:auto;max-height:50vh;}",
+            )
+            append("header ul[role=\"listbox\"] li{white-space:normal;word-break:break-word;}")
             append("}")
 
             // Dashboard pages (the fava-dashboards extension), phone width.
@@ -165,11 +181,14 @@ object FavaTheme {
             // on the client, so a class set at page load would go stale after a navigation.
             append("@media (width<=767px){")
             append("body:has(#favaDashboardsApp) .aside-buttons{position:absolute;top:6px;right:8px;left:auto;padding:0;flex-direction:row;gap:6px;}")
-            append("body:has(#favaDashboardsApp) .aside-buttons>*{width:36px;height:36px;border-radius:10px;}")
+            // 44px, not the 48px the other phone pages use: at 48 the title row and the filter
+            // row below it move (measured on a 390px viewport), and this pair has to fit inside
+            // a header row that is only ~40px tall without covering the filter boxes.
+            append("body:has(#favaDashboardsApp) .aside-buttons>*{width:44px;height:44px;border-radius:10px;}")
             // Only the title row has to clear the buttons; the filter row below it keeps the
             // full width.
             append("body:has(#favaDashboardsApp) header{padding-left:16px;}")
-            append("body:has(#favaDashboardsApp) header h1{padding-right:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}")
+            append("body:has(#favaDashboardsApp) header h1{padding-right:106px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}")
             append("}")
         }
 
