@@ -2314,4 +2314,5 @@
     <string name="update_unusable_title">GitHub has releases, but none this app can install.</string>
     <string name="update_unusable_detail">A build is recognised by a vc and its number standing alone in the file name or the tag. Publish the APK with the build number in its name.</string>
     <string name="update_keep_working">Downloading the update</string>
+    <string name="update_resuming">The connection dropped. Trying again (attempt %1$d of %2$d).</string>
 </resources>

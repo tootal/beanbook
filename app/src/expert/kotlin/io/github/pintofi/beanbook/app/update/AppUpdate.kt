@@ -15,10 +15,14 @@ import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import io.github.pintofi.beanbook.core.data.update.AppRelease
 import io.github.pintofi.beanbook.core.data.update.AppReleases
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -59,75 +63,150 @@ class AppUpdate(private val context: Context) {
      * A file already in the cache from an earlier attempt is used when it is the file the
      * release describes, so a second look at the same version costs nothing.
      *
-     * @param onProgress bytes read so far and the total, called on the IO dispatcher.
+     * A build is a hundred and sixty megabytes over a phone's connection, and that connection
+     * drops. So [fetch] is tried several times, and every attempt after the first asks for the
+     * bytes that are still missing instead of starting over; what has been read stays in a
+     * `.part` file until the whole file has been checked, so even closing the app and coming
+     * back costs only the bytes that had not arrived. A drop is not reported as a failure until
+     * the attempts are used up.
+     *
+     * @param onProgress bytes read so far, the total, and which attempt this is.
      */
     suspend fun download(
         release: AppRelease,
-        onProgress: (Long, Long) -> Unit = { _, _ -> },
+        onProgress: (read: Long, total: Long, attempt: Int) -> Unit = { _, _, _ -> },
     ): Result = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(dir, "beanbook-${release.versionCode}.apk")
         if (target.isFile && describes(target, release)) {
-            onProgress(target.length(), target.length())
+            onProgress(target.length(), target.length(), 1)
             return@withContext Result.Ready(target)
         }
         target.delete()
-        val partial = File(dir, "beanbook-${release.versionCode}.apk.part").apply { delete() }
+        val partial = File(dir, "beanbook-${release.versionCode}.apk.part")
 
-        val downloaded = runCatching {
-            val connection = open(release.url)
-            try {
-                val total = connection.contentLengthLong.takeIf { it > 0 } ?: release.size
-                connection.inputStream.use { input ->
-                    partial.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var read = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            read += count
-                            onProgress(read, total)
-                        }
+        var attempt = 0
+        var fromNothing = false
+        var failure: Throwable? = null
+        while (true) {
+            attempt++
+            if (fromNothing) {
+                // A resume that stitched the wrong tail is worse than no resume at all.
+                partial.delete()
+                fromNothing = false
+            }
+            val have = when {
+                !partial.isFile -> 0L
+                // More bytes than the release has: this is not a prefix of the file being fetched.
+                release.size > 0 && partial.length() > release.size -> {
+                    partial.delete()
+                    0L
+                }
+                else -> partial.length()
+            }
+            // Everything the release describes is already on disk: nothing to fetch, only to check.
+            val complete = release.size > 0 && have == release.size
+            failure = if (complete) {
+                null
+            } else {
+                runCatching { fetch(release, partial, have, attempt, onProgress) }.exceptionOrNull()
+            }
+            // A cancelled scope is not a failed download, and must not be retried.
+            if (failure is CancellationException) throw failure
+            if (failure == null) {
+                if (!describes(partial, release)) {
+                    if (attempt < MAX_ATTEMPTS) {
+                        fromNothing = true
+                        continue
+                    }
+                    partial.delete()
+                    return@withContext Result.Failed(
+                        if (release.size > 0 && partial.length() != release.size) {
+                            Strings.get(R.string.update_bad_size)
+                        } else {
+                            Strings.get(R.string.update_bad_digest)
+                        },
+                    )
+                }
+                if (!signedLikeThisApp(partial)) {
+                    partial.delete()
+                    return@withContext Result.Failed(Strings.get(R.string.update_bad_signature))
+                }
+                if (!partial.renameTo(target)) {
+                    partial.delete()
+                    return@withContext Result.Failed(Strings.get(R.string.update_no_room))
+                }
+                // One build at a time: an older download left behind is hundreds of megabytes of nothing.
+                dir.listFiles()?.forEach { other ->
+                    if (other != target && other.name.startsWith("beanbook-")) runCatching { other.delete() }
+                }
+                return@withContext Result.Ready(target)
+            }
+            // A refused host or an unreadable answer will not become readable by asking again.
+            if (failure !is IOException || attempt >= MAX_ATTEMPTS) break
+            delay(BACKOFF_MILLIS * attempt)
+        }
+        Result.Failed(
+            Strings.get(
+                R.string.update_download_failed,
+                failure.message ?: Strings.get(R.string.update_no_connection),
+            ),
+        )
+    }
+
+    /**
+     * One attempt at the bytes of [release] that [partial] does not have yet.
+     *
+     * The redirect chain is walked again on every attempt: the address the CDN hands out is
+     * signed and short-lived, so a connection that dropped cannot be resumed with an address
+     * that has since expired.
+     *
+     * @param have how many bytes [partial] already holds.
+     */
+    private fun fetch(
+        release: AppRelease,
+        partial: File,
+        have: Long,
+        attempt: Int,
+        onProgress: (Long, Long, Int) -> Unit,
+    ) {
+        val connection = open(release.url, resumeFrom = have)
+        try {
+            val code = connection.responseCode
+            if (have > 0 && code == HttpURLConnection.HTTP_PARTIAL && !answersFrom(connection, have)) {
+                // A range that starts somewhere else is not a prefix of this file either, and
+                // writing it over what is on disk would only produce a file that checks as wrong.
+                partial.delete()
+                throw IOException("the server answered a range that does not continue this file")
+            }
+            // A server that ignores the range and sends the whole file is not wrong, but the bytes
+            // on disk are then not a prefix of what it sends, so they cannot be kept.
+            val from = if (have > 0 && code == HttpURLConnection.HTTP_PARTIAL) have else 0L
+            val remaining = connection.contentLengthLong
+            val total = if (remaining > 0) from + remaining else release.size
+            connection.inputStream.use { input ->
+                FileOutputStream(partial, from > 0).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read = from
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        read += count
+                        onProgress(read, total, attempt)
                     }
                 }
-            } finally {
-                connection.disconnect()
             }
+        } finally {
+            connection.disconnect()
         }
-        if (downloaded.isFailure) {
-            partial.delete()
-            return@withContext Result.Failed(
-                Strings.get(
-                    R.string.update_download_failed,
-                    downloaded.exceptionOrNull()?.message ?: Strings.get(R.string.update_no_connection),
-                ),
-            )
-        }
+    }
 
-        if (!describes(partial, release)) {
-            partial.delete()
-            return@withContext Result.Failed(
-                if (release.size > 0 && partial.length() != release.size) {
-                    Strings.get(R.string.update_bad_size)
-                } else {
-                    Strings.get(R.string.update_bad_digest)
-                },
-            )
-        }
-        if (!signedLikeThisApp(partial)) {
-            partial.delete()
-            return@withContext Result.Failed(Strings.get(R.string.update_bad_signature))
-        }
-        if (!partial.renameTo(target)) {
-            partial.delete()
-            return@withContext Result.Failed(Strings.get(R.string.update_no_room))
-        }
-        // One build at a time: an older download left behind is hundreds of megabytes of nothing.
-        dir.listFiles()?.forEach { other ->
-            if (other != target && other.name.startsWith("beanbook-")) runCatching { other.delete() }
-        }
-        Result.Ready(target)
+    /** Whether the answer really continues from [have] rather than from the beginning. */
+    private fun answersFrom(connection: HttpURLConnection, have: Long): Boolean {
+        if (connection.responseCode != HttpURLConnection.HTTP_PARTIAL) return false
+        val range = connection.getHeaderField("Content-Range") ?: return false
+        return range.trim().startsWith("bytes $have-")
     }
 
     /** Whether [file] is the build [release] describes: its size, and its digest where one was published. */
@@ -199,8 +278,10 @@ class AppUpdate(private val context: Context) {
      * `HttpURLConnection` follows a redirect without saying where it went, and a release is a
      * public page anybody can write: the address a hop lands on is checked against the hosts a
      * build may come from, and a hop that leaves them fails rather than being followed.
+     *
+     * @param resumeFrom how many bytes are already on disk, or 0 for a whole file.
      */
-    private fun open(url: String): HttpURLConnection {
+    private fun open(url: String, resumeFrom: Long = 0L): HttpURLConnection {
         var current = url
         repeat(MAX_REDIRECTS) {
             check(AppReleases.httpsGitHub(current)) { Strings.get(R.string.update_bad_host) }
@@ -210,6 +291,9 @@ class AppUpdate(private val context: Context) {
             connection.readTimeout = 60_000
             connection.setRequestProperty("User-Agent", USER_AGENT)
             connection.setRequestProperty("Accept", "application/octet-stream")
+            // Asked on every hop: a redirect does not answer with bytes, and the last hop is the
+            // one that has to honour it.
+            if (resumeFrom > 0) connection.setRequestProperty("Range", "bytes=$resumeFrom-")
             val code = connection.responseCode
             if (code !in 300..399) return connection
             val location = connection.getHeaderField("Location")
@@ -243,6 +327,12 @@ class AppUpdate(private val context: Context) {
         const val INSTALL_RESULT = "io.github.pintofi.beanbook.app.INSTALL_RESULT"
 
         const val USER_AGENT = "Beanbook"
+
+        /** How many times a download is tried before it is reported as failed. */
+        const val MAX_ATTEMPTS = 5
+
+        /** The wait before attempt N+1 is N times this: a drop is usually a moment, not an hour. */
+        private const val BACKOFF_MILLIS = 1_500L
 
         private const val MAX_REDIRECTS = 5
         private const val TAG = "AppUpdate"

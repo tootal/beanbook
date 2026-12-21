@@ -47,7 +47,7 @@ private sealed interface UpdateState {
 
     data class Available(val release: AppRelease) : UpdateState
 
-    data class Downloading(val release: AppRelease, val read: Long, val total: Long) : UpdateState
+    data class Downloading(val release: AppRelease, val read: Long, val total: Long, val attempt: Int) : UpdateState
 
     data class Ready(val release: AppRelease, val apk: File) : UpdateState
 
@@ -116,7 +116,7 @@ internal fun UpdateEntry() {
         )
         is UpdateState.Downloading -> stringResource(
             R.string.update_downloading,
-            megabytes(current.read),
+            readSoFar(current.read),
             megabytes(current.total),
         )
         is UpdateState.Ready -> stringResource(R.string.update_ready)
@@ -155,6 +155,13 @@ internal fun UpdateEntry() {
                         0f
                     }
                     LedgerProgressRule(progress = { fraction })
+                    if (current.attempt > 1) {
+                        Text(
+                            stringResource(R.string.update_resuming, current.attempt, AppUpdate.MAX_ATTEMPTS),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 note?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
@@ -172,7 +179,7 @@ internal fun UpdateEntry() {
                             onClick = {
                                 scope.launch {
                                     note = null
-                                    state = UpdateState.Downloading(current.release, 0, current.release.size)
+                                    state = UpdateState.Downloading(current.release, 0, current.release.size, 1)
                                     // A build is hundreds of megabytes: the app is kept alive the
                                     // way a plugin install is, so leaving it does not stop the download.
                                     val result = KeepWorking.around(
@@ -180,8 +187,8 @@ internal fun UpdateEntry() {
                                         what = Strings.get(R.string.update_keep_working),
                                         onUnprotected = { note = KeepWorking.KEEP_OPEN },
                                     ) {
-                                        updater.download(current.release) { read, total ->
-                                            state = UpdateState.Downloading(current.release, read, total)
+                                        updater.download(current.release) { read, total, attempt ->
+                                            state = UpdateState.Downloading(current.release, read, total, attempt)
                                         }
                                     }
                                     state = when (result) {
@@ -264,6 +271,10 @@ private suspend fun askGitHub(installed: Long, abi: String?): Result<AppOffer> =
 /** The size as a screen reads it; a release that said nothing reads as nothing. */
 private fun megabytes(bytes: Long): String =
     if (bytes <= 0) Strings.get(R.string.update_unknown_size) else Strings.get(R.string.update_size_mb, bytes / 1_048_576.0)
+
+/** What has arrived so far, which is a size even when nothing has: "an unknown size" is for the total. */
+private fun readSoFar(bytes: Long): String =
+    Strings.get(R.string.update_size_mb, maxOf(bytes, 0L) / 1_048_576.0)
 
 /** At most [limit] bytes of the stream; API 29 has no readNBytes. */
 private fun InputStream.readBytesUpTo(limit: Int): ByteArray {

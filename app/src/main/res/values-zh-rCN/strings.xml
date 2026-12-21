@@ -2233,4 +2233,5 @@
     <string name="update_unusable_title">GitHub 上有发布，但没有一个是本应用能安装的。</string>
     <string name="update_unusable_detail">本应用靠文件名或标签里独立出现的 vc 加构建号来识别构建。发布 APK 时请把构建号写进文件名。</string>
     <string name="update_keep_working">正在下载更新</string>
+    <string name="update_resuming">连接中断，正在自动重试（第 %1$d 次，共 %2$d 次）。</string>
 </resources>
