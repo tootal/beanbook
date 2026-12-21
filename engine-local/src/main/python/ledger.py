@@ -207,6 +207,9 @@ def _fava_options(entries: Any) -> dict[str, str]:
         "invert_income_liabilities_equity",
         "currency_column",
         "indent",
+        # The default page tells the Reports tab whether its landing route is a Fava
+        # extension that failed to load, so it can explain the missing plugin instead of 404.
+        "default_page",
     }
     found: dict[str, str] = {}
     for entry in entries:

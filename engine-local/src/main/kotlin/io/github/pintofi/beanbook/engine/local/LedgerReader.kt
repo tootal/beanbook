@@ -208,6 +208,8 @@ class LedgerReader(
         extensionHealth = root.optJSONObject("extension_health").let { health ->
             health?.keys()?.asSequence()?.associateWith { health.optStringOrNull(it) }.orEmpty()
         },
+        defaultPage = root.optJSONObject("fava_options")?.optStringOrNull("default_page")
+            ?.trim()?.takeIf { it.isNotEmpty() },
         plugins = root.optJSONArray("plugins").map {
             LedgerPlugin(it.getString("name"), it.optStringOrNull("config"))
         },

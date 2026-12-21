@@ -68,6 +68,10 @@ The Play edition installs no extra packages. A plugin that needs one names the m
   loads with no plugins, and nothing is deleted. Turn safe mode off after you remove or fix the plugin.
 - **An update does not load.** Use **Go back to the earlier copy** (a plugin) or **Go back to the earlier
   packages**.
+- **A report page needs a plugin that is missing.** Reports says which plugin the ledger needs, with
+  **Install** on the Expert edition and **Open Plugins** on both. If a ledger synced from GitHub
+  declares `"requiredPlugins": ["fava-dashboards"]` in `.beanbook-sync.json`, the same reminder appears
+  above reports until the plugin is installed and loads.
 - **Scripts.** A script has a time limit and can be cancelled. See [scripts](scripts.md).
 
 If a plugin or an extension you rely on is not listed, a report of what you tried helps: see

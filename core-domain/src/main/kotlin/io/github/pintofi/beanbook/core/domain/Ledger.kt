@@ -71,6 +71,12 @@ data class LedgerSnapshot(
      * it can. Fava shows a failed extension only on its own Errors page.
      */
     val extensionHealth: Map<String, String?> = emptyMap(),
+    /**
+     * The ledger's `default-page` Fava option, trimmed to a relative path, when it sets one.
+     * Reports reads this to tell that its landing page is an extension route and name the
+     * plugin to install, instead of opening a route Fava never mounted and getting a 404.
+     */
+    val defaultPage: String? = null,
     /** A fingerprint of the files' content this was read from; a filter answer must carry the same one. */
     val inputHash: String? = null,
 ) {

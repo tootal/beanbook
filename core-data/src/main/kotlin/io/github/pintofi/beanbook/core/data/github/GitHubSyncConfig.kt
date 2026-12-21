@@ -12,6 +12,8 @@ data class RepoSyncConfig(
     val skipIncludes: List<String>? = null,
     val skipPlugins: List<String>? = null,
     val pythonDirs: List<String>? = null,
+    /** Catalogue ids or Python module names a synced ledger needs, such as `fava-dashboards`. */
+    val requiredPlugins: List<String>? = null,
 )
 
 /** Configuration for incremental one-way sync from a GitHub repository into app-private storage. */
@@ -24,6 +26,11 @@ data class GitHubSyncConfig(
     val skipIncludes: List<String> = emptyList(),
     val skipPlugins: List<String> = emptyList(),
     val pythonDirs: List<String> = emptyList(),
+    /**
+     * Plugins the synced ledger depends on, declared in the repository's `.beanbook-sync.json`.
+     * Each token is a catalogue id (`fava-dashboards`) or a Python module name (`fava_dashboards`).
+     */
+    val requiredPlugins: List<String> = emptyList(),
 ) {
     /** Validates fields and returns `(owner, repoName)` or throws [IllegalArgumentException]. */
     fun validatedOwnerAndRepo(): Pair<String, String> {
@@ -69,6 +76,7 @@ data class GitHubSyncConfig(
             skipIncludes = repoConfig.skipIncludes ?: skipIncludes,
             skipPlugins = repoConfig.skipPlugins ?: skipPlugins,
             pythonDirs = repoConfig.pythonDirs ?: pythonDirs,
+            requiredPlugins = repoConfig.requiredPlugins ?: requiredPlugins,
         )
     }
 
@@ -112,6 +120,7 @@ data class GitHubSyncConfig(
                 skipIncludes = optionalStringList("skipIncludes"),
                 skipPlugins = optionalStringList("skipPlugins"),
                 pythonDirs = optionalStringList("pythonDirs"),
+                requiredPlugins = optionalStringList("requiredPlugins"),
             )
         }
 

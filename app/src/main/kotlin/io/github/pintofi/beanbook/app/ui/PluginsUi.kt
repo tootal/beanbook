@@ -23,4 +23,6 @@ data class PluginsUi(
     val onSetEnabled: (String, Boolean) -> Unit,
     val onRemove: (String) -> Unit,
     val onSetSafeMode: (Boolean) -> Unit,
+    /** Plugins the synced ledger's `.beanbook-sync.json` declares it needs, by id or module. */
+    val requiredPlugins: List<String> = emptyList(),
 )

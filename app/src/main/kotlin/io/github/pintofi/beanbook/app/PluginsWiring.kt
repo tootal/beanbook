@@ -18,6 +18,7 @@ internal fun MainActivity.pluginsUi(
     scriptOutcome: ScriptOutcome?,
     scriptMessage: String?,
     savedScripts: List<SavedScript>,
+    requiredPlugins: List<String> = emptyList(),
 ) = PluginsUi(
     rows = rows,
     safeMode = safeMode,
@@ -35,4 +36,5 @@ internal fun MainActivity.pluginsUi(
     onSetEnabled = { id, on -> app.pluginsState.setEnabled(id, on) },
     onRemove = { app.pluginsState.remove(it) },
     onSetSafeMode = { app.pluginsState.setSafeMode(it) },
+    requiredPlugins = requiredPlugins,
 )

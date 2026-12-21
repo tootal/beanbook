@@ -98,6 +98,9 @@ fun GitHubSyncScreen(
     var pythonDirsText by remember(cfg.pythonDirs) {
         mutableStateOf(cfg.pythonDirs.joinToString(", "))
     }
+    var requiredPluginsText by remember(cfg.requiredPlugins) {
+        mutableStateOf(cfg.requiredPlugins.joinToString(", "))
+    }
     var tokenInput by remember { mutableStateOf("") }
     var showToken by remember { mutableStateOf(false) }
 
@@ -110,6 +113,7 @@ fun GitHubSyncScreen(
         skipIncludes = GitHubSyncConfig.parseList(skipIncludesText),
         skipPlugins = GitHubSyncConfig.parseList(skipPluginsText),
         pythonDirs = GitHubSyncConfig.parseList(pythonDirsText),
+        requiredPlugins = GitHubSyncConfig.parseList(requiredPluginsText),
     )
 
     LaunchedEffect(configured, cfg.repo, cfg.branch, uiState.lastSyncedTree) {
@@ -304,6 +308,13 @@ fun GitHubSyncScreen(
                                 onValueChange = { pythonDirsText = it },
                                 label = { Text(stringResource(R.string.gh_sync_python_dirs_label)) },
                                 placeholder = { Text("plugins/custom-ext") },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = requiredPluginsText,
+                                onValueChange = { requiredPluginsText = it },
+                                label = { Text(stringResource(R.string.gh_sync_required_plugins_label)) },
+                                placeholder = { Text("fava-dashboards") },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }

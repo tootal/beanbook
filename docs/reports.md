@@ -13,6 +13,7 @@ Reports shows [Fava](https://beancount.github.io/docs/) inside the app: balance 
 - Reports are read-only. To change an entry, use the [Journal](journal.md) or the [entry form](entries.md).
 - Fava runs on the phone for a ledger on the phone. With a [remote server](getting-started.md) it shows that server's reports.
 - A link in a report that leads away from your ledger asks first: "Open this link in your browser?". Nothing outside the ledger loads inside the app.
+- If the ledger's `default-page` is a Fava extension route such as `extension/FavaDashboards/` and that extension is missing or failed to load, Reports names the plugin and offers **Install** or **Open Plugins** instead of showing Fava's 404. A synced repository can also declare `"requiredPlugins": ["fava-dashboards"]` in `.beanbook-sync.json`.
 - Reports need a recent Android System WebView. If the page stays blank, update it from your app store.
 - [Share on Wi-Fi](share-on-wifi.md) shows these reports to a browser on another device.
 

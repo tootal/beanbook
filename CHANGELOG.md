@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.15] - 2026-12-21
+
+### Added
+
+- Reports names a missing or failed Fava extension plugin and offers to install it, instead of showing Fava's 404 page. A synced ledger can declare its plugin needs in `.beanbook-sync.json`'s `requiredPlugins`.
+
 ## [Unreleased]
 
 ### Added

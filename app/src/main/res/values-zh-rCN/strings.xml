@@ -839,6 +839,18 @@
     <string name="report_query">BQL 查询</string>
     <string name="report_errors">账本错误</string>
     <string name="report_describe">%1$s报表</string>
+    <string name="report_plugin_problem_title">报表插件不可用</string>
+    <string name="report_plugin_missing_detail">这个账本的报表页需要插件 %1$s，但还没有安装。请到「更多 → 插件」安装。</string>
+    <string name="report_plugin_failed_detail">%1$s 已安装但加载失败：%2$s</string>
+    <string name="report_plugin_not_loaded_detail">%1$s 已安装，但账本没有加载它。请到「更多 → 插件」检查。</string>
+    <string name="report_plugin_safe_mode_detail">安全模式阻止了 %1$s 加载。关闭安全模式后即可使用该报表。</string>
+    <string name="report_plugin_install">安装 %1$s</string>
+    <string name="report_plugin_installing">正在安装…</string>
+    <string name="report_plugin_open_plugins">打开插件页</string>
+    <string name="report_plugin_use_native">查看损益表</string>
+    <string name="report_plugin_disable_safe_mode">关闭安全模式</string>
+    <string name="report_plugin_declared_title">缺少账本依赖的插件</string>
+    <string name="report_plugin_declared_detail">同步配置声明了 %1$s，但当前尚未就绪。请到「更多 → 插件」安装或修复。</string>
 
     <string name="plugins_added_from_file">从本地文件添加</string>
     <string name="plugins_safe_mode_heading">当插件导致账本无法打开时</string>
@@ -904,6 +916,7 @@
     <string name="gh_sync_skip_includes_label">跳过的 include 行</string>
     <string name="gh_sync_skip_plugins_label">跳过的 plugin 插件名</string>
     <string name="gh_sync_python_dirs_label">仓库 Python 扩展目录（sys.path）</string>
+    <string name="gh_sync_required_plugins_label">依赖的插件</string>
     <string name="gh_sync_filtering_note">若仓库根目录存在 .beanbook-sync.json，同步时将自动读取并应用其中的过滤与扩展配置（手机端只需填仓库、分支与令牌即可）。</string>
     <string name="gh_sync_save_settings">保存设置</string>
     <string name="gh_sync_now">立即同步</string>

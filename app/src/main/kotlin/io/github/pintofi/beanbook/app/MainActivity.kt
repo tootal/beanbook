@@ -712,6 +712,11 @@ class MainActivity : ComponentActivity() {
                         plugins = pluginsUi(
                             app, pluginRows, pluginSafeMode, pluginMessage, packages,
                             scriptRunning, scriptOutcome, scriptMessage, savedScripts,
+                            requiredPlugins = if (gitHubSyncState.config.projectId == activeId) {
+                                gitHubSyncState.config.requiredPlugins
+                            } else {
+                                emptyList()
+                            },
                         ),
                         recoveryNotice = recoveryMessage,
                         onDismissRecovery = { recoveryMessage = null },

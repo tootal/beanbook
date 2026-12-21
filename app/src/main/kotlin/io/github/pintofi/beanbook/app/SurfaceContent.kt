@@ -372,8 +372,9 @@ QuickAddScreen(
                             }
 
                         MoreSection.DEFAULT_REPORT -> {
-                            val hasDashboards = ledger?.extensionHealth
-                                ?.containsKey(io.github.pintofi.beanbook.app.ui.DefaultReport.DASHBOARDS_EXTENSION) == true
+                            val hasDashboards = io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(
+                                ledger?.extensionHealth.orEmpty(),
+                            )
                             io.github.pintofi.beanbook.app.ui.DefaultReportScreen(
                                 selected = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
                                     key = defaultReport,
@@ -633,12 +634,40 @@ QuickAddScreen(
                     // Starts at the chosen report, or at the ledger's own index so Fava serves
                     // whatever the file's default-page option asks for; picking a report from the
                     // list overrides it from then on.
+                    val extensionHealth = ledger?.extensionHealth.orEmpty()
                     val opening = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
                         key = defaultReport,
-                        hasDashboards = ledger?.extensionHealth
-                            ?.containsKey(io.github.pintofi.beanbook.app.ui.DefaultReport.DASHBOARDS_EXTENSION) == true,
+                        hasDashboards = io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(
+                            extensionHealth,
+                        ),
                     )
                     var reportPath by remember(opening) { mutableStateOf(opening.path) }
+                    val catalogue = plugins.packages.catalogue
+                    val pluginCatalogue = io.github.pintofi.beanbook.core.data.PluginCatalogue(catalogue.entries)
+                    val targetPage = reportPath.trim().ifBlank { ledger?.defaultPage.orEmpty().trim() }
+                    val pageProblem = io.github.pintofi.beanbook.app.ui.reportPluginProblem(
+                        page = targetPage,
+                        ledger = ledger,
+                        catalogue = pluginCatalogue,
+                        installed = catalogue.installed,
+                        canInstall = catalogue.canInstall,
+                        safeMode = plugins.safeMode,
+                    )
+                    val requiredProblems = io.github.pintofi.beanbook.app.ui.requiredPluginProblems(
+                        requiredPlugins = plugins.requiredPlugins,
+                        ledger = ledger,
+                        catalogue = pluginCatalogue,
+                        installed = catalogue.installed,
+                        canInstall = catalogue.canInstall,
+                        safeMode = plugins.safeMode,
+                    ).filterNot { candidate -> pageProblem?.samePluginAs(candidate) == true }
+                    val openPlugins: () -> Unit = {
+                        onSelectSurface(Surface.MORE)
+                        onMoreSection(MoreSection.PLUGINS)
+                    }
+                    val installProblem: (io.github.pintofi.beanbook.app.ui.ReportPluginProblem) -> Unit = { problem ->
+                        if (problem.catalogueId != null) catalogue.onInstall(problem.catalogueId)
+                    }
                     // Kept by the app, so returning to Reports finds the report that was open
                     // rather than starting Fava again. Back first returns to the page the
                     // ledger opens on -- its `default-page` Fava option -- then leaves Reports.
@@ -660,6 +689,40 @@ QuickAddScreen(
                             onLoadProblem = { onEngineUnreachable() },
                         )
                     }
+                    val workingReports: @Composable () -> Unit = {
+                        if (requiredProblems.isEmpty()) {
+                            web()
+                        } else {
+                            Column(Modifier.fillMaxSize()) {
+                                io.github.pintofi.beanbook.app.ui.RequiredPluginsBanner(
+                                    problems = requiredProblems,
+                                    plugins = plugins,
+                                    onInstall = installProblem,
+                                    onOpenPlugins = openPlugins,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                                androidx.compose.foundation.layout.Box(
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                ) { web() }
+                            }
+                        }
+                    }
+                    val reportBody: @Composable () -> Unit = if (pageProblem != null) {
+                        val problem = pageProblem
+                        val notice: @Composable () -> Unit = {
+                            io.github.pintofi.beanbook.app.ui.ReportPluginProblemNotice(
+                                problem = problem,
+                                plugins = plugins,
+                                onInstall = { installProblem(problem) },
+                                onOpenPlugins = openPlugins,
+                                modifier = Modifier.fillMaxSize(),
+                                onOpenNativeReport = { reportPath = ReportPath.INCOME_STATEMENT.path },
+                            )
+                        }
+                        notice
+                    } else {
+                        workingReports
+                    }
                     if (twoPane) {
                         // docs/ux.md section 7: on an expanded window the Fava WebView gets the wider
                         // pane, with the report list beside it.
@@ -670,12 +733,12 @@ QuickAddScreen(
                             selected = selectedReport,
                             onSelect = { reportPath = it.path },
                             modifier = Modifier.fillMaxSize().padding(padding),
-                            report = web,
+                            report = reportBody,
                         )
                     } else {
                         androidx.compose.foundation.layout.Box(
                             Modifier.fillMaxSize().padding(padding),
-                        ) { web() }
+                        ) { reportBody() }
                     }
                 }
             }

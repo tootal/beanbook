@@ -33,6 +33,7 @@ class GitHubSyncSettings(private val stateDir: File) {
             skipIncludes = obj.stringList("skipIncludes"),
             skipPlugins = obj.stringList("skipPlugins"),
             pythonDirs = obj.stringList("pythonDirs"),
+            requiredPlugins = obj.stringList("requiredPlugins"),
         )
     }
 
@@ -47,6 +48,7 @@ class GitHubSyncSettings(private val stateDir: File) {
             "skipIncludes" to Json.arr(config.skipIncludes.map(Json.Companion::of)),
             "skipPlugins" to Json.arr(config.skipPlugins.map(Json.Companion::of)),
             "pythonDirs" to Json.arr(config.pythonDirs.map(Json.Companion::of)),
+            "requiredPlugins" to Json.arr(config.requiredPlugins.map(Json.Companion::of)),
         ).write()
         val tmp = File(stateDir, "${configFile.name}.tmp")
         FileOutputStream(tmp).use { out ->
