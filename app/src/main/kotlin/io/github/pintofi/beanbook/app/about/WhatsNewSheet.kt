@@ -86,11 +86,16 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import io.github.pintofi.beanbook.app.Strings
 
-/** The changelog bundled with this edition, up to the installed version; empty if it cannot be read. */
-internal fun loadWhatsNew(context: Context): List<WhatsNewRelease> = runCatching {
-    val text = context.assets.open("whats-new/CHANGELOG.md").bufferedReader().use { it.readText() }
-    WhatsNew.parse(text, upTo = BuildConfig.VERSION_NAME, expert = EditionFacts.NAME == "Expert")
-}.getOrDefault(emptyList())
+/** The changelog bundled with this edition in the app's language, up to the installed version; empty if unreadable. */
+internal fun loadWhatsNew(context: Context): List<WhatsNewRelease> {
+    val languageTag = context.resources.configuration.locales[0].toLanguageTag()
+    val preferred = WhatsNew.changelogAsset(languageTag)
+    fun read(asset: String): List<WhatsNewRelease>? = runCatching {
+        val text = context.assets.open(asset).bufferedReader().use { it.readText() }
+        WhatsNew.parse(text, upTo = BuildConfig.VERSION_NAME, expert = EditionFacts.NAME == "Expert")
+    }.getOrNull()
+    return read(preferred) ?: (if (preferred != WhatsNew.CHANGELOG_ASSET) read(WhatsNew.CHANGELOG_ASSET) else null).orEmpty()
+}
 
 /**
  * What changed, in a sheet from the bottom of the screen like the Filters sheet.
@@ -335,9 +340,9 @@ private fun groupIcon(title: String) = when (title) {
 /**
  * The kind of change as the screen reads it.
  *
- * The changelog is one file and it is written in English, so its headings arrive as "Added" and
- * "Fixed" whatever the app's language is. The icons are chosen from those headings; the words a
- * person reads are not.
+ * The changelog is written in English and translated in its own file with the same English
+ * headings, so they arrive as "Added" and "Fixed" whatever the app's language is. The icons are
+ * chosen from those headings; the words a person reads are not.
  */
 @Composable
 private fun kindLabel(title: String): String = when (title) {
@@ -394,9 +399,10 @@ private fun styled(entry: String): AnnotatedString {
     return remember(entry, code, label, expertBadge) {
         buildAnnotatedString {
             var rest = entry
-            if (rest.startsWith(WhatsNew.EXPERT_PREFIX)) {
+            val expertBody = WhatsNew.stripExpertPrefix(rest)
+            if (expertBody != null) {
                 withStyle(label) { append(expertBadge + "  ") }
-                rest = rest.removePrefix(WhatsNew.EXPERT_PREFIX).trim()
+                rest = expertBody
             }
             val marks = Regex("""\*\*(.+?)\*\*|`(.+?)`""")
             var at = 0

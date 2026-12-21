@@ -57,6 +57,7 @@ $apk = "app\build\outputs\apk\expert\release\app-expert-arm64-v8a-release-unsign
 ## 注意
 
 - **release 与 debug 是两个独立应用**：release 的包名是 `io.github.pintofi.beanbook.expert`（无 `.debug` 后缀），与调试版 `…expert.debug` 可以并存，互不覆盖，数据也不互通。切换安装等于全新空数据。
+- **更新日志中英双语**：`CHANGELOG.md` 保持英文为源，`CHANGELOG.zh-CN.md` 是对应中文翻译；两者版本号、日期、分组（`Added/Changed/Fixed/...` 标题保留英文）和条目数必须一致，`WhatsNewTest` 会校验。应用按当前语言选择资产：中文取 `CHANGELOG.zh-CN.md`，其他语言取 `CHANGELOG.md`，中文资产缺失时回退英文。新增日志条目时两份都要加；仅专家版条目在英文以 `Expert edition:`、中文以 `专家版：` 开头。
 - 关于页版本行会标明构建类型（`BuildConfig.DEBUG` → 中文「调试版 / 正式版」，英文「Debug / Release」），收到包后可在「更多 → 关于」核对。
 - 体积参考（1.0.11 / 构建 121）：release arm64 unsigned 90,032,391 字节，签名后 90,056,686 字节，7z zip 最高压缩后 52,617,567 字节（约 50.18 MB）。
 

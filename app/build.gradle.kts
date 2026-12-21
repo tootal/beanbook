@@ -25,12 +25,13 @@ val copyCatalogueToAssets = tasks.register<Copy>("copyCatalogueToAssets") {
 fun registerChangelogCopy(edition: String, withExpertEntries: Boolean) =
     tasks.register<Copy>("copyChangelogToAssets${edition.replaceFirstChar { it.uppercase() }}") {
         from(rootProject.layout.projectDirectory.file("CHANGELOG.md"))
+        from(rootProject.layout.projectDirectory.file("CHANGELOG.zh-CN.md"))
         into(layout.buildDirectory.dir("generated/changelogAssets/$edition/whats-new"))
         val linkDefinition = Regex("""^\[[^\]]+]:\s+https?://.*""")
         filter { line: String ->
             when {
                 linkDefinition.matches(line) -> null
-                !withExpertEntries && line.startsWith("- Expert edition:") -> null
+                !withExpertEntries && (line.startsWith("- Expert edition:") || line.startsWith("- 专家版：")) -> null
                 else -> line
             }
         }
@@ -106,8 +107,8 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 13
-        versionName = "1.0.12"
+        versionCode = 14
+        versionName = "1.0.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

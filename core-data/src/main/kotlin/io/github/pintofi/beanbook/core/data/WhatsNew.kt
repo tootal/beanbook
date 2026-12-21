@@ -13,13 +13,35 @@ data class WhatsNewRelease(val version: String, val date: String?, val groups: L
  * with the references to pull requests and issues taken out, since the sheet opens nothing and works with no
  * network.
  *
- * The text is CHANGELOG.md itself, copied into the app when it is built, so there is nothing to keep in step by
- * hand. `[Unreleased]` is skipped, so a debug build does not announce work that has not shipped.
+ * The text is CHANGELOG.md itself (and its Chinese translation CHANGELOG.zh-CN.md), copied into the app when
+ * it is built, so there is nothing to keep in step by hand. `[Unreleased]` is skipped, so a debug build does not
+ * announce work that has not shipped.
  */
 object WhatsNew {
 
     /** Entries that only the Expert edition has start with this, and the Play build is made without them. */
     const val EXPERT_PREFIX = "Expert edition:"
+
+    /** The same marker in the Chinese changelog. */
+    const val EXPERT_PREFIX_ZH = "专家版："
+
+    private val EXPERT_PREFIXES = listOf(EXPERT_PREFIX, EXPERT_PREFIX_ZH)
+
+    const val CHANGELOG_ASSET = "whats-new/CHANGELOG.md"
+    const val CHANGELOG_ASSET_ZH_CN = "whats-new/CHANGELOG.zh-CN.md"
+
+    /** The bundled changelog asset for a BCP-47 language tag; Chinese locales get the translated file. */
+    fun changelogAsset(languageTag: String): String =
+        if (languageTag.startsWith("zh", ignoreCase = true)) CHANGELOG_ASSET_ZH_CN else CHANGELOG_ASSET
+
+    /** Whether [entry] starts with an Expert-only marker in either language. */
+    fun isExpertOnly(entry: String): Boolean = EXPERT_PREFIXES.any { entry.startsWith(it) }
+
+    /** The entry without its Expert-only marker, or null when it is not Expert-only. */
+    fun stripExpertPrefix(entry: String): String? {
+        val prefix = EXPERT_PREFIXES.firstOrNull { entry.startsWith(it) } ?: return null
+        return entry.removePrefix(prefix).trim()
+    }
 
     private val RELEASE = Regex("""^##\s+\[(\d+\.\d+\.\d+)](?:\s+-\s+(\d{4}-\d{2}-\d{2}))?.*$""")
     private val GROUP = Regex("""^###\s+(.+?)\s*$""")
@@ -77,7 +99,7 @@ object WhatsNew {
         fun closeGroup() {
             val title = group
             if (title != null) {
-                val kept = entries.map(::clean).filter { it.isNotEmpty() && (expert || !it.startsWith(EXPERT_PREFIX)) }
+                val kept = entries.map(::clean).filter { it.isNotEmpty() && (expert || !isExpertOnly(it)) }
                 if (kept.isNotEmpty()) groups += WhatsNewGroup(title, kept)
             }
             group = null

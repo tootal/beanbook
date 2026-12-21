@@ -78,6 +78,46 @@ class WhatsNewTest {
         assertFalse(play.any { it.contains("Expert") })
     }
 
+    @Test fun `expert only entries with the Chinese marker stay in for expert and go for play`() {
+        val text = """
+            ## [1.0.2] - 2026-10-25
+
+            ### Added
+            - 专家版：仅专家版可见。
+            - 普通条目。
+        """.trimIndent()
+        val expert = WhatsNew.parse(text, "1.0.2", expert = true).first().groups.single().entries
+        val play = WhatsNew.parse(text, "1.0.2", expert = false).first().groups.single().entries
+
+        assertEquals(listOf("专家版：仅专家版可见。", "普通条目。"), expert)
+        assertEquals(listOf("普通条目。"), play)
+        assertEquals("仅专家版可见。", WhatsNew.stripExpertPrefix(expert.first()))
+        assertNull(WhatsNew.stripExpertPrefix("普通条目。"))
+    }
+
+    @Test fun `the changelog asset follows the language tag`() {
+        assertEquals(WhatsNew.CHANGELOG_ASSET_ZH_CN, WhatsNew.changelogAsset("zh-CN"))
+        assertEquals(WhatsNew.CHANGELOG_ASSET_ZH_CN, WhatsNew.changelogAsset("zh-Hans-CN"))
+        assertEquals(WhatsNew.CHANGELOG_ASSET, WhatsNew.changelogAsset("en-US"))
+        assertEquals(WhatsNew.CHANGELOG_ASSET, WhatsNew.changelogAsset("fr-FR"))
+    }
+
+    @Test fun `the Chinese changelog covers every release with the same shape`() {
+        val en = WhatsNew.parse(File("../CHANGELOG.md").readText(), upTo = "99.0.0", expert = true)
+        val zh = WhatsNew.parse(File("../CHANGELOG.zh-CN.md").readText(), upTo = "99.0.0", expert = true)
+
+        assertEquals(en.map { it.version }, zh.map { it.version })
+        en.zip(zh).forEach { (e, z) ->
+            assertEquals(e.date, z.date, "date of ${e.version}")
+            assertEquals(e.groups.map { it.title }, z.groups.map { it.title }, "groups of ${e.version}")
+            assertEquals(
+                e.groups.map { it.entries.size },
+                z.groups.map { it.entries.size },
+                "entry counts of ${e.version}",
+            )
+        }
+    }
+
     @Test fun `versions compare by number not by text`() {
         assertTrue(WhatsNew.compare("1.0.10", "1.0.9") > 0)
         assertEquals(0, WhatsNew.compare("1.2.0", "1.2.0"))
@@ -85,19 +125,21 @@ class WhatsNewTest {
     }
 
     @Test fun `the real changelog parses to a release with entries for every version it lists`() {
-        val text = File("../CHANGELOG.md").readText()
-        val releases = WhatsNew.parse(text, upTo = "99.0.0", expert = true)
+        for (path in listOf("../CHANGELOG.md", "../CHANGELOG.zh-CN.md")) {
+            val text = File(path).readText()
+            val releases = WhatsNew.parse(text, upTo = "99.0.0", expert = true)
 
-        assertTrue(releases.size >= 7, "found ${releases.size}")
-        releases.forEach { release ->
-            assertTrue(release.groups.isNotEmpty(), release.version)
-            release.groups.flatMap { it.entries }.forEach {
-                assertFalse(it.contains("[#"), "a reference is left in: $it")
-                assertFalse(it.contains("](http"), "a link is left in: $it")
+            assertTrue(releases.size >= 7, "found ${releases.size} in $path")
+            releases.forEach { release ->
+                assertTrue(release.groups.isNotEmpty(), release.version)
+                release.groups.flatMap { it.entries }.forEach {
+                    assertFalse(it.contains("[#"), "a reference is left in: $it")
+                    assertFalse(it.contains("](http"), "a link is left in: $it")
+                }
             }
+            val versions = releases.map { it.version }
+            assertEquals(versions.sortedWith { a, b -> WhatsNew.compare(b, a) }, versions)
         }
-        val versions = releases.map { it.version }
-        assertEquals(versions.sortedWith { a, b -> WhatsNew.compare(b, a) }, versions)
     }
 }
 

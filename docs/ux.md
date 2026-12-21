@@ -262,10 +262,11 @@ top of More. Never a modal interruption mid-task, and never a dark pattern.
 ## 11. What's new
 
 After an update, the first time Home is shown, a sheet from the bottom of the screen lists what changed:
-the newest release open, older ones folded, each as a version and a date. The text is `CHANGELOG.md`,
+the newest release open, older ones folded, each as a version and a date. The text is `CHANGELOG.md`, or its Chinese translation `CHANGELOG.zh-CN.md` when the app is in Chinese,
 copied into the app when it is built, with the references to pull requests and issues taken out, so
-the sheet shows no link and needs no network. The Play build is made without the entries that begin
-"Expert edition:", and the Expert build shows them with an "Expert" label.
+the sheet shows no link and needs no network. Both files follow the app's current language and fall
+back to English if the translated file cannot be read. The Play build is made without the entries that begin
+"Expert edition:" or "专家版：", and the Expert build shows them with an "Expert" label.
 
 It shows once for each version and is closed by Close, the scrim, a swipe down or Back. It is only ever
 hosted by Home, which is composed only when it is the page in front and no entry is being added, so it
