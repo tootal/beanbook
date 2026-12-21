@@ -1,5 +1,9 @@
 package io.github.pintofi.beanbook.app.ui.onboarding
 
+import io.github.pintofi.beanbook.app.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +61,8 @@ internal fun SetupPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val backLabel = stringResource(R.string.setup_back_cd)
+    val stepLabel = stringResource(R.string.setup_step_of, step, SETUP_STEPS)
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, end = 8.dp),
@@ -64,11 +70,11 @@ internal fun SetupPage(
         ) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.semantics { contentDescription = "Back" },
+                modifier = Modifier.semantics { contentDescription = backLabel },
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Step $step of $SETUP_STEPS",
+                    stringResource(R.string.setup_step_of, step, SETUP_STEPS),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -114,11 +120,12 @@ internal fun SetupPage(
 internal fun StepRules(step: Int) {
     val done = MaterialTheme.colorScheme.primary
     val todo = MaterialTheme.colorScheme.outlineVariant
+    val stepLabel = stringResource(R.string.setup_step_of, step, SETUP_STEPS)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Measure.gutter)
-            .semantics { stateDescription = "Step $step of $SETUP_STEPS" },
+            .semantics { stateDescription = stepLabel },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         repeat(2) {

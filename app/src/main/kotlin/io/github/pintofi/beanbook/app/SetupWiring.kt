@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 private fun MainActivity.createLedger(app: BeancountApplication, draft: SetupDraft) {
     val setup = app.newLedgerSetup
     lifecycleScope.launch {
-        setup.creating(Creation.Working("Writing the files and having Beancount read them"))
+        setup.creating(Creation.Working(Strings.get(R.string.setup_working_writing)))
         val blueprint = draft.toBlueprint(LocalDate.now(), NewLedgerSetup.commodityNames(draft.currencies))
         app.projectsState.createFromBlueprint(blueprint)
             .onSuccess { id ->
@@ -84,7 +84,7 @@ internal fun MainActivity.afterImport(app: BeancountApplication, id: String) {
     val setup = app.newLedgerSetup
     val title = app.projectsState.projects.value.firstOrNull { it.id == id }?.title ?: id
     setup.go(SetupStep.FINISH)
-    val summary = "Imported $title. Nothing in the files was changed, and your originals are untouched."
+    val summary = Strings.get(R.string.setup_imported_summary, title)
     setup.finished(id, summary, imported = true)
     readFacts(app, id)
 }
@@ -118,7 +118,7 @@ internal fun remoteNote(
     status: io.github.pintofi.beanbook.core.engine.EngineStatus,
     message: String?,
 ): String? = if (status is io.github.pintofi.beanbook.core.engine.EngineStatus.Serving) {
-    "Connected to ${app.remoteState.savedAddress}."
+    Strings.get(R.string.setup_connected_to, app.remoteState.savedAddress)
 } else {
     message
 }
@@ -131,7 +131,7 @@ internal fun MainActivity.noteNotificationAnswer(granted: Boolean) {
 /** What the Finish page says when creating failed: Beancount's complaint in words, or the plain reason. */
 private fun failureWords(failure: Throwable): String = when (failure) {
     is io.github.pintofi.beanbook.core.data.BlueprintRejected -> SetupFailure.explain(failure.errors)
-    else -> failure.message ?: "The ledger could not be created."
+    else -> failure.message ?: Strings.get(R.string.setup_ledger_not_created)
 }
 
 /**

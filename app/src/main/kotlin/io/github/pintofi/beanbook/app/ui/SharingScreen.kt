@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Key
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Share on Wi-Fi: open this phone's Reports from a browser on another device.
@@ -111,7 +112,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
 
         // While sharing, the address is the subject of the page: large, selectable, first.
         (status as? SharingStatus.On)?.let { current ->
-            FolioHeading("Open this address on the other device")
+            FolioHeading(stringResource(R.string.sharing_open_address_heading))
             FolioGroup {
                 item {
                     FolioBody {
@@ -123,13 +124,13 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                                 ),
                             )
                         }
-                        StatusLine("Sharing. Stops when you tap Stop sharing, or from the notification.")
+                        StatusLine(stringResource(R.string.sharing_status))
                     }
                 }
             }
         }
 
-        FolioHeading("Sign-in")
+        FolioHeading(stringResource(R.string.sharing_signin_heading))
         FolioGroup {
             item {
                 if (editing) {
@@ -164,7 +165,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                             },
                             enabled = !saving && username.isNotBlank() && password.length >= MIN_PASSWORD,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (saving) "Saving…" else "Save sign-in") }
+                        ) { Text(if (saving) stringResource(R.string.sharing_saving) else stringResource(R.string.sharing_save_signin)) }
                         if (savedName != null) {
                             OutlinedButton(onClick = { editing = false; password = "" }) { Text(
                                 stringResource(R.string.cancel),
@@ -173,7 +174,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                     }
                 } else {
                     FolioRow(
-                        title = "Signs in as $savedName",
+                        title = stringResource(R.string.sharing_signs_in_as, savedName.orEmpty()),
                         detail = stringResource(R.string.sharing_password_kept),
                         icon = Icons.Outlined.Key,
                     ) {
@@ -182,7 +183,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                                 sharing.stop()
                                 editing = true
                             },
-                            modifier = Modifier.semantics { contentDescription = "Change the username and password" },
+                            modifier = Modifier.semantics { contentDescription = Strings.get(R.string.sharing_change_credentials_cd) },
                         ) { Text(stringResource(R.string.change)) }
                     }
                 }
@@ -190,13 +191,13 @@ fun SharingScreen(modifier: Modifier = Modifier) {
         }
 
         if (status is SharingStatus.Off || status is SharingStatus.Failed) {
-            FolioHeading("Access")
+            FolioHeading(stringResource(R.string.sharing_access_heading))
             FolioGroup {
                 item {
                     AccessChoice(
                         selected = access == ShareAccess.READ_ONLY,
                         title = stringResource(R.string.read_only),
-                        detail = "The other device can look and search. Nothing can be changed from it.",
+                        detail = stringResource(R.string.sharing_access_detail),
                         onSelect = { access = ShareAccess.READ_ONLY },
                     )
                 }
@@ -217,7 +218,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text(stringResource(R.string.stop_sharing)) }
             SharingStatus.Starting ->
-                StatusLine("Starting to share…", modifier = Modifier.padding(horizontal = Measure.indent))
+                StatusLine(stringResource(R.string.sharing_starting), modifier = Modifier.padding(horizontal = Measure.indent))
             is SharingStatus.Failed -> {
                 Notice(NoticeTone.PROBLEM) { Text(current.reason, style = MaterialTheme.typography.bodyMedium) }
                 Button(

@@ -62,6 +62,7 @@ import io.github.pintofi.beanbook.core.domain.shownAfter
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The captured pages for a last look before they are filed: swipe through them, turn, crop,
@@ -83,7 +84,7 @@ fun PageReviewScreen(
     review: PageReviewActions,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
-    backLabel: String = "Finish editing the pages",
+    backLabel: String = stringResource(R.string.review_finish_editing),
     /** Back, when it is not the same as finishing: in the scanner it returns to the camera. */
     onBack: () -> Unit = onDone,
     /** Takes a new photograph of the page at this index; null where there is no camera to open. */
@@ -133,7 +134,7 @@ fun PageReviewScreen(
             if (message != null) {
                 val result = snackbar.showSnackbar(
                     message = message,
-                    actionLabel = if (offer != null) "Undo" else null,
+                    actionLabel = if (offer != null) Strings.get(R.string.review_undo) else null,
                     duration = SnackbarDuration.Long,
                 )
                 if (result == SnackbarResult.ActionPerformed && offer != null) {
@@ -188,7 +189,7 @@ fun PageReviewScreen(
         )
     }
 
-    val title = if (pages.isEmpty) "Review" else "Page ${shown + 1} of ${pages.size}"
+    val title = if (pages.isEmpty) Strings.get(R.string.review_title) else Strings.get(R.string.review_page_of, shown + 1, pages.size)
     val titleUnderBar = LocalDensity.current.fontScale >= LARGE_FONT
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -203,9 +204,9 @@ fun PageReviewScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = { edit(PageEdit.Remove(shown), "Page ${shown + 1} removed.") },
+                        onClick = { edit(PageEdit.Remove(shown), Strings.get(R.string.review_page_removed, shown + 1)) },
                         enabled = !pages.isEmpty,
-                        modifier = Modifier.semantics { contentDescription = "Remove page ${shown + 1}" },
+                        modifier = Modifier.semantics { contentDescription = Strings.get(R.string.review_remove_page_cd, shown + 1) },
                     ) { Icon(Icons.Filled.Delete, contentDescription = null) }
                     // Moving a page is in words, in a menu, as well as by dragging on the strip: the
                     // arrows that used to sit under the page read as "next page".
@@ -213,21 +214,21 @@ fun PageReviewScreen(
                         IconButton(
                             onClick = { menu = true },
                             enabled = !pages.isEmpty,
-                            modifier = Modifier.semantics { contentDescription = "More actions for these pages" },
+                            modifier = Modifier.semantics { contentDescription = Strings.get(R.string.review_more_actions_cd) },
                         ) { Icon(Icons.Filled.MoreVert, contentDescription = null) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Move page ${shown + 1} earlier") },
+                                text = { Text(Strings.get(R.string.review_move_earlier, shown + 1)) },
                                 enabled = shown > 0,
                                 onClick = { menu = false; edit(PageEdit.Move(shown, shown - 1)) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Move page ${shown + 1} later") },
+                                text = { Text(Strings.get(R.string.review_move_later, shown + 1)) },
                                 enabled = shown < pages.size - 1,
                                 onClick = { menu = false; edit(PageEdit.Move(shown, shown + 1)) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Page size: ${pages.pageSize.label()}") },
+                                text = { Text(Strings.get(R.string.review_page_size, pages.pageSize.label())) },
                                 onClick = { menu = false; choosingSize = true },
                             )
                         }
@@ -283,7 +284,7 @@ private fun EmptyReview(onDone: () -> Unit, onAddPage: (() -> Unit)?) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "No pages left.",
+            stringResource(R.string.review_no_pages),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
@@ -319,7 +320,7 @@ private fun ReviewBody(
             onRestyle = { onEdit(PageEdit.Restyle(shown, it), null) },
             onRestyleAll = {
                 val style = pages.pages[shown].style
-                onEdit(PageEdit.RestyleAll(style), "Every page is now ${style.label()}.")
+                onEdit(PageEdit.RestyleAll(style), Strings.get(R.string.review_every_page_style, style.label()))
             },
         )
         PageTools(
@@ -341,7 +342,7 @@ private fun ReviewBody(
         ) {
             onAddPage?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.add_page)) } }
             Button(onClick = onDone) {
-                Text(if (pages.size == 1) "Finish with 1 page" else "Finish with ${pages.size} pages")
+                Text(if (pages.size == 1) stringResource(R.string.review_finish_one) else stringResource(R.string.review_finish_many, pages.size))
             }
         }
     }

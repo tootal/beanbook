@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.about
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import io.github.pintofi.beanbook.app.MoreSection
 import io.github.pintofi.beanbook.app.Surface
 
@@ -58,7 +61,7 @@ internal data class HelpLink(val url: String, val topic: String)
 internal fun helpLink(surface: Surface, section: MoreSection?, adding: Boolean): HelpLink? {
     val url = helpUrl(surface, section, adding) ?: return null
     val topic = when {
-        adding -> "the entry form"
+        adding -> Strings.get(R.string.help_topic_entry_form)
         surface == Surface.MORE && section != null -> section.label
         else -> surface.label
     }

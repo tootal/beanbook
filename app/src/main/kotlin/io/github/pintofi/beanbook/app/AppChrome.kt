@@ -67,6 +67,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.remember
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 // The smaller pieces the shell is built from: the rail and top bar, the banners, and the
 // states a surface falls back to. Split out of MainActivity.kt; see LedgerApp.kt.
 /**
@@ -129,7 +131,7 @@ internal fun LedgerTopBar(
     /** The form is open on an entry already in the file. */
     editing: Boolean = false,
     /** Whether the rule beside the name says "in balance" ([ledgerHealthy]). */
-    healthy: Boolean = health?.contains("no errors") == true,
+    healthy: Boolean = health?.contains(Strings.get(R.string.health_no_errors)) == true,
     /** The guide page for what is on screen, or null where there is none. */
     help: io.github.pintofi.beanbook.app.about.HelpLink? = null,
     /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
@@ -529,23 +531,21 @@ internal fun ledgerHealthText(status: EngineStatus, ledger: LedgerSnapshot?): St
 }
 
 internal fun ledgerHealth(status: EngineStatus, ledger: LedgerSnapshot?): String? = when {
-    ledger == null && status is EngineStatus.Failed -> "Could not read the ledger"
-    ledger == null -> "Loading…"
+    ledger == null && status is EngineStatus.Failed -> Strings.get(R.string.chrome_could_not_read)
+    ledger == null -> Strings.get(R.string.chrome_loading)
     else -> listOfNotNull(
         // Beancount calls every directive an entry, so the total included each open and balance line. The
         // Journal lists transactions, and that is what people count.
-        ledger.entryCounts["Transaction"].let { n -> if (n == 1) "1 transaction" else "${n ?: 0} transactions" },
+        ledger.entryCounts["Transaction"].let { n -> Strings.quantity(R.plurals.health_transactions, n ?: 0, n ?: 0) },
         when (ledger.errors.size) {
-            0 -> "no errors"
-            1 -> "1 error"
-            else -> "${ledger.errors.size} errors"
+            0 -> Strings.get(R.string.health_no_errors)
+            else -> Strings.quantity(R.plurals.health_errors, ledger.errors.size, ledger.errors.size)
         },
         // A report extension that does not import is not in Beancount's list, so the count
         // above was one short of Fava's Errors page (found in a device audit).
         when (ledger.extensionFailures) {
             0 -> null
-            1 -> "1 extension failed"
-            else -> "${ledger.extensionFailures} extensions failed"
+            else -> Strings.quantity(R.plurals.health_extensions_failed, ledger.extensionFailures, ledger.extensionFailures)
         },
     ).joinToString(" · ")
 }
@@ -681,7 +681,7 @@ internal fun MoreMenu(
                                 },
                                 opens = true,
                                 onClick = { onOpen(entry) },
-                                describe = "$title. ${descriptions[entry].orEmpty()}",
+                                describe = stringResource(R.string.chrome_nav_cd, title, descriptions[entry].orEmpty()),
                             )
                         }
                     }

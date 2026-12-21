@@ -54,6 +54,7 @@ import io.github.pintofi.beanbook.core.domain.PageStyle
 import java.io.File
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import io.github.pintofi.beanbook.app.Strings
 
 /** The pages one at a time, swiped between, each pinch-zoomable and drawn as it will be filed. */
 @Composable
@@ -88,7 +89,7 @@ internal fun ReviewPager(
                     (if (pages.pageSize == PageSize.AS_SCANNED) bitmap else onSheet(bitmap, pages.pageSize))
                         .asImageBitmap()
                 }
-                ZoomablePage(bitmap = image, description = "Page ${index + 1}", modifier = Modifier.padding(8.dp))
+                ZoomablePage(bitmap = image, description = stringResource(R.string.documents_page_n, index + 1), modifier = Modifier.padding(8.dp))
             }
         }
     }
@@ -146,7 +147,7 @@ internal fun StyleSection(
                 onClick = { onRestyle(option) },
                 label = { Text(option.label()) },
                 modifier = Modifier.semantics {
-                    contentDescription = "Render page ${shown + 1} in ${option.label()}"
+                    contentDescription = Strings.get(R.string.review_render_page_cd, shown + 1, option.label())
                     role = Role.RadioButton
                 },
             )
@@ -154,7 +155,7 @@ internal fun StyleSection(
     }
     if (pages.pages[shown].automaticStyle) {
         Text(
-            "Chosen automatically",
+            stringResource(R.string.review_chosen_automatically),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
@@ -164,7 +165,7 @@ internal fun StyleSection(
         onClick = onRestyleAll,
         enabled = pages.size > 1 && differs,
         modifier = Modifier.padding(horizontal = 16.dp)
-            .semantics { contentDescription = "Render every page in ${style.label()}" },
+            .semantics { contentDescription = Strings.get(R.string.review_render_every_cd, style.label()) },
     ) { Text(stringResource(R.string.use_for_all_pages)) }
 }
 
@@ -180,20 +181,20 @@ internal fun PageTools(
         HorizontalFloatingToolbar(expanded = true) {
             IconButton(
                 onClick = { onTurn(false) },
-                modifier = Modifier.semantics { contentDescription = "Turn page ${shown + 1} anticlockwise" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.review_turn_anticlockwise_cd, shown + 1) },
             ) { Icon(Icons.Filled.RotateLeft, contentDescription = null) }
             IconButton(
                 onClick = { onTurn(true) },
-                modifier = Modifier.semantics { contentDescription = "Turn page ${shown + 1} clockwise" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.review_turn_clockwise_cd, shown + 1) },
             ) { Icon(Icons.Filled.RotateRight, contentDescription = null) }
             IconButton(
                 onClick = onCrop,
-                modifier = Modifier.semantics { contentDescription = "Set the corners of page ${shown + 1}" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.review_set_corners_cd, shown + 1) },
             ) { Icon(Icons.Filled.Crop, contentDescription = null) }
             onRetake?.let {
                 IconButton(
                     onClick = it,
-                    modifier = Modifier.semantics { contentDescription = "Retake page ${shown + 1}" },
+                    modifier = Modifier.semantics { contentDescription = Strings.get(R.string.review_retake_cd, shown + 1) },
                 ) { Icon(Icons.Filled.CameraAlt, contentDescription = null) }
             }
         }
@@ -241,10 +242,10 @@ internal fun ReviewStrip(
                         )
                         .semantics {
                             customActions = listOfNotNull(
-                                androidx.compose.ui.semantics.CustomAccessibilityAction("Move page earlier") {
+                                androidx.compose.ui.semantics.CustomAccessibilityAction(Strings.get(R.string.scanner_move_earlier)) {
                                     onMove(index, index - 1); true
                                 }.takeIf { index > 0 },
-                                androidx.compose.ui.semantics.CustomAccessibilityAction("Move page later") {
+                                androidx.compose.ui.semantics.CustomAccessibilityAction(Strings.get(R.string.scanner_move_later)) {
                                     onMove(index, index + 1); true
                                 }.takeIf { index < pages.size - 1 },
                             )
@@ -252,7 +253,7 @@ internal fun ReviewStrip(
                 ) {
                     PageThumbnail(
                         file = fileFor(page.source),
-                        label = "Page ${index + 1}",
+                        label = stringResource(R.string.documents_page_n, index + 1),
                         size = THUMBNAIL.dp,
                         page = page,
                     )

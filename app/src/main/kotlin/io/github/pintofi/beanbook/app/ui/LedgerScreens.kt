@@ -76,6 +76,7 @@ import io.github.pintofi.beanbook.core.domain.JournalErrors
 import io.github.pintofi.beanbook.core.domain.LedgerError
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import androidx.compose.ui.graphics.graphicsLayer
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The native surfaces: the account balances list and the journal
@@ -214,9 +215,9 @@ internal fun PostingLotText(
         modifier = modifier.fillMaxWidth().semantics {
             contentDescription = buildString {
                 posting.cost?.let {
-                    append("held at ").append(it.amount.accessibleDescription(format))
-                    it.date?.let { date -> append(", acquired ").append(date) }
-                    it.label?.let { label -> append(", lot ").append(label) }
+                    append(Strings.get(R.string.ledger_held_at)).append(" ").append(it.amount.accessibleDescription(format))
+                    it.date?.let { date -> append(Strings.get(R.string.ledger_acquired)).append(" ").append(date) }
+                    it.label?.let { label -> append(Strings.get(R.string.ledger_lot)).append(" ").append(label) }
                 }
                 posting.price?.let {
                     if (isNotEmpty()) append("; ")
@@ -340,7 +341,7 @@ fun JournalScreen(
         Valuation.COST to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.COST]!!),
         Valuation.VALUE to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.VALUE]!!),
     )
-    BasisChoice(describe = { amountBasisCd[it] ?: "Show amounts ${it.label}" })
+    BasisChoice(describe = { amountBasisCd[it] ?: Strings.get(R.string.ledger_show_amounts_cd, it.label) })
     }
 
     if (confirmingDelete) {
@@ -384,7 +385,7 @@ fun JournalScreen(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
                     modifier = Modifier.semantics {
-                        contentDescription = if (count == 1) "Delete this entry" else "Delete these $count entries"
+                        contentDescription = if (count == 1) Strings.get(R.string.ledger_delete_entry_cd) else Strings.get(R.string.ledger_delete_entries_cd, count)
                     },
                 ) { Text(stringResource(R.string.delete)) }
             },
@@ -533,7 +534,7 @@ internal fun entrySummary(
     format: io.github.pintofi.beanbook.core.domain.LedgerFormat,
 ): String = listOfNotNull(
     entry.date,
-    entry.description.ifBlank { NO_DESCRIPTION },
+    entry.description.ifBlank { noDescription() },
     entry.postings.firstNotNullOfOrNull { it.amount }?.let { format.format(it) },
 ).joinToString(" · ")
 
@@ -592,14 +593,14 @@ private fun JournalRow(
             .semantics(mergeDescendants = true) {
                 this.selected = selected
                 contentDescription = buildString {
-                    append(entry.date).append(", ").append(entry.description.ifBlank { NO_DESCRIPTION })
+                    append(entry.date).append(", ").append(entry.description.ifBlank { noDescription() })
                     // Said only when it is not the ordinary case, so a page of cleared entries
                     // is not "cleared" read twenty times.
                     if (mark == LedgerMark.PENDING || mark == LedgerMark.FLAGGED) {
                         append(". ").append(describeFlag(entry.flag))
                     }
                     if (errors.isNotEmpty()) {
-                        append(if (errors.size == 1) ". Has an error: " else ". Has errors: ")
+                        append(if (errors.size == 1) Strings.get(R.string.ledger_has_error) else Strings.get(R.string.ledger_has_errors)).append(" ")
                         append(errors.joinToString(". ") { it.message })
                     }
                 }
@@ -643,7 +644,7 @@ private fun JournalRow(
             }
             // The same words the entry page uses when there are none (device audit 2026-10-10).
             Text(
-                entry.description.ifBlank { NO_DESCRIPTION },
+                entry.description.ifBlank { noDescription() },
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (entry.description.isBlank()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -733,7 +734,7 @@ private fun JournalRow(
                                             text = unitsText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.semantics { contentDescription = "units $unitsText" },
+                                            modifier = Modifier.semantics { contentDescription = Strings.get(R.string.ledger_units_cd, unitsText) },
                                         )
                                     }
                                 }
@@ -782,7 +783,7 @@ fun ErrorBanner(errors: List<LedgerError>, modifier: Modifier = Modifier) {
             .padding(horizontal = Measure.indent, vertical = Measure.gap)
             .semantics {
                 contentDescription = if (expanded) {
-                    "$count. Showing the first ${minOf(errors.size, 5)}."
+                    Strings.get(R.string.ledger_showing_first, count, minOf(errors.size, 5))
                 } else {
                     "$count."
                 }

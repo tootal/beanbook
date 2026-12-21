@@ -70,6 +70,8 @@ import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.app.about.helpLink
 import io.github.pintofi.beanbook.core.engine.EngineStatus
 import androidx.compose.foundation.background
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 // The app shell: the destinations, and the scaffold that holds them.
 //
 // Split out of MainActivity.kt, which had grown to 2088 lines holding an activity and every
@@ -664,7 +666,7 @@ internal fun LedgerApp(
                         // The form would start from this entry and the kept one would be written over unseen.
                         android.widget.Toast.makeText(
                             context,
-                            "An entry you kept is waiting. Finish or discard it, then enter this one again.",
+                            Strings.get(R.string.app_entry_waiting),
                             android.widget.Toast.LENGTH_LONG,
                         ).show()
                     } else {
@@ -686,7 +688,7 @@ internal fun LedgerApp(
                 entryDraft = entryDraft,
                 sharedInto = (
                     if (remote.status is EngineStatus.Serving) {
-                        "the ledger on ${remote.savedAddress ?: "your server"}"
+                        Strings.get(R.string.app_ledger_on_server, remote.savedAddress ?: Strings.get(R.string.app_your_server))
                     } else {
                         projects.firstOrNull { it.id == activeProjectId }?.title ?: ledger?.title
                     }

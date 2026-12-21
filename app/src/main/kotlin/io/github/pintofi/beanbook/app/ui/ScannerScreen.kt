@@ -93,6 +93,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The scanner, filling the screen.
@@ -233,7 +234,7 @@ fun ScannerScreen(
             tries += 1
         }
         chosenTarget = ScanTarget.Append
-        notice = "Page ${retaking.index + 1} retaken."
+        notice = Strings.get(R.string.scanner_page_retaken, retaking.index + 1)
         previewing = retaking.index
     }
 
@@ -496,7 +497,7 @@ fun ScannerScreen(
                 // mapped from the screen onto the camera's own buffer by the viewfinder.
                 modifier = Modifier
                     .fillMaxSize()
-                    .semantics { contentDescription = "Camera viewfinder" }
+                    .semantics { contentDescription = Strings.get(R.string.scanner_viewfinder_cd) }
                     .pointerInput(camera, request) {
                     detectTapGestures { position ->
                         val control = camera?.cameraControl ?: return@detectTapGestures
@@ -638,7 +639,7 @@ fun ScannerScreen(
             ) {
                 IconButton(
                     onClick = { leaveOrReturn() },
-                    modifier = Modifier.semantics { contentDescription = "Leave the scanner" },
+                    modifier = Modifier.semantics { contentDescription = Strings.get(R.string.scanner_leave_cd) },
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
@@ -648,7 +649,7 @@ fun ScannerScreen(
                 }
                 if (target is ScanTarget.Replace) {
                     Text(
-                        "Retake page ${target.index + 1}",
+                        Strings.get(R.string.scanner_retake_page_cd, target.index + 1),
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -666,9 +667,9 @@ fun ScannerScreen(
                 },
                 modifier = Modifier.semantics {
                     contentDescription = when (flash) {
-                        ImageCapture.FLASH_MODE_OFF -> "Flash is off"
-                        ImageCapture.FLASH_MODE_ON -> "Flash is on"
-                        else -> "Flash is automatic"
+                        ImageCapture.FLASH_MODE_OFF -> Strings.get(R.string.scanner_flash_off)
+                        ImageCapture.FLASH_MODE_ON -> Strings.get(R.string.scanner_flash_on)
+                        else -> Strings.get(R.string.scanner_flash_auto)
                     }
                 },
             ) {
@@ -688,7 +689,7 @@ fun ScannerScreen(
                     camera?.cameraControl?.enableTorch(torch)
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = if (torch) "Turn the light off" else "Turn the light on"
+                    contentDescription = if (torch) Strings.get(R.string.scanner_light_off_cd) else Strings.get(R.string.scanner_light_on_cd)
                 },
             ) {
                 // A lamp, not a flash: two struck-through bolts side by side said nothing
@@ -703,9 +704,9 @@ fun ScannerScreen(
                 onClick = { autoCapture = !autoCapture },
                 modifier = Modifier.semantics {
                     contentDescription = if (autoCapture) {
-                        "Stop shooting pages automatically"
+                        Strings.get(R.string.scanner_stop_auto_cd)
                     } else {
-                        "Shoot a page as soon as it is in frame"
+                        Strings.get(R.string.scanner_shoot_auto_cd)
                     }
                 },
             ) {
@@ -719,9 +720,9 @@ fun ScannerScreen(
                     onClick = { autoCrop = !autoCrop },
                     modifier = Modifier.semantics {
                         contentDescription = if (autoCrop) {
-                            "Crop to the page automatically is on"
+                            Strings.get(R.string.scanner_crop_auto_on_cd)
                         } else {
-                            "Keep the whole photo is on"
+                            Strings.get(R.string.scanner_keep_whole_on_cd)
                         }
                     },
                 ) {
@@ -735,7 +736,7 @@ fun ScannerScreen(
                     IconButton(
                         onClick = { photoMenu = true },
                         modifier = Modifier.semantics {
-                            contentDescription = "Photo size: ${shownSize?.label}"
+                            contentDescription = Strings.get(R.string.scanner_photo_size_cd, shownSize?.label)
                         },
                     ) { Icon(Icons.Filled.PhotoSizeSelectLarge, contentDescription = null, tint = Color.White) }
                     androidx.compose.material3.DropdownMenu(
@@ -749,7 +750,7 @@ fun ScannerScreen(
                                         size.key == shownSize?.key -> " (selected)"
                                         else -> ""
                                     }
-                                    val default = if (size.key == defaultSize?.key) " · default" else ""
+                                    val default = if (size.key == defaultSize?.key) " · " + Strings.get(R.string.scanner_default) else ""
                                     Text(size.label + default + note)
                                 },
                                 onClick = {
@@ -778,12 +779,12 @@ fun ScannerScreen(
                         FilterChip(
                             selected = chosenStyle == option?.name,
                             onClick = { chosenStyle = option?.name },
-                            label = { Text(option?.label() ?: "Automatic") },
+                            label = { Text(option?.label() ?: Strings.get(R.string.scanner_automatic)) },
                             modifier = Modifier.semantics {
                                 contentDescription = if (option == null) {
-                                    "Capture pages in the style the scanner chooses"
+                                    Strings.get(R.string.scanner_capture_auto_cd)
                                 } else {
-                                    "Capture pages in ${option.label()}"
+                                    Strings.get(R.string.scanner_capture_style_cd, option.label())
                                 }
                                 role = androidx.compose.ui.semantics.Role.RadioButton
                             },
@@ -838,7 +839,7 @@ fun ScannerScreen(
                     },
                     enabled = !busy,
                     modifier = Modifier.size(56.dp).semantics {
-                        contentDescription = "Add pages from photos on this phone"
+                        contentDescription = Strings.get(R.string.scanner_add_from_photos_cd)
                     },
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White)
@@ -856,7 +857,7 @@ fun ScannerScreen(
                     onClick = { previewing = pages.lastIndex },
                     enabled = pages.isNotEmpty(),
                     modifier = Modifier.size(56.dp).semantics {
-                        contentDescription = "Review the ${pages.size} pages"
+                        contentDescription = Strings.get(R.string.scanner_review_pages_cd, pages.size)
                     },
                 ) {
                     Icon(
@@ -879,7 +880,7 @@ fun ScannerScreen(
             startAt = index,
             review = review,
             onDone = onDone,
-            backLabel = "Back to the camera",
+            backLabel = Strings.get(R.string.scanner_back_to_camera),
             onBack = { previewing = null; notice = null },
             onRetake = { retaking ->
                 chosenTarget = ScanTarget.Replace(retaking, batch.pages[retaking].source)
@@ -892,10 +893,10 @@ fun ScannerScreen(
 }
 
 private fun ScanStyle.label(): String = when (this) {
-    ScanStyle.COLOUR -> "Colour"
-    ScanStyle.DOCUMENT -> "Document"
-    ScanStyle.GREYSCALE -> "Greyscale"
-    ScanStyle.BLACK_AND_WHITE -> "Black and white"
+    ScanStyle.COLOUR -> Strings.get(R.string.page_style_colour)
+    ScanStyle.DOCUMENT -> Strings.get(R.string.page_style_document)
+    ScanStyle.GREYSCALE -> Strings.get(R.string.page_style_greyscale)
+    ScanStyle.BLACK_AND_WHITE -> Strings.get(R.string.page_style_black_and_white)
 }
 
 /** The batch so far, each page drawn as itself rather than named. */
@@ -932,12 +933,12 @@ private fun PageStrip(
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color.DarkGray)
                     .semantics {
-                        contentDescription = "Page ${index + 1}. Hold and drag to move it."
+                        contentDescription = Strings.get(R.string.scanner_page_move_cd, index + 1)
                         customActions = listOfNotNull(
-                            androidx.compose.ui.semantics.CustomAccessibilityAction("Move page earlier") {
+                            androidx.compose.ui.semantics.CustomAccessibilityAction(Strings.get(R.string.scanner_move_earlier)) {
                                 onMovePage(index, index - 1); true
                             }.takeIf { index > 0 },
-                            androidx.compose.ui.semantics.CustomAccessibilityAction("Move page later") {
+                            androidx.compose.ui.semantics.CustomAccessibilityAction(Strings.get(R.string.scanner_move_later)) {
                                 onMovePage(index, index + 1); true
                             }.takeIf { index < pages.size - 1 },
                         )
@@ -966,7 +967,7 @@ private fun PageStrip(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(24.dp)
-                        .semantics { contentDescription = "Remove page ${index + 1}" },
+                        .semantics { contentDescription = Strings.get(R.string.scanner_remove_page_cd, index + 1) },
                 ) {
                     Icon(
                         Icons.Filled.Close,
@@ -1016,9 +1017,9 @@ private fun ShutterButton(
             }
             .semantics {
                 contentDescription = if (auto) {
-                    "Capture this page. Pages are also captured automatically"
+                    Strings.get(R.string.scanner_capture_auto_hint_cd)
                 } else {
-                    "Capture this page"
+                    Strings.get(R.string.scanner_capture_cd)
                 }
             },
         contentAlignment = Alignment.Center,

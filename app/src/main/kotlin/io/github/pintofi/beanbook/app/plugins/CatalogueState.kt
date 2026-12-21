@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The curated plugin catalogue on the Plugins screen: install one, remove one.
@@ -189,14 +191,14 @@ class CatalogueState(
         fun summary(): String {
             val parts = mutableListOf<String>()
             if (found.isNotEmpty()) {
-                parts += "Updates available for " + found.keys.joinToString { names[it] ?: it } + "."
+                parts += Strings.get(R.string.catalogue_updates_available, found.keys.joinToString { names[it] ?: it })
             } else if (failed.isEmpty()) {
-                parts += "Everything checked is up to date."
+                parts += Strings.get(R.string.catalogue_all_up_to_date)
             }
-            if (failed.isNotEmpty()) parts += "Could not check ${failed.joinToString()}."
+            if (failed.isNotEmpty()) parts += Strings.get(R.string.catalogue_could_not_check, failed.joinToString())
             if (unchecked > 0) {
-                parts += "$unchecked ${if (unchecked == 1) "plugin" else "plugins"} " +
-                    "cannot be checked: the app does not know where they came from."
+                parts += if (unchecked == 1) Strings.get(R.string.catalogue_unchecked_one)
+                else Strings.get(R.string.catalogue_unchecked_many, unchecked)
             }
             return parts.joinToString(" ")
         }
@@ -218,7 +220,7 @@ class CatalogueState(
             names[id] = entry.name
             checker.check(record, version)
                 .onSuccess { release -> asked++; release?.let { found[id] = it } }
-                .onFailure { failed += "${entry.name} (${it.message ?: "no answer"})" }
+                .onFailure { failed += Strings.get(R.string.catalogue_check_failed_entry, entry.name, it.message ?: Strings.get(R.string.no_answer)) }
         }
         return CheckAnswer(found, names, failed, unchecked, asked)
     }
@@ -246,7 +248,7 @@ class CatalogueState(
                 if (id !in installer.installed()) notInstalled += id
             }
             if (notInstalled.isNotEmpty() && _message.value == null) {
-                _message.value = "Could not install ${notInstalled.joinToString(", ")}. Try them from this screen."
+                _message.value = Strings.get(R.string.catalogue_install_failed, notInstalled.joinToString(", "))
             }
         }
     }
@@ -254,12 +256,11 @@ class CatalogueState(
     private fun request(id: String, upgrade: Boolean) {
         val entry = catalogue.entries.firstOrNull { it.id == id } ?: return
         if (!canInstall) {
-            _message.value = "This edition does not download plugins. Add ${entry.name} from a " +
-                "file, or use the Expert edition, which installs it from here."
+            _message.value = Strings.get(R.string.catalogue_no_download, entry.name)
             return
         }
         if (entry.install == null) {
-            _message.value = "${entry.name} has no source the app can install from."
+            _message.value = Strings.get(R.string.catalogue_no_source, entry.name)
             return
         }
         // Straight to installing: a confirmation listing download sources and package
@@ -281,7 +282,7 @@ class CatalogueState(
                 // until they end, even if the user leaves the app or the screen goes off.
                 io.github.pintofi.beanbook.app.work.KeepWorking.around(
                     context,
-                    if (upgrade) "Updating ${entry.name}" else "Installing ${entry.name}",
+                    if (upgrade) Strings.get(R.string.catalogue_updating, entry.name) else Strings.get(R.string.catalogue_installing, entry.name),
                     page = io.github.pintofi.beanbook.app.OpenPage.PLUGINS,
                     onUnprotected = {
                         _message.value = io.github.pintofi.beanbook.app.work.KeepWorking.KEEP_OPEN
@@ -345,8 +346,7 @@ class CatalogueState(
             }
             .onFailure {
                 _status.value = CatalogueStatus.Idle
-                _message.value = "Could not update ${entry.name}: ${it.message ?: "the download failed"}. " +
-                    "It is as it was."
+                _message.value = Strings.get(R.string.catalogue_update_failed, entry.name, it.message ?: Strings.get(R.string.download_failed))
             }
     }
 
@@ -411,24 +411,32 @@ class CatalogueState(
             .onSuccess {
                 onEngineStale()
                 _updates.value = _updates.value - entry.id
-                val done = if (upgrade) "Updated" else "Installed"
+                val done = if (upgrade) Strings.get(R.string.catalogue_updated) else Strings.get(R.string.catalogue_installed)
                 _message.value = if (resolution.unavailable.isEmpty()) {
-                    "$done ${entry.name}."
+                    Strings.get(R.string.catalogue_done_name, done, entry.name)
                 } else {
-                    "$done ${entry.name}. Parts that need ${resolution.unavailable.joinToString()} " +
-                        "will not work, because those are not available for Android."
+                    Strings.get(R.string.catalogue_parts_unavailable, done, entry.name, resolution.unavailable.joinToString())
                 }
             }
             .onFailure { failure ->
                 if (failure is TrialFailed) {
-                    _message.value = "${entry.name} ${entry.install?.version.orEmpty()} did not load " +
-                        "(${failure.reason}), so ${was.ifEmpty { "the earlier version" }} is back in use."
+                    _message.value = Strings.get(
+                        R.string.catalogue_did_not_load,
+                        entry.name,
+                        entry.install?.version.orEmpty(),
+                        failure.reason,
+                        was.ifEmpty { Strings.get(R.string.catalogue_earlier_version) },
+                    )
                     return@onFailure
                 }
-                val what = if (upgrade) "update" else "install"
-                _message.value = "Could not $what ${entry.name}: ${failure.message ?: "the download failed"}. " +
-                    if (upgrade) "It is as it was. Check your connection and try again." else
-                        "Check your connection and try again."
+                val what = if (upgrade) Strings.get(R.string.catalogue_what_update) else Strings.get(R.string.catalogue_what_install)
+                _message.value = Strings.get(
+                    R.string.catalogue_could_not_what,
+                    what,
+                    entry.name,
+                    failure.message ?: Strings.get(R.string.download_failed),
+                    if (upgrade) Strings.get(R.string.catalogue_as_it_was_check) else Strings.get(R.string.catalogue_check_connection),
+                )
             }
         _installed.value = installer.installed()
         _previous.value = previousVersions()
@@ -455,9 +463,9 @@ class CatalogueState(
                 back
                     .onSuccess {
                         onEngineStale()
-                        _message.value = "Went back to ${entry?.name ?: id} ${it.orEmpty()}.".replace("  ", " ")
+                        _message.value = Strings.get(R.string.catalogue_went_back, entry?.name ?: id, it.orEmpty()).replace("  ", " ")
                     }
-                    .onFailure { _message.value = "Could not go back: ${it.plainReason()}" }
+                    .onFailure { _message.value = Strings.get(R.string.catalogue_could_not_go_back, it.plainReason()) }
                 _installed.value = installer.installed()
                 _previous.value = previousVersions()
             } finally {
@@ -478,7 +486,7 @@ class CatalogueState(
             try {
                 val freed = withContext(Dispatchers.IO) { installer.remove(id) }
                 onEngineStale()
-                _message.value = "Removed ${entry?.name ?: id}."
+                _message.value = Strings.get(R.string.catalogue_removed, entry?.name ?: id)
                 Diagnostics.i(TAG, "catalogue remove $id freed ${freed / 1_000} kB")
                 _installed.value = installer.installed()
                 _previous.value = previousVersions()

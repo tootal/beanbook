@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.LinkOff
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * What an `http://` address actually means, said plainly and before the fact.
@@ -49,7 +50,7 @@ private fun CleartextWarning(hasPassword: Boolean) {
     Notice(
         NoticeTone.PROBLEM,
         modifier = Modifier.semantics {
-            contentDescription = "Warning about an unencrypted address"
+            contentDescription = Strings.get(R.string.remote_unencrypted_warning_cd)
         },
     ) {
         run {
@@ -130,7 +131,7 @@ fun RemoteScreen(
         // Where the connection stands, first: the answer people open the page for.
         when (status) {
             is EngineStatus.Starting ->
-                StatusLine("Connecting…", modifier = Modifier.padding(horizontal = Measure.indent))
+                StatusLine(stringResource(R.string.remote_connecting), modifier = Modifier.padding(horizontal = Measure.indent))
             is EngineStatus.Serving ->
                 Notice(NoticeTone.QUIET) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -145,7 +146,7 @@ fun RemoteScreen(
                         )
                     }
                     Text(
-                        "Reports come from this server; the Reports tab shows it.",
+                        stringResource(R.string.remote_reports_note),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -178,7 +179,7 @@ fun RemoteScreen(
                         Button(
                             onClick = onRetryPending,
                             modifier = Modifier.semantics {
-                                contentDescription = "Retry the entry that did not get through"
+                                contentDescription = Strings.get(R.string.remote_retry_cd)
                             },
                         ) { Text(stringResource(R.string.try_again)) }
                         OutlinedButton(onClick = onDiscardPending) { Text(stringResource(R.string.discard_it)) }
@@ -187,7 +188,7 @@ fun RemoteScreen(
             }
         }
 
-        FolioHeading("Server")
+        FolioHeading(stringResource(R.string.remote_server_heading))
         FolioGroup {
             item {
                 FolioBody {
@@ -199,7 +200,7 @@ fun RemoteScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Server address" },
+                            .semantics { contentDescription = Strings.get(R.string.remote_address_cd) },
                     )
                     if (cleartext) {
                         CleartextWarning(hasPassword = secret.isNotEmpty())
@@ -209,7 +210,7 @@ fun RemoteScreen(
         }
         FolioNote(stringResource(R.string.remote_https_note))
 
-        FolioHeading("Login, if your server has one")
+        FolioHeading(stringResource(R.string.remote_login_heading))
         FolioGroup {
             item {
                 FolioBody {
@@ -220,7 +221,7 @@ fun RemoteScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Username" },
+                            .semantics { contentDescription = Strings.get(R.string.remote_username_cd) },
                     )
                     PasswordField(
                         value = secret,
@@ -228,7 +229,7 @@ fun RemoteScreen(
                         label = stringResource(R.string.password_optional),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Password" },
+                            .semantics { contentDescription = Strings.get(R.string.remote_password_cd) },
                     )
                 }
             }
@@ -245,15 +246,15 @@ fun RemoteScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .semantics { contentDescription = "Connect to the server" },
-        ) { Text(if (status is EngineStatus.Serving) "Reconnect" else "Connect") }
+                .semantics { contentDescription = Strings.get(R.string.remote_connect_cd) },
+        ) { Text(if (status is EngineStatus.Serving) stringResource(R.string.remote_reconnect) else stringResource(R.string.remote_connect)) }
 
         if (savedAddress != null) {
             FolioGroup {
                 item {
                     FolioRow(
                         title = stringResource(R.string.disconnect),
-                        detail = "Go back to the ledger on this device. The server is remembered.",
+                        detail = stringResource(R.string.remote_back_detail),
                         icon = Icons.Outlined.LinkOff,
                         onClick = onDisconnect,
                     )
@@ -261,11 +262,11 @@ fun RemoteScreen(
                 item {
                     FolioRow(
                         title = stringResource(R.string.forget_this_server),
-                        detail = "Removes its address and password from this device.",
+                        detail = stringResource(R.string.remote_forget_detail),
                         icon = Icons.Outlined.Delete,
                         tone = FolioTone.PROBLEM,
                         onClick = onForget,
-                        describe = "Forget this server and its password",
+                        describe = stringResource(R.string.remote_forget_cd),
                     )
                 }
             }

@@ -8,6 +8,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** The file an account is opened or closed in, relative to the project. */
 internal const val ACCOUNTS_FILE = "files/accounts.beancount"
@@ -62,7 +64,7 @@ internal suspend fun MainActivity.accountsLedger(
     if (!needsInclude) return target
     val creating = !target.isFile
     val line = "include \"$include\""
-    saveMessage = "Not saved yet: $include needs to be included in ${main.name} first."
+    saveMessage = Strings.get(R.string.entryfile_needs_include, include, main.name)
     pendingLedgerEdit = MainActivity.LedgerEdit(
         file = main.name,
         line = line,
@@ -78,9 +80,9 @@ internal suspend fun MainActivity.accountsLedger(
                 val result = app.writer.append(projectId, main, "$line\n", operation = "include-accounts")
                 val added = result is io.github.pintofi.beanbook.core.data.WriteResult.Committed
                 saveMessage = if (added) {
-                    "Added the include line. Saving the account now."
+                    Strings.get(R.string.accounts_include_added)
                 } else {
-                    "The line could not be added, so nothing was saved."
+                    Strings.get(R.string.entryfile_include_failed)
                 }
                 app.ledgerState.load(main.absolutePath)
                 if (added) then()

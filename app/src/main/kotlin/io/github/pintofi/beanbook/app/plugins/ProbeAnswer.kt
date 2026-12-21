@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.plugins
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 /**
  * Why a probe of an updated plugin or package failed, or null when it imported.
  *
@@ -8,7 +11,7 @@ package io.github.pintofi.beanbook.app.plugins
  * an update that could not be tried is not kept.
  */
 internal fun probeFailure(answer: String?): String? {
-    if (answer == null) return "it could not be tried"
+    if (answer == null) return Strings.get(R.string.probe_could_not_be_tried)
     if (Regex("'failed': 0\\b").containsMatchIn(answer)) return null
-    return Regex("'error': ['\"](.{1,200}?)['\"],").find(answer)?.groupValues?.get(1) ?: "it did not import"
+    return Regex("'error': ['\"](.{1,200}?)['\"],").find(answer)?.groupValues?.get(1) ?: Strings.get(R.string.probe_did_not_import)
 }

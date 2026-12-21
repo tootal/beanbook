@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.ui
 
+import io.github.pintofi.beanbook.app.Strings
+
 import io.github.pintofi.beanbook.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
@@ -30,8 +32,11 @@ data class EntryFilesSettings(
 )
 
 /** Every kind of entry that can be saved from the Add page, in the order the page offers them. */
-private val KIND_LABELS = listOf(TRANSACTION_KIND to "Transaction") +
-    DirectiveKind.entries.map { it.name to it.label } + (ACCOUNT_KIND to "Accounts (open and close)")
+private val KIND_LABELS by lazy {
+    listOf(TRANSACTION_KIND to Strings.get(R.string.entry_files_kind_transaction)) +
+        DirectiveKind.entries.map { it.name to it.label } +
+        (ACCOUNT_KIND to Strings.get(R.string.entry_files_accounts_kind))
+}
 
 /** The settings page: one choice of file per kind of entry. */
 @Composable
@@ -41,7 +46,7 @@ fun EntryFilesScreen(settings: EntryFilesSettings, modifier: Modifier = Modifier
             FolioNote(
                 stringResource(R.string.entry_files_note, settings.targets.mainFile),
             )
-            FolioHeading("Save each kind to")
+            FolioHeading(stringResource(R.string.entry_files_save_each_kind))
             FolioGroup {
                 KIND_LABELS.forEach { (kind, label) ->
                     item {

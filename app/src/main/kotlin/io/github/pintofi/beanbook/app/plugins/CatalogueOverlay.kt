@@ -4,6 +4,8 @@ import android.content.res.AssetManager
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import io.github.pintofi.beanbook.core.data.PluginCatalogue
 import java.io.File
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Applies `assets/overlays/<package>-<version>/` to a plugin installed from the catalogue.
@@ -38,7 +40,7 @@ internal class CatalogueOverlay(private val assets: AssetManager) {
             runCatching {
                 val target = File(site, relative).canonicalFile
                 check(target.path.startsWith(site.canonicalPath + File.separator)) {
-                    "overlay file escapes the install folder: $relative"
+                    Strings.get(R.string.catalogue_overlay_escapes, relative)
                 }
                 if (!exact) {
                     val want = upstream[relative]

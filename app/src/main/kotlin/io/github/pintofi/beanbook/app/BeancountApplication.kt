@@ -120,7 +120,7 @@ class BeancountApplication : Application() {
     val editorController: EditorController by lazy {
         EditorController(
             workspace, writer, drafts, appScope,
-            onCommitted = { id, result -> undo.offerFor(id, result, "saved the file") },
+            onCommitted = { id, result -> undo.offerFor(id, result, Strings.get(R.string.undo_what_saved_file)) },
             check = { text, file, main -> editor.checkSource(text, file, main).getOrNull() },
         )
     }
@@ -142,7 +142,7 @@ class BeancountApplication : Application() {
         ).also { controller ->
             // A change made after the app was stopped has no screen waiting for it: read the ledger again.
             controller.afterRestored = { projectId, committed ->
-                undo.offerFor(projectId, committed, "saved the change with errors")
+                undo.offerFor(projectId, committed, Strings.get(R.string.undo_what_saved_with_errors))
                 workScope.launch {
                     ledgerState.load(workspace.mainFile(projectId).absolutePath)
                     mirror.syncAfterCommit(projectId)

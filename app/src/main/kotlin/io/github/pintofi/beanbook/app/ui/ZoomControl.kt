@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.ui
 
+import io.github.pintofi.beanbook.app.Strings
+
 import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -178,7 +180,7 @@ internal fun ZoomControl(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = "Zoom"
+                contentDescription = Strings.get(R.string.zoom_cd)
                 stateDescription = ZoomScale.label(ratio)
                 progressBarRangeInfo = ProgressBarRangeInfo(ratio, min..max)
                 setProgress { target -> onRatio(target.coerceIn(min, max)); true }

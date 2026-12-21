@@ -71,6 +71,7 @@ import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.core.domain.LedgerSummary
 import io.github.pintofi.beanbook.core.domain.SpendingPeriod
 import java.time.LocalDate
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * What the app opens on: what the ledger says, before what it contains.
@@ -300,7 +301,7 @@ private fun FiguresCard(
             selected = valuation,
             onSelect = onValuation,
             label = { basisLabels[it] ?: it.label },
-            describe = { basisCd[it] ?: "Show figures ${it.label}" },
+            describe = { basisCd[it] ?: Strings.get(R.string.show_figures_cd, it.label) },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(Measure.gap))
@@ -379,7 +380,7 @@ private fun shownHeadline(
     if (capped.shown.isEmpty()) return "—"
     if (hideAmounts) return "•••"
     val lines = capped.shown.map { ledger.format.format(it) }
-    return (lines + listOfNotNull(capped.more.takeIf { it > 0 }?.let { "+$it more" })).joinToString("\n")
+    return (lines + listOfNotNull(capped.more.takeIf { it > 0 }?.let { Strings.get(R.string.home_and_more, it) })).joinToString("\n")
 }
 
 /** How many commodities a supporting tile names before "+N more". */
@@ -390,7 +391,7 @@ private const val SUPPORTING_LINES = 2
 private fun SupportingFigure(label: String, value: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .semantics(mergeDescendants = true) { contentDescription = "$label: $value" }
+            .semantics(mergeDescendants = true) { contentDescription = Strings.get(R.string.home_value_cd, label, value) }
             .heightIn(min = Measure.rowMinHeight)
             .padding(horizontal = Measure.indent, vertical = Measure.gap),
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
@@ -530,7 +531,7 @@ private fun CategoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .semantics {
-                contentDescription = "$leaf, ${money(spend.amount, format, hideAmounts)}"
+                contentDescription = Strings.get(R.string.home_spend_cd, leaf, money(spend.amount, format, hideAmounts))
             }
             .padding(vertical = Measure.snug),
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
@@ -651,7 +652,7 @@ private fun AttentionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClick = go)
-                    .semantics { contentDescription = "${item.headline}. ${item.detail}" }
+                    .semantics { contentDescription = Strings.get(R.string.home_item_cd, item.headline, item.detail) }
                     .padding(vertical = Measure.snug),
             ) {
                 StampMark(
@@ -995,7 +996,7 @@ private fun EntryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button) { onOpen(entry) }
-            .semantics { contentDescription = "${entry.date}, ${entry.description}" }
+            .semantics { contentDescription = Strings.get(R.string.home_entry_cd, entry.date, entry.description) }
             .heightIn(min = Measure.rowMinHeight)
             .padding(vertical = Measure.snug),
         verticalAlignment = Alignment.CenterVertically,
@@ -1003,7 +1004,7 @@ private fun EntryRow(
         StampMark(mark, flag = entry.flag, modifier = Modifier.padding(end = Measure.gap))
         Column(Modifier.weight(1f).padding(end = Measure.snug)) {
             Text(
-                entry.description.ifBlank { NO_DESCRIPTION },
+                entry.description.ifBlank { noDescription() },
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.onboarding
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import io.github.pintofi.beanbook.app.ui.parseTypedAmount
 import io.github.pintofi.beanbook.core.data.Json
 import io.github.pintofi.beanbook.core.domain.AccountPlan
@@ -65,7 +68,7 @@ data class SetupDraft(
     /** What is wrong with the answers so far, step by step, in words. Empty when they can be used. */
     fun problems(): List<String> = runCatching { toBlueprint(LocalDate.now(), emptyMap()) }
         .map { it.problems() }
-        .getOrElse { listOf(it.message ?: "Something typed could not be read.") }
+        .getOrElse { listOf(it.message ?: Strings.get(R.string.setup_typed_could_not_read)) }
 
     /** The financial year end as a month and day, or null when it is empty or not `MM-DD`. */
     val fiscalYearEndMonthDay: MonthDay?

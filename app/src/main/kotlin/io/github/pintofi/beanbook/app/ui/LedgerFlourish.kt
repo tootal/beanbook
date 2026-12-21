@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.LocalMotionEnabled
 import io.github.pintofi.beanbook.app.ui.theme.Motion
+import io.github.pintofi.beanbook.app.Strings
 
 /*
  * The few moments that are allowed to be loud.
@@ -214,7 +215,7 @@ fun InBalanceStamp(modifier: Modifier = Modifier, size: Dp = STAMP_SIZE, land: B
         modifier = modifier
             .size(size)
             .semantics(mergeDescendants = true) {
-                contentDescription = "In balance. The ledger loads with no errors again."
+                contentDescription = Strings.get(R.string.flourish_in_balance_cd)
                 liveRegion = LiveRegionMode.Polite
             }
             .graphicsLayer {
@@ -231,7 +232,7 @@ fun InBalanceStamp(modifier: Modifier = Modifier, size: Dp = STAMP_SIZE, land: B
         val scale = size / STAMP_SIZE
         Canvas(Modifier.size(size)) { stampRings(ink, scale) }
         Text(
-            "In balance",
+            stringResource(R.string.flourish_in_balance),
             color = ink,
             maxLines = 1,
             style = MaterialTheme.typography.labelLarge.copy(

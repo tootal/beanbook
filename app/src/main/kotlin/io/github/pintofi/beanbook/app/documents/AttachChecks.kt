@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.documents
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -32,10 +35,10 @@ internal object AttachChecks {
         extension: String,
         shared: Boolean,
     ): String? = when {
-        scheme != "content" -> "only files from another app can be attached"
-        authority == ownAuthority -> "that file belongs to Beanbook already"
+        scheme != "content" -> Strings.get(R.string.attach_only_other_app)
+        authority == ownAuthority -> Strings.get(R.string.attach_belongs_to_beanbook)
         shared && extension !in (SHARED[mime?.lowercase()] ?: emptySet()) ->
-            "only JPEG, PNG and PDF files can be shared here"
+            Strings.get(R.string.attach_only_jpeg_png_pdf)
         else -> null
     }
 
@@ -47,7 +50,9 @@ internal object AttachChecks {
             val read = input.read(buffer)
             if (read < 0) return total
             total += read
-            check(total <= max) { "the file is larger than ${max / (1024 * 1024)} MB" }
+            check(total <= max) {
+                Strings.get(R.string.attach_too_large, max / (1024 * 1024))
+            }
             output.write(buffer, 0, read)
         }
     }

@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.engine
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import android.util.Log
 import io.github.pintofi.beanbook.app.ui.EditableFile
 import io.github.pintofi.beanbook.app.ui.EditorState
@@ -201,15 +204,18 @@ class EditorController(
                         }
                     }
                     onSaved()
-                    if (result.warnings.isEmpty()) "Saved."
-                    else "Saved. Beancount reports ${result.warnings.size} error(s); see above."
+                    if (result.warnings.isEmpty()) {
+                        Strings.get(R.string.editor_saved)
+                    } else {
+                        Strings.get(R.string.editor_saved_with_errors, result.warnings.size)
+                    }
                 }
 
                 is WriteResult.Refused ->
-                    "Not saved: ${result.reason}. Your text is still here; nothing was overwritten."
+                    Strings.get(R.string.editor_not_saved_text_kept, result.reason)
 
                 is WriteResult.RolledBack ->
-                    "Not saved: ${result.reason}. The file is unchanged."
+                    Strings.get(R.string.editor_not_saved_file_unchanged, result.reason)
             }
             Log.i(TAG, "raw edit ${editing.file.relativePath}: ${_message.value}")
         }
@@ -217,7 +223,7 @@ class EditorController(
 
     private companion object {
         const val TAG = "EditorController"
-        const val SAVING = "Saving…"
+        val SAVING by lazy { Strings.get(R.string.editor_saving) }
         const val DRAFT_DELAY_MS = 300L
         const val CHECK_DELAY_MS = 600L
     }

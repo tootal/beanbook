@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.undo
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import io.github.pintofi.beanbook.core.data.HeldWrite
 import io.github.pintofi.beanbook.core.data.HeldWrites
 import io.github.pintofi.beanbook.core.data.ProjectWriter
@@ -52,7 +55,7 @@ class HeldWriteController(
     fun ask(held: HeldWrite, afterKept: (WriteResult.Committed) -> Unit) {
         store.put(held)
         this.afterKept = afterKept
-        _offer.value = HeldOffer(held, "Saving to ${File(held.relativePath).name}")
+        _offer.value = HeldOffer(held, Strings.get(R.string.held_saving_to, File(held.relativePath).name))
     }
 
     /** Brings back a question that was open when the app stopped, for [projectId]. */
@@ -60,7 +63,7 @@ class HeldWriteController(
         if (_offer.value != null) return
         val held = store.get(projectId) ?: return
         afterKept = null
-        _offer.value = HeldOffer(held, "Saving to ${File(held.relativePath).name}")
+        _offer.value = HeldOffer(held, Strings.get(R.string.held_saving_to, File(held.relativePath).name))
     }
 
     /** Don't save: the ledger is as it was, which it already is. */
@@ -93,12 +96,12 @@ class HeldWriteController(
                     store.clear(held.projectId)
                     _offer.value = current.copy(
                         working = false,
-                        problem = "The file changed since. Nothing was saved. Open it again and make the change there.",
+                        problem = Strings.get(R.string.held_file_changed),
                     )
                 }
                 is WriteResult.RolledBack -> {
                     store.clear(held.projectId)
-                    _offer.value = current.copy(working = false, problem = "Nothing was saved: ${result.reason}.")
+                    _offer.value = current.copy(working = false, problem = Strings.get(R.string.held_nothing_saved, result.reason))
                 }
             }
         }

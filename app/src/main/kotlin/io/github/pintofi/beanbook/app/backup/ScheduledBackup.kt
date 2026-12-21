@@ -17,6 +17,8 @@ import io.github.pintofi.beanbook.core.data.BackupArchive
 import io.github.pintofi.beanbook.core.data.BackupRetention
 import java.time.Duration
 import java.time.Instant
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Scheduled backups, through `WorkManager`.
@@ -95,9 +97,7 @@ class ScheduledBackupWorker(
         private const val TAG = "ScheduledBackup"
         private const val MIME_TYPE = "application/octet-stream"
         const val WORK_NAME = "scheduled-backup"
-        const val PASSPHRASE_LOST =
-            "the passphrase for scheduled backups can no longer be read, so nothing was written. " +
-                "Set it again on the Backup screen."
+        val PASSPHRASE_LOST by lazy { Strings.get(R.string.scheduled_passphrase_unreadable) }
 
         fun schedule(context: Context, every: Duration = Duration.ofDays(1)) {
             val request = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(every)
@@ -204,9 +204,9 @@ class BackupSettings(private val stateDir: java.io.File) {
         val detail = lines.getOrNull(2).orEmpty()
         val moment = Instant.ofEpochSecond(at)
         return if (success) {
-            "Last backup: $moment ($detail)."
+            Strings.get(R.string.scheduled_last_backup, moment, detail)
         } else {
-            "Last backup attempt failed at $moment: $detail."
+            Strings.get(R.string.scheduled_last_failed, moment, detail)
         }
     }
 }

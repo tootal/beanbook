@@ -39,6 +39,7 @@ import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import androidx.compose.foundation.background
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The directive types this form composes, in the order people reach for them.
@@ -46,16 +47,19 @@ import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
  * Opening and closing an account are not here: the Accounts page does both, with the account
  * names checked against the ledger's own roots, and writes them to `accounts.beancount`.
  */
-enum class DirectiveKind(val label: String) {
-    BALANCE("Balance"),
-    PAD("Pad"),
-    NOTE("Note"),
-    PRICE("Price"),
-    DOCUMENT("Document"),
-    EVENT("Event"),
-    COMMODITY("Commodity"),
-    QUERY("Query"),
-    CUSTOM("Custom"),
+enum class DirectiveKind(@androidx.annotation.StringRes val labelRes: Int) {
+    BALANCE(R.string.directive_balance),
+    PAD(R.string.directive_pad),
+    NOTE(R.string.directive_note),
+    PRICE(R.string.directive_price),
+    DOCUMENT(R.string.directive_document),
+    EVENT(R.string.directive_event),
+    COMMODITY(R.string.directive_commodity),
+    QUERY(R.string.directive_query),
+    CUSTOM(R.string.directive_custom);
+
+    /** What the kind is called on screen, in the language the app is running in. */
+    val label: String get() = Strings.get(labelRes)
 }
 
 /**
@@ -147,7 +151,7 @@ fun DirectiveEntryScreen(
                     onClick = { kind = option },
                     label = { Text(option.label) },
                     modifier = Modifier.semantics {
-                        contentDescription = "${option.label} directive"
+                        contentDescription = Strings.get(R.string.directive_kind_cd, option.label)
                     },
                 )
             }
@@ -163,19 +167,21 @@ fun DirectiveEntryScreen(
         // The first field means something different per directive, so it is labelled for
         // what it actually is rather than a generic "name".
         val firstLabel = when (kind) {
-            DirectiveKind.PRICE, DirectiveKind.COMMODITY -> "Commodity"
-            DirectiveKind.EVENT -> "Event type"
-            DirectiveKind.QUERY -> "Query name"
-            DirectiveKind.CUSTOM -> "Custom type"
-            else -> "Account"
+            DirectiveKind.PRICE, DirectiveKind.COMMODITY -> stringResource(R.string.directive_field_commodity)
+            DirectiveKind.EVENT -> stringResource(R.string.directive_field_event_type)
+            DirectiveKind.QUERY -> stringResource(R.string.directive_field_query_name)
+            DirectiveKind.CUSTOM -> stringResource(R.string.directive_field_custom_type)
+            else -> stringResource(R.string.directive_field_account)
         }
+        val namesAccount = kind != DirectiveKind.PRICE && kind != DirectiveKind.COMMODITY &&
+            kind != DirectiveKind.EVENT && kind != DirectiveKind.QUERY && kind != DirectiveKind.CUSTOM
         SuggestingField(
             value = account,
             onValueChange = { account = it },
             label = firstLabel,
             // Commodity directives name a commodity, everything else here names an account,
             // so the list offered is the one the field is actually about.
-            suggestions = if (firstLabel == "Account") vocabulary.accounts else vocabulary.currencies,
+            suggestions = if (namesAccount) vocabulary.accounts else vocabulary.currencies,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -208,7 +214,7 @@ fun DirectiveEntryScreen(
 
         if (kind == DirectiveKind.COMMODITY && vocabulary.commodityAttributes.isNotEmpty()) {
             Text(
-                "This ledger asks every commodity for these details.",
+                stringResource(R.string.directive_commodity_details_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -224,11 +230,11 @@ fun DirectiveEntryScreen(
         }
 
         val textLabel = when (kind) {
-            DirectiveKind.NOTE -> "Note"
-            DirectiveKind.DOCUMENT -> "Path inside the ledger"
-            DirectiveKind.EVENT -> "Description"
-            DirectiveKind.QUERY -> "BQL query"
-            DirectiveKind.CUSTOM -> "Values, separated by spaces"
+            DirectiveKind.NOTE -> stringResource(R.string.directive_text_note)
+            DirectiveKind.DOCUMENT -> stringResource(R.string.directive_text_path)
+            DirectiveKind.EVENT -> stringResource(R.string.directive_text_description)
+            DirectiveKind.QUERY -> stringResource(R.string.directive_text_bql)
+            DirectiveKind.CUSTOM -> stringResource(R.string.directive_text_values)
             else -> null
         }
         textLabel?.let {
@@ -243,7 +249,7 @@ fun DirectiveEntryScreen(
         // The same promise the transaction form makes: the lines about to be written, in
         // the source face, on a surface a shade off the page.
         RuledColumn {
-            LedgerHeading("Will be written as")
+            LedgerHeading(stringResource(R.string.directive_will_be_written_as))
             Text(
                 text = draft.render(currencyColumn),
                 style = LedgerType.source,
@@ -254,7 +260,7 @@ fun DirectiveEntryScreen(
                     .filedSweep(key = committed.takeIf { it > 0 }, colour = BeancountTheme.ledger.rule)
                     .horizontalScroll(rememberScrollState())
                     .padding(Measure.indent)
-                    .semantics { contentDescription = "Preview of the directive to be saved" },
+                    .semantics { contentDescription = Strings.get(R.string.directive_preview_cd) },
             )
         }
 
@@ -273,7 +279,7 @@ fun DirectiveEntryScreen(
             onClick = { onSave(draft) },
             enabled = problems.isEmpty(),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) { Text("Save ${draft.label.lowercase()}") }
+        ) { Text(stringResource(R.string.directive_save_kind, kind.label.lowercase())) }
     }
     }
 }

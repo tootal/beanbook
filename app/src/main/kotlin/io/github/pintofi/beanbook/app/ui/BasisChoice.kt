@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.Valuation
 
@@ -46,7 +47,7 @@ internal fun BasisChoice(
         selected = basis,
         onSelect = { store.write(it) },
         label = { labels[it] ?: it.label },
-        describe = describe ?: { descriptions[it] ?: "Show figures ${it.label}" },
+        describe = describe ?: { descriptions[it] ?: Strings.get(R.string.show_figures_cd, it.label) },
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Measure.gutter)

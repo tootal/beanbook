@@ -46,6 +46,7 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.Motion
 import io.github.pintofi.beanbook.app.ui.theme.rememberAnimationsEnabled
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The parts a ledger page is made of.
@@ -160,7 +161,7 @@ enum class LedgerMark { CLEARED, PENDING, FLAGGED, ATTENTION }
  * row, Home, the entry page and the delete confirmation. The list showed a blank line where the
  * entry page said this (device audit 2026-10-10).
  */
-const val NO_DESCRIPTION = "(no description)"
+fun noDescription(): String = Strings.get(R.string.no_description)
 
 /** The mark for an entry's flag: `*` cleared, `!` pending, any other character an other flag. */
 fun markForFlag(flag: String?): LedgerMark = when (flag) {
@@ -171,9 +172,9 @@ fun markForFlag(flag: String?): LedgerMark = when (flag) {
 
 /** What an entry's flag means, in words: "Cleared", "Pending", or "Other flag P". */
 fun describeFlag(flag: String?): String = when (markForFlag(flag)) {
-    LedgerMark.PENDING -> "Pending"
-    LedgerMark.FLAGGED -> "Other flag $flag"
-    else -> "Cleared"
+    LedgerMark.PENDING -> Strings.get(R.string.ledger_mark_pending)
+    LedgerMark.FLAGGED -> Strings.get(R.string.ledger_mark_other_flag, flag)
+    else -> Strings.get(R.string.ledger_mark_cleared)
 }
 
 @Composable
@@ -193,10 +194,10 @@ fun StampMark(
         LedgerMark.ATTENTION -> MaterialTheme.colorScheme.error
     }
     val described = when (mark) {
-        LedgerMark.CLEARED -> "Cleared"
-        LedgerMark.PENDING -> "Pending"
-        LedgerMark.FLAGGED -> if (flag.isNullOrBlank()) "Other flag" else "Other flag $flag"
-        LedgerMark.ATTENTION -> "Needs attention"
+        LedgerMark.CLEARED -> stringResource(R.string.ledger_state_cleared)
+        LedgerMark.PENDING -> stringResource(R.string.ledger_state_pending)
+        LedgerMark.FLAGGED -> if (flag.isNullOrBlank()) stringResource(R.string.ledger_state_other_flag) else stringResource(R.string.ledger_state_other_flag_value, flag)
+        LedgerMark.ATTENTION -> stringResource(R.string.ledger_state_attention)
     }
     Canvas(
         modifier = modifier

@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Python packages the user has asked for, fetched on demand (docs/on-demand-packages.md).
@@ -113,15 +115,15 @@ class PackagesState(
                     _lastChecked.value = now
                     if (!background) {
                         _message.value = if (found.isEmpty()) {
-                            "The packages you fetched are up to date."
+                            Strings.get(R.string.packages_up_to_date)
                         } else {
-                            "Updates available for ${found.size} ${if (found.size == 1) "package" else "packages"}."
+                            if (found.size == 1) Strings.get(R.string.packages_updates_one) else Strings.get(R.string.packages_updates_many, found.size)
                         }
                     }
                 }
                 .onFailure {
                     if (!background) {
-                        _message.value = "Could not check for package updates: ${it.message ?: "no answer"}."
+                        _message.value = Strings.get(R.string.packages_could_not_check, it.message ?: "no answer")
                     }
                 }
             return outcome.map { found -> found.map { "pkg:${it.name}@${it.to}" }.toSet() }
@@ -151,7 +153,7 @@ class PackagesState(
             try {
                 val message = io.github.pintofi.beanbook.app.work.KeepWorking.around(
                     context,
-                    "Updating packages",
+                    Strings.get(R.string.packages_updating),
                     page = io.github.pintofi.beanbook.app.OpenPage.PLUGINS,
                     onUnprotected = { _message.value = io.github.pintofi.beanbook.app.work.KeepWorking.KEEP_OPEN },
                 ) { applyAndProve(found) }
@@ -170,7 +172,7 @@ class PackagesState(
         when (applied) {
             is FetchResult.Refused -> return applied.reason
             is FetchResult.Failed ->
-                return "Nothing changed: ${applied.reason}. The packages you had are still in use."
+                return Strings.get(R.string.packages_nothing_changed, applied.reason)
             is FetchResult.Installed -> Unit
         }
         val modules = withContext(Dispatchers.IO) { fetcher.importNames(found.map { it.wheel }) }
@@ -182,15 +184,15 @@ class PackagesState(
             _canGoBack.value = true
             onEngineStale()
             Diagnostics.i(TAG, "package update kept: ${found.size}")
-            "Updated ${found.size} ${if (found.size == 1) "package" else "packages"}. " +
-                "The earlier ones are kept to go back to."
+            (if (found.size == 1) Strings.get(R.string.packages_updated_one) else Strings.get(R.string.packages_updated_many, found.size)) + " " +
+                Strings.get(R.string.packages_earlier_kept)
         } else {
             withContext(Dispatchers.IO) { swap.rollback() }
             restartEngine()
             _canGoBack.value = swap.hasPrevious()
             onEngineStale()
             Diagnostics.w(TAG, "package update did not import, rolled back: $reason")
-            "The updated packages did not load ($reason), so the earlier ones are back in use."
+            Strings.get(R.string.packages_did_not_load, reason)
         }
     }
 
@@ -209,9 +211,9 @@ class PackagesState(
                 result
                     .onSuccess {
                         onEngineStale()
-                        _message.value = "Went back to the earlier packages."
+                        _message.value = Strings.get(R.string.packages_went_back)
                     }
-                    .onFailure { _message.value = "Could not go back: ${it.plainReason()}" }
+                    .onFailure { _message.value = Strings.get(R.string.packages_could_not_go_back, it.plainReason()) }
                 refresh()
             } finally {
                 CodeChanges.finish()
@@ -250,8 +252,7 @@ class PackagesState(
         // Asked before resolving so the Play edition says why in its own words, rather than
         // reporting the refusal as a failure to work out a dependency closure.
         if (!policy.allowsPackageDownload) {
-            _message.value = "This edition cannot download packages. The version from the " +
-                "project's own site can."
+            _message.value = Strings.get(R.string.packages_edition_cannot_download_site)
             return
         }
         _status.value = PackagesStatus.Resolving(names)
@@ -261,18 +262,16 @@ class PackagesState(
                 if (resolution.wheels.isEmpty()) {
                     _status.value = PackagesStatus.Idle
                     _message.value = if (!policy.allowsPackageDownload) {
-                        "This edition cannot download packages."
+                        Strings.get(R.string.packages_edition_cannot_download)
                     } else {
-                        "Nothing to install: " + resolution.unavailable.joinToString(", ") +
-                            " could not be found for this device."
+                        Strings.get(R.string.packages_nothing_to_install, resolution.unavailable.joinToString(", "))
                     }
                 } else {
                     _status.value = PackagesStatus.Confirming(names, resolution)
                 }
             }.onFailure {
                 _status.value = PackagesStatus.Idle
-                _message.value = "Could not work out what ${wanted.joinToString(", ")} " +
-                    "needs: ${it.message ?: it::class.simpleName}"
+                _message.value = Strings.get(R.string.packages_could_not_work_out, wanted.joinToString(", "), it.message ?: it::class.simpleName)
             }
         }
     }
@@ -297,7 +296,7 @@ class PackagesState(
                 val asked = pending.request.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotBlank() }
                 val result = io.github.pintofi.beanbook.app.work.KeepWorking.around(
                     context,
-                    "Installing ${pending.request}",
+                    Strings.get(R.string.packages_installing, pending.request),
                     page = io.github.pintofi.beanbook.app.OpenPage.PLUGINS,
                     onUnprotected = { _message.value = io.github.pintofi.beanbook.app.work.KeepWorking.KEEP_OPEN },
                 ) {
@@ -313,10 +312,9 @@ class PackagesState(
                 if (result is FetchResult.Installed) onEngineStale()
                 _message.value = when (result) {
                     is FetchResult.Installed ->
-                        "Installed ${result.wheels.size} packages, ${result.bytes / 1_000_000} MB. " +
-                            "Plugins can use them now."
+                        Strings.get(R.string.packages_installed, result.wheels.size, result.bytes / 1_000_000)
                     is FetchResult.Refused -> result.reason
-                    is FetchResult.Failed -> "Nothing was installed: ${result.reason}"
+                    is FetchResult.Failed -> Strings.get(R.string.packages_nothing_installed, result.reason)
                 }
                 refresh()
             } finally {
@@ -348,8 +346,7 @@ class PackagesState(
                 }
                 Log.i(TAG, "removed fetched packages, freed ${freed / 1_000_000} MB")
                 onEngineStale()
-                _message.value = "Removed the fetched packages, freeing ${freed / 1_000_000} MB. " +
-                    "Anything that needed them will say so the next time your ledger loads."
+                _message.value = Strings.get(R.string.packages_removed, freed / 1_000_000)
                 refresh()
             } finally {
                 CodeChanges.finish()

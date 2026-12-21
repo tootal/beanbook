@@ -36,6 +36,7 @@ import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 import androidx.compose.material.icons.outlined.Terminal
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Run a script against the open ledger.
@@ -92,11 +93,11 @@ fun ScriptRunnerScreen(
 
         if (running != null) {
             Text(
-                "Running $running…",
+                stringResource(R.string.script_running, running),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = "Running the script $running"
+                    contentDescription = Strings.get(R.string.script_running_cd, running)
                 },
             )
             WorkingBar()
@@ -106,7 +107,7 @@ fun ScriptRunnerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .semantics { contentDescription = "Cancel the running script" },
+                    .semantics { contentDescription = Strings.get(R.string.script_cancel_cd) },
             ) { Text(stringResource(R.string.cancel)) }
         } else {
             Button(
@@ -114,7 +115,7 @@ fun ScriptRunnerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .semantics { contentDescription = "Choose a script file and run it" },
+                    .semantics { contentDescription = Strings.get(R.string.script_choose_cd) },
             ) { Text(stringResource(R.string.choose_a_script)) }
         }
 
@@ -130,7 +131,7 @@ fun ScriptRunnerScreen(
         outcome?.let { Outcome(it) }
 
         if (saved.isNotEmpty()) {
-            FolioHeading("Your scripts")
+            FolioHeading(stringResource(R.string.script_your_scripts))
             FolioGroup {
                 saved.forEach { script ->
                     item { SavedScriptCard(script, running == null, onRunSaved, onForgetSaved) }
@@ -164,9 +165,9 @@ private fun SavedScriptCard(
     }
     if (confirming) {
         ConfirmRemoval(
-            title = "Remove \"${script.name}\"?",
+            title = stringResource(R.string.script_remove_title, script.name),
             body = stringResource(R.string.scripts_remove_body),
-            action = "Remove",
+            action = stringResource(R.string.script_remove_action),
             onConfirm = { onForget(script.id) },
             onDismiss = { confirming = false },
         )
@@ -191,13 +192,13 @@ private fun SavedScriptCard(
                 onClick = { onRun(script.id) },
                 enabled = runnable,
                 modifier = Modifier.semantics {
-                    contentDescription = "Run the saved script ${script.name}"
+                    contentDescription = Strings.get(R.string.script_run_saved_cd, script.name)
                 },
             ) { Text(stringResource(R.string.run)) }
             OutlinedButton(
                 onClick = { confirming = true },
                 modifier = Modifier.semantics {
-                    contentDescription = "Remove the saved script ${script.name}"
+                    contentDescription = Strings.get(R.string.script_remove_saved_cd, script.name)
                 },
             ) { Text(stringResource(R.string.remove)) }
         }
@@ -215,7 +216,7 @@ private fun Outcome(outcome: ScriptOutcome) {
             if (outcome.ok) NoticeTone.QUIET else NoticeTone.PROBLEM,
             modifier = Modifier.semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = "${outcome.name}: ${outcome.summary()}"
+                contentDescription = Strings.get(R.string.script_outcome_cd, outcome.name, outcome.summary())
             },
         ) {
             run {
@@ -254,7 +255,7 @@ private fun ScriptTerminal(outcome: ScriptOutcome) {
                 androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             )
             .padding(12.dp)
-            .semantics { contentDescription = "Output of ${outcome.name}" },
+            .semantics { contentDescription = Strings.get(R.string.script_output_cd, outcome.name) },
     ) {
         androidx.compose.foundation.text.selection.SelectionContainer {
             Column(
@@ -305,13 +306,13 @@ private fun LiveTerminal(name: String) {
                 androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             )
             .padding(12.dp)
-            .semantics { contentDescription = "Output of $name so far" },
+            .semantics { contentDescription = Strings.get(R.string.script_output_so_far_cd, name) },
     ) {
         androidx.compose.foundation.text.selection.SelectionContainer {
             Column(Modifier.verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
                 Text("$ python $name", style = mono, color = dim)
                 Text(
-                    text.trimEnd().ifEmpty { "(nothing printed yet)" },
+                    text.trimEnd().ifEmpty { stringResource(R.string.script_nothing_printed) },
                     style = mono,
                     color = if (text.isEmpty()) dim else ink,
                 )

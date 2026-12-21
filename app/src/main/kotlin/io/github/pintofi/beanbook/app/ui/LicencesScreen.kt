@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * One thing the app distributes, and the licence that came with it.
@@ -146,14 +147,13 @@ fun LicencesScreen(modifier: Modifier = Modifier) {
                             tone = FolioTone.ACCENT,
                             onClick = { showing = app },
                             opens = true,
-                            describe = "${app.name} is under ${app.version}. Read the full licence.",
+                            describe = stringResource(R.string.licences_entry_cd, app.name, app.version),
                         )
                     }
                 }
-                FolioHeading("Built on")
+                FolioHeading(stringResource(R.string.licences_built_on_heading))
                 Text(
-                    "This app is built on other people's work. Each of these came with a " +
-                        "licence, and each licence is here in full.",
+                    stringResource(R.string.licences_built_on_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Measure.tight),
@@ -169,7 +169,7 @@ fun LicencesScreen(modifier: Modifier = Modifier) {
                         .padding(bottom = Measure.snug),
                 )
                 if (shown.isEmpty()) {
-                    FolioNote("Nothing bundled is called that.")
+                    FolioNote(stringResource(R.string.licences_nothing_bundled))
                 }
             }
         }
@@ -186,7 +186,7 @@ fun LicencesScreen(modifier: Modifier = Modifier) {
                     detail = entry.version,
                     onClick = { showing = entry },
                     opens = true,
-                    describe = "${entry.name}, ${entry.version}. Read its licence.",
+                    describe = stringResource(R.string.licences_entry_version_cd, entry.name, entry.version),
                 )
             }
         }
@@ -207,7 +207,7 @@ private fun LicenceText(entry: LicenceEntry, onBack: () -> Unit, modifier: Modif
     Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = onBack,
-            modifier = Modifier.semantics { contentDescription = "Back to the list of licences" },
+            modifier = Modifier.semantics { contentDescription = Strings.get(R.string.licences_back_cd) },
         ) { Text(stringResource(R.string.all_licences)) }
 
         Text(
@@ -222,7 +222,7 @@ private fun LicenceText(entry: LicenceEntry, onBack: () -> Unit, modifier: Modif
                 entry.members.joinToString(", "),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.semantics {
-                    contentDescription = "Covered by this licence: ${entry.members.joinToString(", ")}"
+                    contentDescription = Strings.get(R.string.licences_covered_by_cd, entry.members.joinToString(", "))
                 },
             )
         }

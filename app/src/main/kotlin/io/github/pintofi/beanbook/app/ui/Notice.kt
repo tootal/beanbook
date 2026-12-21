@@ -45,10 +45,37 @@ private val ERROR_STARTS = listOf(
     "Not ", "Could not", "Couldn't", "Can't", "Cannot", "Failed", "Unable", "Refused", "Wrong ",
     "That is not", "That did not", "That was not", "Something went wrong",
     "Nothing changed:", "Nothing changed.\n", "Nothing was installed",
+    // The same openings in the app's other language, so a translated message is sorted the same.
+    "无法", "不能", "未能", "失败", "拒绝", "出错", "不是", "没有变化", "未安装", "未保存",
+    "没能", "什么都没变", "没有连接", "找不到",
+    "未改名", "未撤销", "什么都没保存", "无法开始",
+    "出了点问题", "只能附上", "这里只能", "那个文件",
+    "没有可以归档", "Android 不让",
 )
-private val ERROR_WORDS = listOf(" failed", " was refused", " went wrong", " could not", " cannot ", " did not load")
+private val ERROR_WORDS = listOf(
+    " failed", " was refused", " went wrong", " could not", " cannot ", " did not load",
+    "失败", "被拒绝", "出错", "无法", "未能加载", "没能", "找不到", "没有连接",
+    "又变了", "是空的", "读不出来",
+    // Wording the core modules use for a failure that could not be listed above as an opening.
+    "不是 Beancount 备份", "备份不完整", "与校验和不符", "但清单里写的",
+    "压缩包里有", "口令打不开", "超过了", "已损坏", "试图逃出", "是绝对路径",
+    "是符号链接", " 冲突", "不止一次", "嵌套了", "太长了", "是保留名称",
+    "实际传输的字节数", "账本链接了", "没有安装来源", "没有可更新的内容",
+    "下载内容与目录不符", "下载内容不是", "压缩包成员超出", "没有安装任何东西",
+    "没有读到最后", "保持原样", "没有可以回退", "没有早期版本", "不安全的相对路径",
+    "路径超出了", "找不到根文件", "必须写成 owner/repo", "名称无效", "分支不能为空",
+    "必须是项目内的相对路径", "必须是有效的文件夹名称", "应为一个 JSON 对象",
+    "必须是字符串", "必须只包含字符串", "名称不能为空", "名称必须只有一行",
+    "名称最多", "不会重写它", "PyPI 的响应", "PyPI 指向的文件", "PyPI 没有为",
+    "不是金额、日期", "不是花括号里的批次", "不是形如", "这个批次没有以",
+    "不是目录 id", "没有 Python", "不运行用户 Python", "原生代码", "桥接",
+    "插件文件夹之外", "没有地方保留", "还没有添加", "没有上限",
+)
 private val SUCCESS_STARTS = listOf(
     "Imported", "Saved", "Deleted", "Moved", "Restored", "Renamed", "Done", "Exported", "Copied", "Added",
+    "已导入", "已保存", "已删除", "已移动", "已恢复", "已重命名",
+    "完成", "已导出", "已复制", "已添加", "已开设", "已关闭", "已更新", "已同步", "已写入",
+    "已撤销",
 )
 
 /**

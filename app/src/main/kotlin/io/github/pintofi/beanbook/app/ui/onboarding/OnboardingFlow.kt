@@ -117,12 +117,22 @@ fun OnboardingFlow(
                     modifier = modifier,
                 )
                 1 -> IntroductionPage(
-                    IntroPage.BEANCOUNT, "Next", onPrimary = { intro = 2 }, onBack = { intro = 0 },
-                    modifier = modifier, skipLabel = "Skip to setup", onSkip = toWays,
+                    IntroPage.BEANCOUNT,
+                    stringResource(R.string.onboarding_next),
+                    onPrimary = { intro = 2 },
+                    onBack = { intro = 0 },
+                    modifier = modifier,
+                    skipLabel = stringResource(R.string.onboarding_skip_to_setup),
+                    onSkip = toWays,
                 )
                 else -> IntroductionPage(
-                    IntroPage.FAVA, "Set up a ledger", onPrimary = toWays, onBack = { intro = 1 },
-                    modifier = modifier, skipLabel = "Skip to setup", onSkip = toWays,
+                    IntroPage.FAVA,
+                    stringResource(R.string.onboarding_set_up_a_ledger),
+                    onPrimary = toWays,
+                    onBack = { intro = 1 },
+                    modifier = modifier,
+                    skipLabel = stringResource(R.string.onboarding_skip_to_setup),
+                    onSkip = toWays,
                 )
             }
         }
@@ -143,7 +153,7 @@ fun OnboardingFlow(
         SetupStep.BASICS -> SetupPage(
             step = 1, title = stringResource(R.string.the_basics),
             onBack = { setup.go(SetupStep.WAYS_IN) },
-            primaryLabel = "Next",
+            primaryLabel = stringResource(R.string.onboarding_next),
             onPrimary = { setup.go(SetupStep.ACCOUNTS) },
             primaryEnabled = draft.basicsReady(),
             modifier = modifier,
@@ -151,7 +161,7 @@ fun OnboardingFlow(
         SetupStep.ACCOUNTS -> SetupPage(
             step = 2, title = stringResource(R.string.accounts),
             onBack = { setup.go(SetupStep.BASICS) },
-            primaryLabel = "Next",
+            primaryLabel = stringResource(R.string.onboarding_next),
             onPrimary = { setup.go(SetupStep.GET_SET) },
             primaryEnabled = draft.accountsReady(),
             modifier = modifier,
@@ -159,7 +169,7 @@ fun OnboardingFlow(
         SetupStep.GET_SET -> SetupPage(
             step = 3, title = stringResource(R.string.get_set),
             onBack = { setup.go(SetupStep.ACCOUNTS) },
-            primaryLabel = "Create my ledger",
+            primaryLabel = stringResource(R.string.onboarding_create_my_ledger),
             onPrimary = { setup.go(SetupStep.FINISH); actions.onCreate() },
             primaryEnabled = draft.unreadableOpening.isEmpty(),
             modifier = modifier,
@@ -247,7 +257,7 @@ private fun WelcomePage(
                 WelcomeRow(
                     stringResource(R.string.onboarding_new_to_pta),
                     stringResource(R.string.onboarding_new_to_pta_detail),
-                    "Get started. Opens a short introduction to Beancount and Fava.",
+                    stringResource(R.string.onboarding_new_to_pta_description),
                     onContinue,
                 )
                 WelcomeRow(
@@ -318,10 +328,7 @@ private fun WaysInPage(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Hint(
-                                "Three short steps: currency and dates, accounts, and a few preferences. " +
-                                    "You can change all of it later by editing the files.",
-                            )
+                            Hint(stringResource(R.string.onboarding_three_steps_hint))
                             Button(
                                 onClick = onSetUp,
                                 enabled = draft.name.isNotBlank(),
@@ -336,7 +343,7 @@ private fun WaysInPage(
                         }
                     }
                 }
-                FolioNote("Defaults: your device's currency, a short list of everyday accounts, and the usual checks.")
+                FolioNote(stringResource(R.string.onboarding_defaults_note))
 
                 FolioHeading(stringResource(R.string.onboarding_open_existing))
                 FolioGroup {

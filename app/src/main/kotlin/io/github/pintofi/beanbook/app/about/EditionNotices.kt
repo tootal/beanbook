@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import io.github.pintofi.beanbook.app.ui.Notice
 import io.github.pintofi.beanbook.app.ui.NoticeTone
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The other edition, described in the one that lacks what it adds.
@@ -42,7 +43,7 @@ internal fun EditionNotice(
         NoticeTone.QUIET,
         modifier = modifier.padding(horizontal = Measure.gutter, vertical = Measure.gap),
     ) {
-        Text("There is also an ${edition.name} edition", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.edition_also, edition.name), style = MaterialTheme.typography.titleMedium)
         Text(edition.summary, style = MaterialTheme.typography.bodyMedium)
         edition.differences.forEach { difference ->
             Text("•  $difference", style = MaterialTheme.typography.bodyMedium)
@@ -50,7 +51,7 @@ internal fun EditionNotice(
         OutlinedButton(
             onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(edition.url))) } },
             modifier = Modifier.semantics {
-                contentDescription = "Read how the ${edition.name} edition differs, opens in your browser"
+                contentDescription = Strings.get(R.string.edition_read_differences_cd, edition.name)
             },
         ) { Text(stringResource(R.string.how_the_editions_differ)) }
     }
@@ -74,9 +75,7 @@ internal fun SupportNotice(
     Notice(NoticeTone.QUIET, modifier = modifier) {
         Text(stringResource(R.string.beanbook_is_free), style = MaterialTheme.typography.titleMedium)
         Text(
-            "It has no trial, no paid features and no ads, and it never will. If it has been " +
-                "useful this week and you would like to help it along, you can support the " +
-                "project on Ko-fi.",
+            stringResource(R.string.edition_support_body),
             style = MaterialTheme.typography.bodyMedium,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
@@ -86,12 +85,12 @@ internal fun SupportNotice(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = "Support Beanbook on Ko-fi, opens in your browser"
+                    contentDescription = Strings.get(R.string.edition_support_kofi_cd)
                 },
             ) { Text(stringResource(R.string.support_on_ko_fi)) }
             OutlinedButton(
                 onClick = onAnswered,
-                modifier = Modifier.semantics { contentDescription = "Close this and do not show it again" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.edition_close_forever_cd) },
             ) { Text(stringResource(R.string.no_thanks)) }
         }
     }

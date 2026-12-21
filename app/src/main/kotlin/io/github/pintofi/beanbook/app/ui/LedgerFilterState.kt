@@ -28,6 +28,7 @@ import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.EntryFilter
 import io.github.pintofi.beanbook.core.domain.ViewAnswer
 import io.github.pintofi.beanbook.core.domain.ViewRequest
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The one filter that Home, Journal and Balances share.
@@ -92,8 +93,8 @@ class LedgerFilterState {
             val result = matcher?.invoke(request)
             answer = result?.getOrNull()
             unavailable = when {
-                result == null -> "Filters are not available for this ledger right now."
-                result.isFailure -> "The filter could not be applied: ${result.exceptionOrNull()?.message}"
+                result == null -> Strings.get(R.string.filter_unavailable)
+                result.isFailure -> Strings.get(R.string.filter_could_not_apply, result.exceptionOrNull()?.message)
                 else -> null
             }
         } finally {
@@ -135,41 +136,41 @@ fun LedgerFilterBar(modifier: Modifier = Modifier, inset: androidx.compose.ui.un
         ) {
             if (filter.query.isNotBlank()) {
                 val words = filter.query.trim()
-                FilterChipWithCross("Search: $words", "Remove the search $words") { state.setQuery("") }
+                FilterChipWithCross(stringResource(R.string.filter_search, words), stringResource(R.string.filter_remove_search_cd, words)) { state.setQuery("") }
             }
             val view = filter.view
             val spoken = { text: String -> text.trim().replace(Regex("-(?=[#^])"), "without ") }
             if (filter.account.isNotBlank()) {
                 val account = filter.account.trim()
-                FilterChipWithCross("Account: $account", "Remove the account $account") { state.setAccount("") }
+                FilterChipWithCross(stringResource(R.string.filter_account, account), stringResource(R.string.filter_remove_account_cd, account)) { state.setAccount("") }
             }
             if (view.time.isNotBlank()) {
                 val time = view.time.trim()
-                FilterChipWithCross("Time: $time", "Remove the period $time") { state.setView(view.copy(time = "")) }
+                FilterChipWithCross(stringResource(R.string.filter_time, time), stringResource(R.string.filter_remove_period_cd, time)) { state.setView(view.copy(time = "")) }
             }
             if (view.text.isNotBlank()) {
                 val text = view.text.trim()
-                FilterChipWithCross("Text: $text", "Remove the text $text") { state.setView(view.copy(text = "")) }
+                FilterChipWithCross(stringResource(R.string.filter_text, text), stringResource(R.string.filter_remove_text_cd, text)) { state.setView(view.copy(text = "")) }
             }
             if (view.tags.isNotBlank()) {
-                FilterChipWithCross("Tags: ${view.tags.trim()}", "Remove the tags and links ${spoken(view.tags)}") {
+                FilterChipWithCross(stringResource(R.string.filter_tags, view.tags.trim()), stringResource(R.string.filter_remove_tags_cd, spoken(view.tags))) {
                     state.setView(view.copy(tags = ""))
                 }
             }
             if (view.amount.isNotBlank()) {
-                FilterChipWithCross("Amount: ${view.amount.trim()}", "Remove the amount ${spoken(view.amount)}") {
+                FilterChipWithCross(stringResource(R.string.filter_amount, view.amount.trim()), stringResource(R.string.filter_remove_amount_cd, spoken(view.amount))) {
                     state.setView(view.copy(amount = ""))
                 }
             }
             OutlinedButton(
                 onClick = state::clear,
-                modifier = Modifier.semantics { contentDescription = "Remove every filter" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.filter_remove_all_cd) },
             ) { Text(stringResource(R.string.clear_all)) }
         }
         // Why nothing is shown, in Fava's own words when it refused the filter. Never left to look like
         // an empty ledger.
         val refusal = (state.answer as? ViewAnswer.Refused)?.takeIf { it.request == filter.view }
-        val status = refusal?.let { "${fieldName(it.field)}: ${it.message}" } ?: state.unavailable
+        val status = refusal?.let { Strings.get(R.string.filter_refusal, fieldName(it.field), it.message) } ?: state.unavailable
         if (filter.view.isActive && status != null) {
             Text(
                 status,
@@ -179,14 +180,14 @@ fun LedgerFilterBar(modifier: Modifier = Modifier, inset: androidx.compose.ui.un
             )
         } else if (filter.view.isActive && state.applying) {
             Text(
-                "Applying the filter…",
+                Strings.get(R.string.filter_applying),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = Measure.snug),
             )
         }
         Text(
-            "Home, Journal and Balances show only the matching entries. Balances are at cost while this is on.",
+            Strings.get(R.string.filter_active_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = Measure.snug),
@@ -207,8 +208,8 @@ private fun FilterChipWithCross(text: String, describe: String, onRemove: () -> 
 
 /** What a person calls the box an input was typed in. */
 internal fun fieldName(field: String): String = when (field) {
-    "time" -> "Time"
-    "text" -> "Text"
-    "amount" -> "Amount"
-    else -> "Tags and links"
+    "time" -> Strings.get(R.string.filter_field_time)
+    "text" -> Strings.get(R.string.filter_field_text)
+    "amount" -> Strings.get(R.string.filter_field_amount)
+    else -> Strings.get(R.string.filter_field_tags)
 }

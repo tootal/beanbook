@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Remote mode, from the app's point of view: an address, optional credentials, and whatever
@@ -69,7 +71,7 @@ class RemoteState(
     fun connect(address: String, username: String?, secret: CharArray?) {
         val parsed = RemoteAddress.parse(address).getOrElse { error ->
             _message.value = (error as? RemoteAddressRejected)?.problem?.describe()
-                ?: "That address cannot be used."
+                ?: Strings.get(R.string.remote_address_unusable)
             return
         }
 
@@ -90,8 +92,7 @@ class RemoteState(
                 // Not connected without it: the server would be asked for a password this
                 // device just failed to keep, and the next start would ask again with none.
                 Log.w(TAG, "the password could not be stored", stored.exceptionOrNull())
-                _message.value = "The password could not be kept safely on this device, so nothing " +
-                    "was saved. Try again; if it keeps failing, check the screen lock."
+                _message.value = Strings.get(R.string.remote_password_not_kept)
                 return@launch
             }
 
@@ -125,7 +126,7 @@ class RemoteState(
             client = null
             _status.value = EngineStatus.Stopped
             _capabilities.value = null
-            _message.value = "Disconnected. The address and credentials are still saved."
+            _message.value = Strings.get(R.string.remote_disconnected)
         }
     }
 
@@ -141,7 +142,7 @@ class RemoteState(
             _capabilities.value = null
             pendingStore.clear()
             _pendingRetry.value = null
-            _message.value = "Server details removed from this device."
+            _message.value = Strings.get(R.string.remote_details_removed)
         }
     }
 
@@ -171,7 +172,7 @@ class RemoteState(
      */
     fun submit(draft: TransactionDraft) {
         val engine = client ?: run {
-            _message.value = "Not connected to a server."
+            _message.value = Strings.get(R.string.remote_not_connected)
             return
         }
         val key = FavaClient.newKey()
@@ -202,20 +203,20 @@ class RemoteState(
             is SubmitResult.Stored -> {
                 pendingStore.clear()
                 _pendingRetry.value = null
-                _message.value = "Saved on the server."
+                _message.value = Strings.get(R.string.remote_saved_on_server)
             }
 
             is SubmitResult.AlreadyPresent -> {
                 // The retry found it: the first attempt had arrived after all.
                 pendingStore.clear()
                 _pendingRetry.value = null
-                _message.value = "Already saved. The earlier attempt did reach the server."
+                _message.value = Strings.get(R.string.remote_already_saved)
             }
 
             is SubmitResult.Failed -> {
                 _pendingRetry.value = PendingSubmission(draft, key)
                 Log.w(TAG, "remote submit failed: ${result.failure.javaClass.simpleName}")
-                _message.value = result.failure.describe() + " Your entry is kept."
+                _message.value = result.failure.describe() + " " + Strings.get(R.string.remote_entry_kept)
             }
         }
     }

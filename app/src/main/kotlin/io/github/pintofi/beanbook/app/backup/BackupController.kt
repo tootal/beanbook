@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Backing up and restoring, from the app's point of view.
@@ -87,7 +89,7 @@ class BackupController(
                 {
                     val ids = reinstall
                     reinstall = emptyList()
-                    _message.value = "Installing the catalogue plugins. Progress is on the Plugins screen."
+                    _message.value = Strings.get(R.string.backup_installing_catalogue)
                     install(ids)
                 }
             },
@@ -127,7 +129,7 @@ class BackupController(
 
         scope.launch {
             _message.value =
-                if (passphrase == null) "Backing up…" else "Encrypting and backing up…"
+                if (passphrase == null) Strings.get(R.string.backup_backing_up) else Strings.get(R.string.backup_encrypting)
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val title = registry.summarise(projectId).title
@@ -157,11 +159,11 @@ class BackupController(
                     // said plainly when it does not.
                     val removed = runCatching { DocumentsContract.deleteDocument(resolver, uri) }
                         .getOrDefault(false)
-                    "Backup failed: ${failure.plainReason()}. " +
+                    Strings.get(R.string.backup_failed, failure.plainReason()) + " " +
                         if (removed) {
-                            "The unfinished file was removed."
+                            Strings.get(R.string.backup_file_removed)
                         } else {
-                            "The file you chose may hold a partial copy; do not rely on it."
+                            Strings.get(R.string.backup_partial_copy)
                         }
                 },
             )
@@ -174,9 +176,9 @@ class BackupController(
             manifest.totalBytes >= 1_000 -> "${manifest.totalBytes / 1000} KB"
             else -> "${manifest.totalBytes} B"
         }
-        val sealed = if (manifest.encryption is ArchiveEncryption.None) "" else ", encrypted"
-        val extra = manifest.appData.size.takeIf { it > 0 }?.let { " and $it app-data file(s)" }.orEmpty()
-        return "Backed up ${manifest.files.size} file(s)$extra, $size$sealed."
+        val sealed = if (manifest.encryption is ArchiveEncryption.None) "" else Strings.get(R.string.backup_encrypted_suffix)
+        val extra = manifest.appData.size.takeIf { it > 0 }?.let { " " + Strings.get(R.string.backup_and_app_data, it) }.orEmpty()
+        return Strings.get(R.string.backup_backed_up, manifest.files.size, extra, size, sealed)
     }
 
     /**
@@ -193,7 +195,7 @@ class BackupController(
     ) {
         val ownStagePassphrase = passphrase?.copyOf()
         scope.launch {
-            _message.value = "Checking the backup…"
+            _message.value = Strings.get(R.string.backup_checking)
             val staged = withContext(Dispatchers.IO) {
                 runCatching {
                     // Copied into the cache first: verification reads the archive several
@@ -244,7 +246,7 @@ class BackupController(
         val archive = pendingArchive ?: return
         val ownPassphrase = passphrase.copyOf()
         scope.launch {
-            _message.value = "Opening the backup…"
+            _message.value = Strings.get(R.string.backup_opening)
             val staged = withContext(Dispatchers.IO) {
                 runCatching { restores.stage(projectId, archive, ownPassphrase, derivation) }
             }
@@ -264,7 +266,7 @@ class BackupController(
                         }
                     }
                 },
-                onFailure = { _message.value = "Could not open that backup: ${it.plainReason()}" },
+                onFailure = { _message.value = Strings.get(R.string.backup_could_not_open, it.plainReason()) },
             )
         }
     }
@@ -282,7 +284,7 @@ class BackupController(
         // long copy would start a second restore over the first.
         val left = staged.appDataStaging != null && appDataKeys.isEmpty()
         _pendingRestore.value = null
-        _message.value = "Restoring…"
+        _message.value = Strings.get(R.string.backup_restoring)
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { restores.activate(projectId, staged.staging, manifest = staged.manifest) }
@@ -303,15 +305,15 @@ class BackupController(
             if (applied?.getOrNull()?.needsRestart == true) reloadPreferences()
             _message.value = result.fold(
                 onSuccess = { kept ->
-                    "Restored. Your previous ledger is kept as ${kept.name} until you remove it." +
+                    Strings.get(R.string.backup_restored_kept, kept.name) +
                         (restores.lastHeld.describe()?.let { " $it" } ?: "") +
                         (applied?.fold(
                             onSuccess = { it.describe()?.let { text -> " $text" } },
-                            onFailure = { " The app data could not be brought back: ${it.plainReason()}." },
+                            onFailure = { " " + Strings.get(R.string.backup_app_data_failed, it.plainReason()) },
                         ) ?: "") +
-                        (if (left) " Its app data was left out." else "")
+                        (if (left) " " + Strings.get(R.string.backup_app_data_left_out) else "")
                 },
-                onFailure = { "Restore failed: ${it.plainReason()}. Your ledger is unchanged." },
+                onFailure = { Strings.get(R.string.backup_restore_failed, it.plainReason()) },
             )
             if (result.isSuccess) onRestored()
         }
@@ -335,7 +337,7 @@ class BackupController(
         scope.launch {
             withContext(Dispatchers.IO) { restores.discardStaging(projectId) }
             _pendingRestore.value = null
-            _message.value = "Restore cancelled. Nothing was changed."
+            _message.value = Strings.get(R.string.backup_restore_cancelled)
         }
     }
 

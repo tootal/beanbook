@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.ui
 
+import io.github.pintofi.beanbook.app.Strings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -124,7 +126,7 @@ fun GitHubSyncScreen(
             ) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.semantics { contentDescription = "Back" },
+                    modifier = Modifier.semantics { contentDescription = Strings.get(R.string.back_cd) },
                 ) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }

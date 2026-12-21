@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.lifecycleScope
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * What the app does with a document: file one, unlink one, hand one to another app.
@@ -86,7 +88,7 @@ internal fun MainActivity.attachDocument(
                 ).render()
             }
             saveText(app, projectId, directives, operation = "attach-document", target = ledger) { outcome ->
-                if (outcome.startsWith("Saved")) {
+                if (outcome.startsWith(Strings.get(R.string.saved_prefix))) {
                     // Said on the Documents page, where the form has just cleared itself: the line
                     // stays as the one sign of what happened, until the next document is started.
                     // The count of ledger errors that "Saved, with 3 ledger error(s)" carried is
@@ -94,7 +96,7 @@ internal fun MainActivity.attachDocument(
                     // filing had gone wrong, so only what happened is said.
                     saveMessage = null
                     app.documentCapture.report(
-                        "Saved ${paths.joinToString { it.substringAfterLast('/') }} and filed it under $account.",
+                        Strings.get(R.string.doc_saved_filed, paths.joinToString { it.substringAfterLast('/') }, account),
                     )
                 } else {
                     saveMessage = outcome
@@ -173,11 +175,11 @@ internal suspend fun MainActivity.documentsLedger(
         val line = "include \"$include\""
         // Said where the save was tapped as well, so a form waiting on this is not left
         // showing "Saving…" behind the dialog.
-        saveMessage = "Not saved yet: $include needs to be included in ${main.name} first."
+        saveMessage = Strings.get(R.string.doc_not_saved_yet, include, main.name)
         // The Documents page was left saying "Saved ….pdf" under a form that had not cleared, which
         // read as a save that had not finished. The PDF is saved; the filing is what waits.
         app.documentCapture.report(
-            "The PDF is saved. Filing it under an account needs one line added to ${main.name}: confirm it to finish.",
+            Strings.get(R.string.doc_pdf_saved_needs_line, main.name),
         )
         pendingLedgerEdit = MainActivity.LedgerEdit(
             file = main.name,
@@ -194,9 +196,9 @@ internal suspend fun MainActivity.documentsLedger(
                     val result = app.writer.append(projectId, main, "$line\n", operation = "include-documents")
                     val added = result is io.github.pintofi.beanbook.core.data.WriteResult.Committed
                     saveMessage = if (added) {
-                        "Added the include line. Filing the document now."
+                        Strings.get(R.string.doc_added_include)
                     } else {
-                        "The line could not be added, so nothing was filed."
+                        Strings.get(R.string.doc_line_not_added)
                     }
                     app.documentCapture.report(saveMessage ?: "")
                     app.ledgerState.load(main.absolutePath)
@@ -231,7 +233,7 @@ internal fun MainActivity.unlinkDocument(
 ) {
     // Said before any work starts: the search through the ledger files and the write take a
     // moment, and until they ended the screen looked as if the tap had not registered.
-    app.documentCapture.report("Unlinking ${path.substringAfterLast('/')}…")
+    app.documentCapture.report(Strings.get(R.string.doc_unlinking, path.substringAfterLast('/')))
     lifecycleScope.launch {
         // A document is linked in one of two ways, and unlinking used to stop after the
         // first: a `document` directive files it under an account, and a `document:` metadata
@@ -279,7 +281,7 @@ internal fun MainActivity.unlinkDocument(
             when (result) {
                 is io.github.pintofi.beanbook.core.data.WriteResult.Committed -> removed += 1
                 is io.github.pintofi.beanbook.core.data.WriteResult.RolledBack -> {
-                    failure = "${result.reason}. Your ledger is unchanged."
+                    failure = Strings.get(R.string.doc_failure_ledger_unchanged, result.reason)
                 }
                 is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> failure = result.reason
             }
@@ -287,18 +289,16 @@ internal fun MainActivity.unlinkDocument(
         }
 
         val outcome = when {
-            failure != null -> "Not unlinked: $failure"
+            failure != null -> Strings.get(R.string.doc_not_unlinked, failure)
             removed == 0 && !bareNameIsUnique && app.workspace.projectDir(projectId).walkTopDown()
                 .filter { it.isFile && (it.extension == "beancount" || it.extension == "bean") }
                 .any {
                     io.github.pintofi.beanbook.core.domain.BeancountText
                         .namesDocumentByBareName(it.readText(), leaf)
                 } ->
-                "Not unlinked: an entry names \"$leaf\" without a folder, and another document " +
-                    "has the same name, so it cannot tell which one is meant. Give the entry " +
-                    "the full path first."
-            removed == 0 -> "Nothing in the ledger links to $path."
-            else -> "Unlinked $path. The file is still in the ledger."
+                Strings.get(R.string.doc_unlink_ambiguous, leaf)
+            removed == 0 -> Strings.get(R.string.doc_nothing_links, path)
+            else -> Strings.get(R.string.doc_unlinked, path)
         }
         saveMessage = outcome
         // Said on the Documents screen too, where the Unlink was tapped, the way a deleted
@@ -365,7 +365,7 @@ internal fun MainActivity.refileDocument(
             }.getOrNull()
         }
         if (holder == null) {
-            saveMessage = "Nothing in the ledger files $path, or $newAccount is not an account."
+            saveMessage = Strings.get(R.string.doc_nothing_files, path, newAccount)
             return@launch
         }
         val (file, rewritten) = holder
@@ -377,13 +377,13 @@ internal fun MainActivity.refileDocument(
             operation = "refile-document",
         )
         saveMessage = when (result) {
-            is io.github.pintofi.beanbook.core.data.WriteResult.Committed -> "Filed $path under $newAccount."
+            is io.github.pintofi.beanbook.core.data.WriteResult.Committed -> Strings.get(R.string.doc_filed, path, newAccount)
             is io.github.pintofi.beanbook.core.data.WriteResult.RolledBack ->
-                "Not refiled: ${result.reason}. Your ledger is unchanged."
-            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> "Not refiled: ${result.reason}"
+                Strings.get(R.string.doc_not_refiled_unchanged, result.reason)
+            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> Strings.get(R.string.doc_not_refiled, result.reason)
         }
         askToKeepWithErrors(
-            app, projectId, result, what = "filed $path under $newAccount, with errors",
+            app, projectId, result, what = Strings.get(R.string.doc_filed_with_errors, path, newAccount),
             after = { refreshDocuments(app, projectId) },
         )
         app.ledgerState.load(app.workspace.mainFile(projectId).absolutePath)
@@ -405,14 +405,14 @@ internal fun MainActivity.shareDocument(app: BeancountApplication, projectId: St
         .map { File(projectDir, it).canonicalPath + File.separator }
     if (roots.none { file.canonicalPath.startsWith(it) }) {
         saveMessage = if (file.isFile) {
-            "Only documents can be shared out of a ledger."
+            Strings.get(R.string.doc_only_documents)
         } else {
-            "That document is not in the ledger any more."
+            Strings.get(R.string.doc_not_in_ledger)
         }
         return
     }
     if (!file.isFile) {
-        saveMessage = "That document is not in the ledger any more."
+        saveMessage = Strings.get(R.string.doc_not_in_ledger)
         return
     }
     val uri = androidx.core.content.FileProvider.getUriForFile(
@@ -426,7 +426,7 @@ internal fun MainActivity.shareDocument(app: BeancountApplication, projectId: St
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { startActivity(Intent.createChooser(send, "Share document")) }
+    runCatching { startActivity(Intent.createChooser(send, Strings.get(R.string.doc_share_chooser))) }
 }
 
 
@@ -508,8 +508,7 @@ internal fun MainActivity.deleteEntries(
                 ?.takeIf { sliceMatches(entry, it.text) }
         }
         if (slices.size != wanted.size) {
-            saveMessage = "Some of those entries could not be found in the files, or the files " +
-                "have changed since the list was read. Nothing was deleted."
+            saveMessage = Strings.get(R.string.doc_entries_not_found)
             return@launch
         }
         var deleted = 0
@@ -527,7 +526,7 @@ internal fun MainActivity.deleteEntries(
                 }
                 lines.joinToString("")
             }.getOrElse {
-                failure = it.message ?: "the file could not be read"
+                failure = it.message ?: Strings.get(R.string.doc_file_unreadable)
                 null
             } ?: break
             val result = app.writer.replace(
@@ -548,15 +547,15 @@ internal fun MainActivity.deleteEntries(
             }
         }
         saveMessage = when {
-            failure == null -> if (deleted == 1) "Deleted 1 entry." else "Deleted $deleted entries."
-            deleted == 0 -> "Nothing was deleted: $failure."
-            else -> "Deleted $deleted of ${wanted.size} entries, then stopped: $failure."
+            failure == null -> if (deleted == 1) Strings.get(R.string.doc_deleted_one) else Strings.get(R.string.doc_deleted_many, deleted)
+            deleted == 0 -> Strings.get(R.string.doc_nothing_deleted, failure)
+            else -> Strings.get(R.string.doc_deleted_some, deleted, wanted.size, failure)
         }
         // Undo is offered when the delete was one write: with several files only the last
         // could be taken back, which would leave the rest deleted.
         if (failure == null && committedWrites == 1) {
             lastCommitted?.let {
-                app.undo.offerFor(projectId, it, if (deleted == 1) "deleted 1 entry" else "deleted $deleted entries")
+                app.undo.offerFor(projectId, it, if (deleted == 1) Strings.get(R.string.doc_undo_deleted_one) else Strings.get(R.string.doc_undo_deleted_many, deleted))
             }
         } else {
             // Said over the Journal, where the delete was asked for: the save message is
@@ -586,7 +585,7 @@ internal fun MainActivity.deleteEntry(
     val file = entry.file
     val line = entry.line
     if (file == null || line == null) {
-        saveMessage = "That entry has no recorded position in the file, so it cannot be removed here."
+        saveMessage = Strings.get(R.string.doc_no_position_remove)
         return
     }
 
@@ -595,8 +594,7 @@ internal fun MainActivity.deleteEntry(
         val slice = runCatching { app.editor.sliceAt(mainFile, file, line) }.getOrNull()
             ?.takeIf { sliceMatches(entry, it.text) }
         if (slice == null) {
-            saveMessage = "Could not find that entry in the file, or the file has changed since " +
-                "the list was read. Nothing was changed."
+            saveMessage = Strings.get(R.string.doc_entry_not_found)
             return@launch
         }
 
@@ -604,7 +602,7 @@ internal fun MainActivity.deleteEntry(
         val updated = runCatching {
             app.editor.contentWithDeletion(slice.file, slice.startLine, slice.endLine)
         }.getOrElse {
-            saveMessage = "Could not remove that entry: ${it.plainReason()}. Nothing was changed."
+            saveMessage = Strings.get(R.string.doc_could_not_remove, it.plainReason())
             return@launch
         }
 
@@ -617,19 +615,19 @@ internal fun MainActivity.deleteEntry(
         )
         saveMessage = when (result) {
             is io.github.pintofi.beanbook.core.data.WriteResult.Committed ->
-                "Deleted."
+                Strings.get(R.string.doc_deleted)
             is io.github.pintofi.beanbook.core.data.WriteResult.RolledBack ->
-                "Not deleted: ${result.reason}. Your ledger is unchanged."
-            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> "Not deleted: ${result.reason}"
+                Strings.get(R.string.doc_not_deleted_unchanged, result.reason)
+            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> Strings.get(R.string.doc_not_deleted, result.reason)
         }
         // The confirmation promised Undo; the bar keeps that promise. A refusal is said
         // there too, since the entry page closes and the form's message line is not on screen.
         if (result is io.github.pintofi.beanbook.core.data.WriteResult.Committed) {
-            app.undo.offerFor(projectId, result, "deleted 1 entry")
+            app.undo.offerFor(projectId, result, Strings.get(R.string.doc_undo_deleted_one))
         } else {
             saveMessage?.let(app.undo::tell)
         }
-        askToKeepWithErrors(app, projectId, result, what = "deleted 1 entry, with errors")
+        askToKeepWithErrors(app, projectId, result, what = Strings.get(R.string.doc_undo_deleted_one_errors))
         app.ledgerState.load(mainFile)
     }
 }
@@ -654,7 +652,7 @@ internal fun MainActivity.beginEntryEdit(
     val file = entry.file
     val line = entry.line
     if (file == null || line == null) {
-        saveMessage = "That entry has no recorded position in the file, so it cannot be edited here."
+        saveMessage = Strings.get(R.string.doc_no_position_edit)
         return
     }
     lifecycleScope.launch {
@@ -662,8 +660,7 @@ internal fun MainActivity.beginEntryEdit(
         val slice = runCatching { app.editor.sliceAt(mainFile, file, line) }.getOrNull()
             ?.takeIf { sliceMatches(entry, it.text) }
         if (slice == null) {
-            saveMessage = "Could not find that entry in the file, or the file has changed since " +
-                "the list was read. Nothing was changed."
+            saveMessage = Strings.get(R.string.doc_entry_not_found)
             return@launch
         }
         editingEntry = slice
@@ -700,14 +697,13 @@ internal fun MainActivity.saveEntryEdit(
         // is not this by the time it lands.
         val expectedSha = io.github.pintofi.beanbook.core.data.WriteJournal.sha256(target)
         if (!stillThere(app, projectId, slice)) {
-            saveMessage = "Not saved: the entry changed in the file after you opened it. " +
-                "Your ledger is unchanged; open the entry again to edit the current version."
+            saveMessage = Strings.get(R.string.doc_entry_changed)
             return@launch
         }
         val updated = runCatching {
             app.editor.contentWithReplacement(slice.file, slice.startLine, slice.endLine, newText)
         }.getOrElse {
-            saveMessage = "Could not apply that edit: ${it.plainReason()}. Nothing was changed."
+            saveMessage = Strings.get(R.string.doc_could_not_apply, it.plainReason())
             return@launch
         }
 
@@ -722,10 +718,10 @@ internal fun MainActivity.saveEntryEdit(
             // The write protocol re-parses before committing, so a committed edit is one
             // Beancount accepted -- an entry that no longer parses is rolled back, not saved.
             is io.github.pintofi.beanbook.core.data.WriteResult.Committed ->
-                "Saved."
+                Strings.get(R.string.editor_saved)
             is io.github.pintofi.beanbook.core.data.WriteResult.RolledBack ->
-                "Not saved: ${result.reason}. Your ledger is unchanged."
-            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> "Not saved: ${result.reason}"
+                Strings.get(R.string.doc_not_saved_unchanged, result.reason)
+            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> Strings.get(R.string.doc_not_saved, result.reason)
         }
         if (!fromForm) {
             editingEntry = null
@@ -1000,11 +996,11 @@ internal fun MainActivity.captureHandle(
                                 // The entry is saved next, so a success here is not the end of
                                 // the save and is not announced as one: the form would take
                                 // "Saved." as its own result and stop showing that it is working.
-                                if (!outcome.startsWith("Saved")) saveMessage = outcome
+                                if (!outcome.startsWith(Strings.get(R.string.saved_prefix))) saveMessage = outcome
                                 // Only when the directive is actually in the ledger. Reporting the
                                 // path back on a rolled-back write would let the caller write an
                                 // entry pointing at a document the file does not declare.
-                                if (outcome.startsWith("Saved")) {
+                                if (outcome.startsWith(Strings.get(R.string.saved_prefix))) {
                                     onFiled(paths)
                                     app.documentCapture.finish()
                                     refreshDocuments(app, id)
@@ -1146,7 +1142,7 @@ internal fun MainActivity.LedgerEditDialog() {
     val edit = pendingLedgerEdit ?: return
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { pendingLedgerEdit = null },
-        title = { androidx.compose.material3.Text("Add a line to ${edit.file}?") },
+        title = { androidx.compose.material3.Text(Strings.get(R.string.doc_add_line_title, edit.file)) },
         text = {
             androidx.compose.foundation.layout.Column(
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement
@@ -1183,7 +1179,7 @@ internal fun MainActivity.LedgerEditDialog() {
 internal fun MainActivity.deleteDocumentFile(app: BeancountApplication, projectId: String, path: String) {
     app.documentCapture.deleteFile(projectId, path) { trashed ->
         trashed?.let {
-            app.undo.offerRestore(projectId, "deleted ${path.substringAfterLast('/')}") {
+            app.undo.offerRestore(projectId, Strings.get(R.string.doc_undo_deleted_file, path.substringAfterLast('/'))) {
                 // The list was read without it, so it is read again once it is back.
                 app.documentCapture.restoreFile(it).also { restored ->
                     if (restored) refreshDocuments(app, projectId)

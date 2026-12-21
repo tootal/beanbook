@@ -34,6 +34,7 @@ import io.github.pintofi.beanbook.app.ui.theme.rememberAnimationsEnabled
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import kotlinx.coroutines.delay
+import io.github.pintofi.beanbook.app.Strings
 
 /** The mark, eased in when motion is on and simply there when it is off. */
 @Composable
@@ -74,8 +75,7 @@ internal fun WelcomeExample(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
-                contentDescription = "An example entry. A coffee for 4.50 leaves Cash and is filed under Food. " +
-                    "The two sides add up to zero, so the books are in balance."
+                contentDescription = Strings.get(R.string.welcome_example_cd)
             },
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
     ) {
@@ -112,7 +112,7 @@ internal fun WelcomeExample(modifier: Modifier = Modifier) {
         ) {
             if (shown) InBalanceStamp(modifier = Modifier.clearAndSetSemantics { })
             Text(
-                "What leaves one account arrives in another, so every entry adds up to zero.",
+                stringResource(R.string.welcome_example_caption),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

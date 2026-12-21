@@ -138,7 +138,7 @@ internal class ShareInbox(private val context: Context, private val openForm: ()
         val app = context.applicationContext as BeancountApplication
         val projects = app.projectsState.projects.value.size
         if (projects == 0) {
-            val say = "Open or create a ledger first, then share the text again."
+            val say = Strings.get(R.string.shared_open_ledger_first)
             Toast.makeText(context, say, Toast.LENGTH_LONG).show()
             return
         }
@@ -282,7 +282,11 @@ internal fun SharedProjectChoice(
         text = {
             Column {
                 projects.sortedByDescending { it.id == activeId }.forEach { project ->
-                    val label = if (project.id == activeId) "${project.title} (open now)" else project.title
+                    val label = if (project.id == activeId) {
+                        stringResource(R.string.shared_open_now, project.title)
+                    } else {
+                        project.title
+                    }
                     val onClick = { onChoose(project.id) }
                     if (project.id == activeId) {
                         Button(onClick = onClick) { Text(label) }

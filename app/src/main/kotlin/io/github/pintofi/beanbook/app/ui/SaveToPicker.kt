@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.core.domain.NewLedgerFile
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Where an entry can be written, for the entry forms.
@@ -56,15 +57,15 @@ const val ACCOUNT_KIND = "ACCOUNT"
 
 /** "Save to", with the files the ledger reads, the app's own choice, and a new file. */
 @Composable
-fun SaveToPicker(targets: SaveTargets, kind: String, modifier: Modifier = Modifier, label: String = "Save to") {
+fun SaveToPicker(targets: SaveTargets, kind: String, modifier: Modifier = Modifier, label: String = Strings.get(R.string.save_to)) {
     var open by remember { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val default = targets.defaultFor(kind)
     val current = targets.selected
     val shown = if (current != null) {
-        if (current in targets.files) current else "$current (new file)"
+        if (current in targets.files) current else Strings.get(R.string.save_to_new_file, current)
     } else {
-        "Default" + (default?.let { " · $it" }.orEmpty())
+        Strings.get(R.string.save_to_default) + (default?.let { " · $it" }.orEmpty())
     }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
@@ -73,7 +74,7 @@ fun SaveToPicker(targets: SaveTargets, kind: String, modifier: Modifier = Modifi
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Default" + (default?.let { " · $it" }.orEmpty())) },
+                text = { Text(Strings.get(R.string.save_to_default) + (default?.let { " · $it" }.orEmpty())) },
                 onClick = { open = false; targets.onSelect(null) },
             )
             targets.files.forEach { file ->
@@ -107,16 +108,15 @@ private fun NewFileDialog(targets: SaveTargets, onDismiss: () -> Unit, onChosen:
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.file_name)) },
                     supportingText = {
-                        Text(problem ?: "Relative to the folder of ${targets.mainFile}, such as files/2027.beancount")
+                        Text(problem ?: stringResource(R.string.save_to_relative_hint, targets.mainFile))
                     },
                     isError = problem != null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val path = (result as? NewLedgerFile.Result.Ok)?.path ?: "that file"
+                val path = (result as? NewLedgerFile.Result.Ok)?.path ?: Strings.get(R.string.save_to_that_file)
                 Text(
-                    "The entry is written there. Beanbook will add this line to ${targets.mainFile}, " +
-                        "and asks you before it does:",
+                    stringResource(R.string.save_to_written_note, targets.mainFile),
                 )
                 Text("include \"$path\"", style = LedgerType.source)
             }

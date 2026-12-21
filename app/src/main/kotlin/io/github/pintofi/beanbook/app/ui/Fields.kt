@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * A date, typed or picked.
@@ -67,7 +68,7 @@ fun DateField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Date",
+    label: String = Strings.get(R.string.fields_date),
     today: LocalDate = LocalDate.now(),
     imeAction: ImeAction = ImeAction.Default,
 ) {
@@ -82,7 +83,7 @@ fun DateField(
         trailingIcon = {
             IconButton(
                 onClick = { picking = true },
-                modifier = Modifier.semantics { contentDescription = "Pick $label from a calendar" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.fields_pick_from_calendar_cd, label) },
             ) { Icon(Icons.Filled.DateRange, contentDescription = null) }
         },
         shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
@@ -315,7 +316,7 @@ fun SuggestingField(
                                 }
                                 .heightIn(min = 48.dp)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .semantics { contentDescription = "Use $suggestion" },
+                                .semantics { contentDescription = Strings.get(R.string.fields_use_suggestion_cd, suggestion) },
                         )
                     }
                 }
@@ -427,7 +428,7 @@ fun AmountField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Amount",
+    label: String = Strings.get(R.string.fields_amount),
     placeholder: String? = null,
     imeAction: ImeAction = ImeAction.Default,
 ) {
@@ -451,7 +452,7 @@ fun AmountField(
                     onValueChange(toggled.text)
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = "Switch the $label between positive and negative"
+                    contentDescription = Strings.get(R.string.fields_switch_sign_cd, label)
                 },
             ) { Text("\u00B1", style = MaterialTheme.typography.titleMedium) }
         },

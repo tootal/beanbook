@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * A document being put together: the pages so far, and what happens when they are saved.
@@ -179,7 +181,7 @@ class DocumentCapture(
                     ?: android.webkit.MimeTypeMap.getSingleton()
                         .getExtensionFromMimeType(resolver.getType(uri))
                         ?.lowercase()?.takeIf { EXTENSION.matches(it) }
-                    ?: error("\"$name\" has no file type a document can be filed as")
+                    ?: error(Strings.get(R.string.capture_no_file_type, name))
                 val own = "${context.packageName}.documents"
                 AttachChecks.refusal(uri.scheme, uri.authority, own, resolver.getType(uri), extension, shared)
                     ?.let { error(it) }
@@ -188,8 +190,8 @@ class DocumentCapture(
                 runCatching {
                     resolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { AttachChecks.copyCapped(input, it) }
-                    } ?: error("the file could not be opened")
-                    check(target.length() > 0) { "the file is empty" }
+                    } ?: error(Strings.get(R.string.capture_could_not_open))
+                    check(target.length() > 0) { Strings.get(R.string.capture_file_empty) }
                 }.onFailure { target.delete() }.getOrThrow()
                 AttachedFile(target.name, name.ifBlank { target.name }, extension)
             }
@@ -201,7 +203,7 @@ class DocumentCapture(
             }
             .onFailure { error ->
                 Log.w(TAG, "could not attach a file", error)
-                _message.value = "Could not attach that file: ${error.plainReason()}"
+                _message.value = Strings.get(R.string.capture_attach_failed, error.plainReason())
             }
     }
 
@@ -310,7 +312,7 @@ class DocumentCapture(
     ) {
         val pages = _pages.value
         if (pages.isEmpty && _files.value.isEmpty()) {
-            _message.value = "Take a photo or attach a file first."
+            _message.value = Strings.get(R.string.capture_take_first)
             return
         }
 
@@ -318,7 +320,7 @@ class DocumentCapture(
             // Assembling the PDF renders every page; held until it is on disk.
             val result = io.github.pintofi.beanbook.app.work.KeepWorking.around(
                 context,
-                "Filing ${if (pages.isEmpty) "a document" else "${pages.size} page(s)"}",
+                if (pages.isEmpty) Strings.get(R.string.capture_filing_document) else Strings.get(R.string.capture_filing_pages, pages.size),
                 page = io.github.pintofi.beanbook.app.OpenPage.DOCUMENTS,
             ) {
                 withContext(Dispatchers.IO) {
@@ -335,9 +337,9 @@ class DocumentCapture(
             result
                 .onSuccess { stored ->
                     _message.value = if (stored.all { it.alreadyExisted }) {
-                        "Already saved as ${stored.joinToString { it.file }}. Nothing was duplicated."
+                        Strings.get(R.string.capture_already_saved, stored.joinToString { it.file })
                     } else {
-                        "Saved ${stored.joinToString { it.file }}."
+                        Strings.get(R.string.capture_saved, stored.joinToString { it.file })
                     }
                     onFiled(stored.map { it.relativePath })
                 }
@@ -345,7 +347,7 @@ class DocumentCapture(
                     // The reason, not "save failed": a document that cannot be assembled is
                     // usually a page that could not be read, and the user can act on that.
                     Log.w(TAG, "document assembly failed", error)
-                    _message.value = "Could not save the document: ${error.plainReason()}"
+                    _message.value = Strings.get(R.string.capture_save_failed, error.plainReason())
                 }
         }
     }
@@ -401,9 +403,9 @@ class DocumentCapture(
         scope.launch {
             val trashed = withContext(Dispatchers.IO) { store.trash(projectId, relativePath) }
             _message.value = if (trashed != null) {
-                "Deleted $relativePath."
+                Strings.get(R.string.capture_deleted, relativePath)
             } else {
-                "Could not delete $relativePath: it is not in this ledger."
+                Strings.get(R.string.capture_delete_not_in_ledger, relativePath)
             }
             refreshTrash(projectId)
             onDone(trashed)
@@ -424,9 +426,9 @@ class DocumentCapture(
     suspend fun restoreFromTrash(trashed: DocumentStore.Trashed): Boolean {
         val back = restoreFile(trashed)
         _message.value = if (back) {
-            "Restored ${trashed.relativePath}."
+            Strings.get(R.string.capture_restored, trashed.relativePath)
         } else {
-            "Could not restore ${trashed.relativePath}: a file with that name is already there."
+            Strings.get(R.string.capture_restore_exists, trashed.relativePath)
         }
         refreshTrash(trashed.projectId)
         return back
@@ -435,14 +437,14 @@ class DocumentCapture(
     /** Deletes one trashed document for good. */
     suspend fun deleteFromTrash(trashed: DocumentStore.Trashed) {
         withContext(Dispatchers.IO) { store.deleteForever(trashed) }
-        _message.value = "Deleted ${trashed.relativePath} for good."
+        _message.value = Strings.get(R.string.capture_deleted_for_good, trashed.relativePath)
         refreshTrash(trashed.projectId)
     }
 
     /** Deletes everything in the project's trash for good. */
     suspend fun emptyTrash(projectId: String) {
         withContext(Dispatchers.IO) { store.emptyTrash(projectId) }
-        _message.value = "Emptied the trash."
+        _message.value = Strings.get(R.string.capture_emptied_trash)
         refreshTrash(projectId)
     }
 

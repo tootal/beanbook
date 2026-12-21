@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.onboarding
 
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 import io.github.pintofi.beanbook.core.data.Json
 import io.github.pintofi.beanbook.core.domain.LedgerBlueprint
 import java.io.File
@@ -105,7 +107,10 @@ class NewLedgerSetup(private val file: File) {
     }
 
     companion object {
-        fun fresh() = SetupDraft(mainCurrency = SetupDraft.deviceCurrency())
+        fun fresh() = SetupDraft(
+        name = Strings.get(R.string.setup_default_ledger_name),
+        mainCurrency = SetupDraft.deviceCurrency(),
+    )
 
         /** `Euro` for `EUR`, in the device's language; nothing for a code that is not a currency. */
         fun commodityNames(codes: Collection<String>, locale: Locale = Locale.getDefault()): Map<String, String> =
@@ -118,12 +123,21 @@ class NewLedgerSetup(private val file: File) {
         /** The sentence the Finish page shows under the stamp. */
         fun summary(blueprint: LedgerBlueprint): String = buildString {
             val accounts = blueprint.plannedAccounts().size
-            append("main.beancount and 4 more files, $accounts accounts, ${blueprint.mainCurrency}.")
+            append(
+                Strings.get(
+                    R.string.setup_summary_line,
+                    Strings.get(R.string.setup_summary_files),
+                    Strings.quantity(R.plurals.setup_summary_accounts, accounts, accounts.toString()),
+                    blueprint.mainCurrency,
+                ),
+            )
             val others = blueprint.commodityCodes().filter { it != blueprint.mainCurrency }
-            if (others.isNotEmpty()) append(" Also declares ${others.joinToString(", ")}.")
-            if (blueprint.openingBalances.isNotEmpty()) {
-                append(" Opening balances for ${blueprint.openingBalances.size} account")
-                append(if (blueprint.openingBalances.size == 1) "." else "s.")
+            if (others.isNotEmpty()) {
+                append(" ").append(Strings.get(R.string.setup_summary_also_declares, others.joinToString(", ")))
+            }
+            val opening = blueprint.openingBalances.size
+            if (opening > 0) {
+                append(" ").append(Strings.quantity(R.plurals.setup_summary_opening, opening, opening.toString()))
             }
         }
     }

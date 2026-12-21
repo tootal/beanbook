@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.work
 
+import io.github.pintofi.beanbook.app.Strings
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -140,9 +142,8 @@ object KeepWorking {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Work in progress", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown while Beanbook finishes something you started, such as " +
-                        "installing a plugin or saving an entry."
+                NotificationChannel(CHANNEL, Strings.get(R.string.work_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = Strings.get(R.string.work_channel_description)
                     setShowBadge(false)
                 },
             )
@@ -165,7 +166,7 @@ object KeepWorking {
     private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
 
     /** What to say when Android would not let the work be protected. */
-    const val KEEP_OPEN = "Keep Beanbook open and the screen on until this finishes."
+    val KEEP_OPEN by lazy { Strings.get(R.string.work_keep_open) }
 
     internal const val EXTRA_WHAT = "what"
     internal const val EXTRA_PAGE = "page"

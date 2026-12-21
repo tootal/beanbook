@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app
 
+import io.github.pintofi.beanbook.app.Strings
+
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +101,7 @@ private fun UndoBar(undo: UndoController, onUndone: () -> Unit, modifier: Modifi
                 action = {
                     TextButton(
                         onClick = { undo.undo(onUndone) },
-                        modifier = Modifier.semantics { contentDescription = "Undo: ${shown.what}" },
+                        modifier = Modifier.semantics { contentDescription = Strings.get(R.string.undo_cd, shown.what) },
                     ) {
                         Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.inversePrimary)
                     }

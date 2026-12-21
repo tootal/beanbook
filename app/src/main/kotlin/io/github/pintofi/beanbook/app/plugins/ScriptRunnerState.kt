@@ -16,6 +16,8 @@ import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** What a finished run produced, as the screen needs to show it. */
 data class ScriptOutcome(
@@ -38,15 +40,13 @@ data class ScriptOutcome(
      */
     fun summary(): String = when {
         cancelled && overranByMs > 500 ->
-            "Stopped. It ran ${overranByMs / 1000}s longer, inside a call that cannot " +
-                "be interrupted."
-        cancelled -> "Stopped at your request."
+            Strings.get(R.string.script_stopped_overran, overranByMs / 1000)
+        cancelled -> Strings.get(R.string.script_stopped_request)
         timedOut && overranByMs > 500 ->
-            "Out of time. It ran ${overranByMs / 1000}s past the deadline, inside a " +
-                "call that cannot be interrupted."
-        timedOut -> "Out of time."
-        ok && output.isBlank() -> "Finished in ${durationMs}ms. It printed nothing."
-        ok -> "Finished in ${durationMs}ms."
+            Strings.get(R.string.script_out_of_time_overran, overranByMs / 1000)
+        timedOut -> Strings.get(R.string.script_out_of_time)
+        ok && output.isBlank() -> Strings.get(R.string.script_finished_nothing, durationMs)
+        ok -> Strings.get(R.string.script_finished, durationMs)
         else -> "$errorType: $error"
     }
 }
@@ -90,7 +90,7 @@ class ScriptRunnerState(
     fun runSaved(id: String, timeoutSeconds: Double = DEFAULT_TIMEOUT) {
         val script = store.find(id)
         if (script == null) {
-            _message.value = "That script is no longer saved."
+            _message.value = Strings.get(R.string.script_no_longer_saved)
             refreshSaved()
             return
         }
@@ -101,7 +101,7 @@ class ScriptRunnerState(
     fun forget(id: String) {
         scope.launch {
             withContext(Dispatchers.IO) { store.remove(id) }
-            _message.value = "Removed from your saved scripts. Nothing else was touched."
+            _message.value = Strings.get(R.string.script_removed)
             refreshSaved()
         }
     }
@@ -137,11 +137,11 @@ class ScriptRunnerState(
      */
     fun runFrom(uri: Uri, name: String, timeoutSeconds: Double = DEFAULT_TIMEOUT) {
         if (_running.value != null) {
-            _message.value = "A script is already running."
+            _message.value = Strings.get(R.string.script_already_running)
             return
         }
         if (ledgerPath.isEmpty()) {
-            _message.value = "Open a ledger first."
+            _message.value = Strings.get(R.string.script_open_ledger_first)
             return
         }
 
@@ -152,12 +152,12 @@ class ScriptRunnerState(
                 runCatching {
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         copy.outputStream().use { output -> input.copyTo(output) }
-                    } ?: throw java.io.IOException("that file could not be opened")
+                    } ?: throw java.io.IOException(Strings.get(R.string.script_file_not_opened))
                 }
             }
             if (copied.isFailure) {
                 Log.w(TAG, "could not read the picked script", copied.exceptionOrNull())
-                _message.value = "That file could not be read."
+                _message.value = Strings.get(R.string.script_file_not_read)
                 copy.delete()
                 return@launch
             }
@@ -183,11 +183,11 @@ class ScriptRunnerState(
         deleteAfterwards: Boolean,
     ) {
         if (_running.value != null) {
-            _message.value = "A script is already running."
+            _message.value = Strings.get(R.string.script_already_running)
             return
         }
         if (ledgerPath.isEmpty()) {
-            _message.value = "Open a ledger first."
+            _message.value = Strings.get(R.string.script_open_ledger_first)
             return
         }
         val id = UUID.randomUUID().toString()
@@ -220,7 +220,7 @@ class ScriptRunnerState(
                 // takes minutes is not stopped when the person leaves the app.
                 val json = io.github.pintofi.beanbook.app.work.KeepWorking.around(
                     context,
-                    "Running $name",
+                    Strings.get(R.string.script_running, name),
                     page = io.github.pintofi.beanbook.app.OpenPage.SCRIPTS,
                 ) {
                     loader.runScript(
@@ -244,7 +244,7 @@ class ScriptRunnerState(
                             ok = false,
                             output = "",
                             error = problem.message ?: problem.javaClass.simpleName,
-                            errorType = "Not run",
+                            errorType = Strings.get(R.string.script_not_run),
                             cancelled = false,
                             timedOut = false,
                             durationMs = 0,

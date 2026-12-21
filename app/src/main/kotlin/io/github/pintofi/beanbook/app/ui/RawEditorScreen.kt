@@ -66,6 +66,7 @@ import io.github.pintofi.beanbook.core.domain.EditorCompletion
 import io.github.pintofi.beanbook.core.domain.LedgerVocabulary
 import io.github.pintofi.beanbook.core.domain.TextFind
 import io.github.pintofi.beanbook.core.domain.LedgerError
+import io.github.pintofi.beanbook.app.Strings
 
 /** One file the user can edit, as the picker lists it. */
 data class EditableFile(
@@ -126,7 +127,7 @@ fun RawEditorScreen(
             Box(Modifier.weight(0.62f)) {
                 when (state) {
                     EditorState.Idle -> Text(
-                        "Choose a file to edit.",
+                        stringResource(R.string.raw_choose_file),
                         modifier = Modifier.padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -183,7 +184,7 @@ private fun FileList(
                     .fillMaxWidth()
                     .clickable(role = Role.Button) { onOpen(file) }
                     .padding(16.dp)
-                    .semantics { contentDescription = "Edit ${file.relativePath}" },
+                    .semantics { contentDescription = Strings.get(R.string.raw_edit_file_cd, file.relativePath) },
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(file.relativePath, style = MaterialTheme.typography.bodyLarge)
@@ -303,7 +304,7 @@ private fun Editor(
             // that is itself inside More.
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.semantics { contentDescription = "Back to the file list" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.raw_back_to_list_cd) },
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
             }
@@ -334,10 +335,9 @@ private fun Editor(
         if (state.restoredDraft) {
             MessageBox(
                 if (state.draftIsStale) {
-                    "Restored unsaved changes, but the file has changed since. Saving will be " +
-                        "refused; copy what you need first."
+                    Strings.get(R.string.raw_restored_conflict)
                 } else {
-                    "Restored unsaved changes from your last session."
+                    Strings.get(R.string.raw_restored)
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 kind = if (state.draftIsStale) NoticeKind.ERROR else NoticeKind.INFO,
@@ -382,7 +382,7 @@ private fun Editor(
                         if (errorLines.isEmpty() || l.layoutInput.text.length != value.text.length) return@drawBehind
                         drawSquiggles(l, TextFind.lineRanges(value.text, errorLines), error, squiggle)
                     }
-                    .semantics { contentDescription = "Source of ${state.file.relativePath}" },
+                    .semantics { contentDescription = Strings.get(R.string.raw_source_cd, state.file.relativePath) },
                 textStyle = TextStyle(
                     fontFamily = FontFamily.Monospace,
                     fontSize = 13.sp,

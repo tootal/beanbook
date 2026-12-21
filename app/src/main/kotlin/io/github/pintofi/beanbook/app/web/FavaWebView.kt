@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import io.github.pintofi.beanbook.app.Strings
 
 private const val TAG = "FavaWebView"
 
@@ -157,9 +158,7 @@ class AllowlistWebViewClient(
     ) {
         handler.cancel()
         onLoadProblem(
-            "The server's certificate could not be verified (${describe(error)}), so " +
-                "nothing was loaded. There is no way past this: a certificate that does " +
-                "not check out can mean something is between you and your server.",
+            Strings.get(R.string.web_cert_not_verified, describe(error)),
         )
     }
 
@@ -186,16 +185,16 @@ class AllowlistWebViewClient(
         // Not reported yet: onPageFinished decides, after a retry or two, so the person sees
         // the loading cover and not a browser error page.
         failedUrl = request.url.toString()
-        failedMessage = "The server could not be reached (${error.description})."
+        failedMessage = Strings.get(R.string.web_server_unreachable, error.description)
     }
 
     private fun describe(error: SslError): String = when (error.primaryError) {
-        SslError.SSL_UNTRUSTED -> "the certificate was not issued by an authority this device trusts"
-        SslError.SSL_EXPIRED -> "the certificate has expired"
-        SslError.SSL_IDMISMATCH -> "the certificate is for a different server name"
-        SslError.SSL_NOTYETVALID -> "the certificate is not valid yet"
-        SslError.SSL_DATE_INVALID -> "the certificate's dates are not valid"
-        else -> "the certificate was rejected"
+        SslError.SSL_UNTRUSTED -> Strings.get(R.string.web_ssl_untrusted)
+        SslError.SSL_EXPIRED -> Strings.get(R.string.web_ssl_expired)
+        SslError.SSL_IDMISMATCH -> Strings.get(R.string.web_ssl_idmismatch)
+        SslError.SSL_NOTYETVALID -> Strings.get(R.string.web_ssl_notyetvalid)
+        SslError.SSL_DATE_INVALID -> Strings.get(R.string.web_ssl_date_invalid)
+        else -> Strings.get(R.string.web_ssl_rejected)
     }
 
     override fun onReceivedHttpError(
@@ -209,7 +208,7 @@ class AllowlistWebViewClient(
         val status = errorResponse.statusCode
         if (status == 401 || status == 403 || status >= 500) {
             failedUrl = request.url.toString()
-            failedMessage = "Reports answered with an error ($status)."
+            failedMessage = Strings.get(R.string.web_reports_error, status)
         }
     }
 
@@ -503,8 +502,7 @@ fun FavaWebView(
                             // A server the user hosts has no retry of its own to fall back on.
                             if (retained == null) {
                                 onLoadProblem(
-                                    "The report view was closed by Android, usually to free memory. " +
-                                        "Open Reports again.",
+                                    Strings.get(R.string.web_view_closed),
                                 )
                             }
                         },

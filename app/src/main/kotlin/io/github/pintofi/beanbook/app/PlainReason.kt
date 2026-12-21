@@ -2,7 +2,7 @@ package io.github.pintofi.beanbook.app
 
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 
-private const val GENERIC = "something went wrong. Details are in Diagnostics"
+private val GENERIC by lazy { Strings.get(R.string.plain_reason_generic) }
 private const val LONGEST = 160
 private val systemNoise =
     Regex("""ENOENT|EACCES|EPERM|errno|Exception|Error\b|\bjava\.|\bandroid\.|\bkotlin\.|\bat \w+\.""")

@@ -8,6 +8,8 @@ import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.core.domain.NewLedgerFile
 import java.io.File
 import kotlinx.coroutines.launch
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 // Choosing the file an entry is written to, from the entry forms. Without a choice the app writes where it
 // always did (`entryTarget`, `directiveTarget`); with one, the entry goes to that file, and a file the ledger
@@ -102,7 +104,7 @@ internal fun MainActivity.entryFilesSettings(
                         io.github.pintofi.beanbook.core.data.EntryFileDefaults(app.workspace).set(projectId, kind, path)
                     }
                 }
-                if (saved.isFailure) saveMessage = "Could not save that choice: ${saved.exceptionOrNull()?.message}."
+                if (saved.isFailure) saveMessage = Strings.get(R.string.entryfile_could_not_save, saved.exceptionOrNull()?.message)
                 entryDefaultsVersion += 1
             }
         },
@@ -145,13 +147,13 @@ internal fun MainActivity.chosenFile(
     if (read.any { runCatching { File(it).canonicalPath == target.canonicalPath }.getOrDefault(false) }) return target
     // A path that was not checked on the way in (an old choice, a bad one) is never written.
     if (NewLedgerFile.check(path, emptyList()) !is NewLedgerFile.Result.Ok) {
-        saveMessage = "Not saved: $path is not a place Beanbook can write to."
+        saveMessage = Strings.get(R.string.entryfile_not_writable, path)
         return null
     }
     if (isIncluded(target, path, read, main.readText())) return target
     val creating = !target.isFile
     val line = "include \"$path\""
-    saveMessage = "Not saved yet: $path needs to be included in ${main.name} first."
+    saveMessage = Strings.get(R.string.entryfile_needs_include, path, main.name)
     pendingLedgerEdit = MainActivity.LedgerEdit(
         file = main.name,
         line = line,
@@ -172,8 +174,8 @@ internal fun MainActivity.chosenFile(
                     null
                 }
                 val added = result is io.github.pintofi.beanbook.core.data.WriteResult.Committed
-                saveMessage = if (added) "Added the include line. Saving the entry now." else
-                    "The line could not be added, so nothing was saved."
+                saveMessage = if (added) Strings.get(R.string.entryfile_include_added) else
+                    Strings.get(R.string.entryfile_include_failed)
                 app.ledgerState.load(main.absolutePath)
                 if (added) then()
             }

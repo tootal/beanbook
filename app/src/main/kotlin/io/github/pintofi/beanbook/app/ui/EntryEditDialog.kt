@@ -44,6 +44,7 @@ fun EntryEditDialog(
     onDismiss: () -> Unit,
 ) {
     var text by remember(original) { mutableStateOf(original) }
+    val expertText = stringResource(R.string.edit_entry_cd)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -61,11 +62,11 @@ fun EntryEditDialog(
                         .fillMaxWidth()
                         .heightIn(min = 160.dp)
                         .semantics {
-                            contentDescription = "The text of this entry, as it is written in your ledger file"
+                            contentDescription = expertText
                         },
                 )
                 Text(
-                    "Saved only if Beancount still accepts the file.",
+                    stringResource(R.string.edit_entry_saved_only_if),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

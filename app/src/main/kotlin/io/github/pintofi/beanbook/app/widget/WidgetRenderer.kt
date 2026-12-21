@@ -15,11 +15,15 @@ import io.github.pintofi.beanbook.core.domain.Valuation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import io.github.pintofi.beanbook.app.Strings
+import androidx.annotation.StringRes
 
 /** What a widget shows. */
-enum class WidgetMetric(val label: String, val provider: Class<out MetricWidget>) {
-    BALANCE("Balance", BalanceWidget::class.java),
-    NET_WORTH("Net worth", NetWorthWidget::class.java),
+enum class WidgetMetric(@param:StringRes val labelRes: Int, val provider: Class<out MetricWidget>) {
+    BALANCE(R.string.widget_balance, BalanceWidget::class.java),
+    NET_WORTH(R.string.widget_net_worth, NetWorthWidget::class.java),
+    ;
+    val label: String get() = Strings.get(labelRes)
 }
 
 /**
@@ -72,7 +76,7 @@ object WidgetRenderer {
         }
         val shownCommodities = account?.let { option.commodities[it] }.orEmpty().sorted()
         val label = listOfNotNull(
-            account?.substringAfterLast(':')?.let { "${metric.label} · $it" } ?: metric.label,
+            account?.substringAfterLast(':')?.let { metric.label + " · " + it } ?: metric.label,
             shownCommodities.joinToString(" ").takeIf { it.isNotEmpty() },
         ).joinToString(" · ")
         views.setTextViewText(R.id.widget_label, label)
@@ -84,7 +88,7 @@ object WidgetRenderer {
 
         if (snapshot == null) {
             views.setTextViewText(R.id.widget_value, "—")
-            views.setTextViewText(R.id.widget_footnote, "Open the app once to set this up.")
+            views.setTextViewText(R.id.widget_footnote, Strings.get(R.string.widget_open_app_once))
             return views
         }
 
@@ -110,7 +114,7 @@ object WidgetRenderer {
         val missing = metric == WidgetMetric.BALANCE && account != null && value == null
         views.setTextViewText(
             R.id.widget_footnote,
-            if (missing) "$account is not in this ledger any more."
+            if (missing) Strings.get(R.string.widget_account_missing, account)
             else footnote(snapshot, nowEpochMs, redacted),
         )
         return views
@@ -170,7 +174,7 @@ object WidgetRenderer {
         )
 
         if (snapshot == null) {
-            views.setTextViewText(R.id.widget_footnote, "Open the app once to set this up.")
+            views.setTextViewText(R.id.widget_footnote, Strings.get(R.string.widget_open_app_once))
             return views
         }
 
@@ -178,7 +182,7 @@ object WidgetRenderer {
         views.setTextViewText(
             R.id.widget_footnote,
             if (missing.isNotEmpty()) {
-                missing.joinToString(", ") + " is not in this ledger any more."
+                Strings.get(R.string.widget_account_missing, missing.joinToString(", "))
             } else {
                 footnote(snapshot, nowEpochMs, redacted)
             },
@@ -277,7 +281,7 @@ object WidgetRenderer {
             val id = basisViewId(basis)
             val on = basis == selected
             setFilterTint(basisBackgroundId(basis), palette) { if (on) it.segmentOn else it.segment }
-            setTextViewText(id, if (on) "\u2713 ${basis.label}" else basis.label)
+            setTextViewText(id, if (on) "\u2713 " + basis.label else basis.label)
             setTextTint(id, palette) { if (on) it.segmentOnText else it.label }
             val intent = Intent(context, provider)
                 .setAction(MetricWidget.ACTION_BASIS)
@@ -372,10 +376,10 @@ object WidgetRenderer {
             .format(Date(snapshot.generatedAtEpochMs))
         return when {
             !snapshot.clean ->
-                "${snapshot.projectTitle} has errors to review · $time"
+                Strings.get(R.string.widget_errors_to_review, snapshot.projectTitle, time)
             snapshot.isStale(nowEpochMs) ->
-                "Out of date, from $time. Open the app to refresh."
-            redacted -> "Hidden · $time"
+                Strings.get(R.string.widget_out_of_date, time)
+            redacted -> Strings.get(R.string.widget_hidden, time)
             else -> "${snapshot.projectTitle} · $time"
         }
     }
@@ -500,7 +504,7 @@ internal fun widgetFigure(value: String): String {
     return if (lines.size <= WIDGET_FIGURE_LINES) {
         lines.joinToString("\n")
     } else {
-        lines.first() + "\n+${lines.size - 1} more"
+        lines.first() + "\n+" + Strings.get(R.string.widget_more_count, lines.size - 1)
     }
 }
 

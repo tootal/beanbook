@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.web
 
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
+
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -58,14 +61,12 @@ internal fun OldWebViewNotice(
     ) {
         Column(Modifier.padding(Measure.indent)) {
             Text(
-                "This phone's WebView is out of date",
+                stringResource(R.string.webview_old_title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                "Reports are Fava's own pages, and they need a newer Android System WebView than this " +
-                    "phone has (Chrome $major). They may stay blank until you update it, in your app " +
-                    "store or in the system settings. Your ledger and the rest of the app are not affected.",
+                stringResource(R.string.webview_old_body, major?.toString().orEmpty()),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = Measure.tight),
             )

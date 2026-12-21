@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.ui
 
+import io.github.pintofi.beanbook.app.Strings
+
 import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -63,7 +65,8 @@ fun FormSaveBar(
             ) {
                 FormProblems(problems, problemActions)
                 val haptics = rememberOutcomeHaptics()
-                LaunchedEffect(message) { if (message?.startsWith("Not saved") == true) haptics.reject() }
+                val notSaved = Strings.get(R.string.form_not_saved_prefix)
+                LaunchedEffect(message) { if (message?.startsWith(notSaved) == true) haptics.reject() }
                 LedgerReveal(
                     visible = message != null && problems.isEmpty(),
                     label = stringResource(R.string.formmessage),

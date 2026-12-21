@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pintofi.beanbook.core.domain.LinkProblem
 import io.github.pintofi.beanbook.core.domain.UnresolvedLink
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The steps of an import over the app: the system pickers, and the dialogs between them. Over the app, like
@@ -93,7 +94,7 @@ fun ImportDialogs(
         // The same moving banner as the copy that follows, where a bare line of text looked stuck.
         is ImportState.Reading -> AlertDialog(
             onDismissRequest = {},
-            text = { WorkingBanner("Reading ${state.name}…") },
+            text = { WorkingBanner(stringResource(R.string.import_reading, state.name)) },
             confirmButton = {},
         )
         is ImportState.NeedsFolder -> NeedsFolderDialog(state, onChooseFolder, onImportAlone, onCancel)
@@ -196,15 +197,15 @@ private fun PreviewDialog(state: ImportState.Preview, onImport: () -> Unit, onCa
                     val shown = state.unresolved.take(UNRESOLVED_SHOWN).map(::describe)
                     val more = state.unresolved.size - UNRESOLVED_SHOWN
                     MessageBox(
-                        "Not reachable, so not imported: " + shown.joinToString("; ") +
-                            if (more > 0) "; and $more more" else "",
+                        Strings.get(R.string.import_not_reachable, shown.joinToString("; ")) +
+                            if (more > 0) "; " + Strings.get(R.string.import_and_more, more) else "",
                         kind = NoticeKind.ERROR,
                     )
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onImport, modifier = Modifier.semantics { contentDescription = "Import these files" }) {
+            Button(onClick = onImport, modifier = Modifier.semantics { contentDescription = Strings.get(R.string.import_these_files_cd) }) {
                 Text(stringResource(R.string.import_label))
             }
         },
@@ -253,16 +254,16 @@ private const val UNRESOLVED_SHOWN = 5
 
 /** Where a link is written and what became of it, in the words of the file: nothing else is named. */
 internal fun describe(link: UnresolvedLink): String {
-    val where = if (link.line > 0) "${link.file}, line ${link.line}" else link.file
+    val where = if (link.line > 0) Strings.get(R.string.import_where, link.file, link.line) else link.file
     val why = when (link.problem) {
-        LinkProblem.NOT_FOUND -> "could not be found"
-        LinkProblem.NO_MATCH -> "matched no file"
-        LinkProblem.ABSOLUTE -> "is an absolute path, which is not followed"
-        LinkProblem.OUTSIDE -> "is outside the folder you allowed"
-        LinkProblem.NOT_TEXT -> "is not text"
-        LinkProblem.CASE_COLLISION -> "has the same name as another linked file in a different case"
+        LinkProblem.NOT_FOUND -> Strings.get(R.string.import_not_found)
+        LinkProblem.NO_MATCH -> Strings.get(R.string.import_no_match)
+        LinkProblem.ABSOLUTE -> Strings.get(R.string.import_absolute)
+        LinkProblem.OUTSIDE -> Strings.get(R.string.import_outside)
+        LinkProblem.NOT_TEXT -> Strings.get(R.string.import_not_text)
+        LinkProblem.CASE_COLLISION -> Strings.get(R.string.import_case_collision)
     }
-    return "$where: ${link.text} $why"
+    return Strings.get(R.string.import_problem, where, link.text, why)
 }
 
 private fun size(bytes: Long): String = when {

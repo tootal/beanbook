@@ -2,6 +2,8 @@ package io.github.pintofi.beanbook.app.engine
 
 import android.util.Log
 import io.github.pintofi.beanbook.core.data.ProjectWriter
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Recovery runs before a project is shown, not after (docs/architecture.md §5).
@@ -18,12 +20,10 @@ class RecoveryOnStart(private val writer: ProjectWriter) {
 
         /** Wording the user sees; deliberately plain about what happened to their data. */
         fun describe(): String = when {
-            isClean -> "No interrupted saves."
-            rolledBack == 0 -> "A save was interrupted last time. It has been finished, so your change is kept."
-            rolledForward == 0 -> "A save was interrupted last time. It could not be finished, so the file was put " +
-                "back as it was before."
-            else -> "$recovered saves were interrupted last time: $rolledForward finished and kept, " +
-                "$rolledBack put back as they were before."
+            isClean -> Strings.get(R.string.recovery_none)
+            rolledBack == 0 -> Strings.get(R.string.recovery_finished)
+            rolledForward == 0 -> Strings.get(R.string.recovery_rolled_back)
+            else -> Strings.get(R.string.recovery_mixed, recovered, rolledForward, rolledBack)
         }
     }
 

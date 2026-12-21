@@ -1,6 +1,8 @@
 package io.github.pintofi.beanbook.app.ui
 
 import java.net.URLDecoder
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * A folder the person chose, in the words they would use for it.
@@ -28,18 +30,18 @@ fun humanFolder(uri: String): String {
             val path = decoded.substringAfter(':').trim('/')
             val place = when {
                 volume == "primary" -> null
-                volume.equals("home", ignoreCase = true) -> "Documents"
+                volume.equals("home", ignoreCase = true) -> Strings.get(R.string.folder_documents)
                 volume.isEmpty() -> null
-                else -> "SD card or USB storage"
+                else -> Strings.get(R.string.folder_sd_or_usb)
             }
             when {
-                place == null && path.isEmpty() -> "This phone's storage"
+                place == null && path.isEmpty() -> Strings.get(R.string.folder_phone_storage)
                 place == null -> path
                 path.isEmpty() -> place
                 else -> "$place · $path"
             }
         }
-        DOWNLOADS -> "Downloads"
+        DOWNLOADS -> Strings.get(R.string.folder_downloads)
         else -> {
             val app = KNOWN_PROVIDERS[authority]
             val tail = decoded.substringAfterLast(':').substringAfterLast('/').ifBlank { null }

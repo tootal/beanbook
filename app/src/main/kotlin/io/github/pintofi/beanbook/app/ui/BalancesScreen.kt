@@ -53,6 +53,7 @@ import io.github.pintofi.beanbook.core.domain.Amount
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.core.domain.LedgerSummary
 import io.github.pintofi.beanbook.core.domain.Valuation
+import io.github.pintofi.beanbook.app.Strings
 
 // The account balances surface, split out of LedgerScreens.kt.
 
@@ -112,7 +113,7 @@ fun BalancesScreen(
             Valuation.COST to stringResource(R.string.show_balances_cd, basisLabels[Valuation.COST]!!),
             Valuation.VALUE to stringResource(R.string.show_balances_cd, basisLabels[Valuation.VALUE]!!),
         )
-        BasisChoice(describe = { balanceBasisCd[it] ?: "Show balances ${it.label}" })
+        BasisChoice(describe = { balanceBasisCd[it] ?: Strings.get(R.string.balances_show_basis_cd, it.label) })
 
         if (filtering) {
             FiltersSheet(

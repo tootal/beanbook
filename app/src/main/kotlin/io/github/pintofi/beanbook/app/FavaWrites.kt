@@ -4,6 +4,8 @@ import io.github.pintofi.beanbook.core.data.ErrorPolicy
 import io.github.pintofi.beanbook.core.data.WriteResult
 import io.github.pintofi.beanbook.engine.local.FavaWrite
 import java.io.File
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * How each kind of write Fava asks for is committed. The engine names the operation; the app
@@ -37,16 +39,16 @@ internal val favaWritePolicies: Map<String, ErrorPolicy> = mapOf(
  * @return "ok", or "error: " and a sentence for the editor to show.
  */
 internal suspend fun BeancountApplication.commitFromFava(write: FavaWrite): String {
-    val policy = favaWritePolicies[write.operation] ?: return "error: That kind of change is not available."
+    val policy = favaWritePolicies[write.operation] ?: return "error: " + Strings.get(R.string.fava_change_unavailable)
     if (write.viaShare && !sharingState.allowsSharedWrites()) {
-        return "error: Editing from another device is off."
+        return "error: " + Strings.get(R.string.fava_editing_off)
     }
     // The workspace and the engine can name one folder differently (/data/user/0 and /data/data),
     // and the journal keys a file by its path under the project, so the path is rebuilt from it.
     val canonical = File(write.file).canonicalFile
     val projectId = workspace.listProjects().firstOrNull { id ->
         canonical.path.startsWith(workspace.projectDir(id).canonicalPath + File.separator)
-    } ?: return "error: That file is not in one of your ledgers."
+    } ?: return "error: " + Strings.get(R.string.fava_file_not_in_ledger)
     val target = File(
         workspace.projectDir(projectId),
         canonical.relativeTo(workspace.projectDir(projectId).canonicalFile).path,
@@ -65,7 +67,7 @@ internal suspend fun BeancountApplication.commitFromFava(write: FavaWrite): Stri
         )
     ) {
         is WriteResult.Committed -> "ok"
-        is WriteResult.RolledBack -> "error: ${result.reason}"
-        is WriteResult.Refused -> "error: ${result.reason}"
+        is WriteResult.RolledBack -> "error: " + result.reason
+        is WriteResult.Refused -> "error: " + result.reason
     }
 }

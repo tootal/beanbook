@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app.ui.onboarding
 
 import io.github.pintofi.beanbook.app.R
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +60,7 @@ import io.github.pintofi.beanbook.app.ui.StatusLine
 import io.github.pintofi.beanbook.app.ui.SquircleCheckbox
 import io.github.pintofi.beanbook.app.ui.SuggestingField
 import io.github.pintofi.beanbook.app.ui.parseTypedAmount
+import io.github.pintofi.beanbook.app.ui.describeHere
 import io.github.pintofi.beanbook.app.ui.unreadableAmountMessage
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.ThemeChoice
@@ -77,16 +79,35 @@ private val currencyCodes: List<String> by lazy {
         .distinct().sorted()
 }
 
-private const val CURRENCY_RULE =
-    "\"%s\" is not a currency code Beancount accepts. Capitals first, then capitals, digits and ' . _ -, " +
-        "ending in a letter or digit, at most 24 characters."
+/** The pages a report can open on; the words are looked up when they are shown. */
+private val PAGES = listOf(null, "balance_sheet/", "income_statement/", "journal/")
 
-private val PAGES = listOf(
-    null to "Fava's own default",
-    "balance_sheet/" to "Balance sheet",
-    "income_statement/" to "Income statement",
-    "journal/" to "Journal",
-)
+@Composable
+private fun pageLabel(path: String?): String = when (path) {
+    null -> stringResource(R.string.setup_page_fava_default)
+    "balance_sheet/" -> stringResource(R.string.report_balance_sheet)
+    "income_statement/" -> stringResource(R.string.report_income_statement)
+    else -> stringResource(R.string.report_journal)
+}
+
+/** What a check is called on the Basics step; the rules themselves live in core-domain. */
+@Composable
+private fun checkLabel(check: LedgerBlueprint.Check): String = when (check) {
+    LedgerBlueprint.Check.CHECK_COMMODITY -> stringResource(R.string.setup_check_check_commodity)
+    LedgerBlueprint.Check.LEAFONLY -> stringResource(R.string.setup_check_leafonly)
+    LedgerBlueprint.Check.UNIQUE_PRICES -> stringResource(R.string.setup_check_unique_prices)
+    LedgerBlueprint.Check.SELLGAINS -> stringResource(R.string.setup_check_sellgains)
+    LedgerBlueprint.Check.NOUNUSED -> stringResource(R.string.setup_check_nounused)
+}
+
+/** What a theme choice is called on the Get set step. */
+@Composable
+private fun themeLabel(choice: ThemeChoice): String = when (choice) {
+    ThemeChoice.SYSTEM -> stringResource(R.string.theme_system)
+    ThemeChoice.LIGHT -> stringResource(R.string.theme_light)
+    ThemeChoice.DARK -> stringResource(R.string.theme_dark)
+    ThemeChoice.BLACK -> stringResource(R.string.theme_black)
+}
 
 @Composable
 internal fun BasicsStep(draft: SetupDraft, update: Update) {
@@ -95,7 +116,7 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
     val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
     val named = Currency.getAvailableCurrencies().firstOrNull { it.currencyCode == draft.mainCurrency }
 
-    FolioHeading("Your ledger")
+    FolioHeading(stringResource(R.string.setup_your_ledger))
     FolioGroup {
         item {
             FolioBody {
@@ -115,11 +136,11 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
                 val mainBad = draft.mainCurrency.isNotBlank() && !CommodityName.isValid(draft.mainCurrency.trim())
                 Hint(
                     if (mainBad) {
-                        CURRENCY_RULE.format(draft.mainCurrency.trim())
+                        stringResource(R.string.setup_currency_rule, draft.mainCurrency.trim())
                     } else if (named != null) {
-                        "${named.getDisplayName(locale)}. Every account counts in this unless you say otherwise."
+                        stringResource(R.string.setup_main_currency_named, named.getDisplayName(locale))
                     } else {
-                        "A currency code such as EUR, USD or JPY. Letters and digits, starting with a capital."
+                        stringResource(R.string.setup_main_currency_hint)
                     },
                     isError = mainBad,
                 )
@@ -136,9 +157,9 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
                 val extraBad = extra.isNotBlank() && !CommodityName.isValid(extra.trim())
                 Hint(
                     if (extraBad) {
-                        CURRENCY_RULE.format(extra.trim())
+                        stringResource(R.string.setup_currency_rule, extra.trim())
                     } else {
-                        "Only if you hold or spend in more than one currency. You can add more later."
+                        stringResource(R.string.setup_other_currencies_hint)
                     },
                     isError = extraBad,
                 )
@@ -174,7 +195,7 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
         }
     }
 
-    FolioHeading("Dates")
+    FolioHeading(stringResource(R.string.setup_dates))
     FolioGroup {
         item {
             FolioBody {
@@ -184,7 +205,7 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
                     label = stringResource(R.string.books_begin_on),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Hint("Entries before this date are not expected. Opening balances are dated the day before.")
+                Hint(stringResource(R.string.setup_dates_hint))
             }
         }
     }
@@ -192,8 +213,12 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
     FolioGroup {
         item {
             FolioRow(
-                title = if (fine) "Hide fine-tuning" else "Fine-tune",
-                detail = "Decimal places, booking method, reports and checks",
+                title = if (fine) {
+                    stringResource(R.string.setup_hide_fine_tuning)
+                } else {
+                    stringResource(R.string.setup_fine_tune)
+                },
+                detail = stringResource(R.string.setup_fine_tune_detail),
                 icon = androidx.compose.material.icons.Icons.Outlined.Tune,
                 onClick = { fine = !fine },
             )
@@ -201,7 +226,7 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
     }
     if (!fine) return
 
-    FolioHeading("Decimal places")
+    FolioHeading(stringResource(R.string.setup_decimal_places))
     FolioGroup {
         item {
             FolioBody {
@@ -210,16 +235,16 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
                         value = draft.places[code] ?: SetupDraft.usualPlaces(code),
                         onValueChange = { n -> update { it.copy(places = it.places + (code to n)) } },
                         range = 0..8,
-                        label = "Decimal places for $code",
+                        label = stringResource(R.string.setup_decimal_places_for, code),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Hint("How many places amounts show. Japanese yen uses 0, most currencies use 2.")
+                Hint(stringResource(R.string.setup_decimal_places_hint))
             }
         }
     }
 
-    FolioHeading("Booking method")
+    FolioHeading(stringResource(R.string.setup_booking_method))
     FolioGroup {
         item {
             FolioBody {
@@ -232,15 +257,12 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
                         )
                     }
                 }
-                Hint(
-                    "Which lot a sale takes when you hold the same thing bought at different prices. " +
-                        "Strict asks you to say.",
-                )
+                Hint(stringResource(R.string.setup_booking_hint))
             }
         }
     }
 
-    FolioHeading("Financial year")
+    FolioHeading(stringResource(R.string.setup_financial_year))
     FolioGroup {
         item {
             FolioBody {
@@ -253,9 +275,9 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
                 )
                 Hint(
                     if (draft.fiscalYearEndReadable) {
-                        "Leave empty for 31 December."
+                        stringResource(R.string.setup_fiscal_year_empty_hint)
                     } else {
-                        "\"${draft.fiscalYearEnd}\" is not a month and day. Write it as MM-DD, like 06-30 or 03-31."
+                        stringResource(R.string.setup_fiscal_year_bad, draft.fiscalYearEnd.orEmpty())
                     },
                     isError = !draft.fiscalYearEndReadable,
                 )
@@ -263,16 +285,16 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
         }
     }
 
-    FolioHeading("Reports open on")
+    FolioHeading(stringResource(R.string.setup_reports_open_on))
     FolioGroup {
         item {
             FolioBody {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PAGES.forEach { (path, label) ->
+                    PAGES.forEach { path ->
                         FilterChip(
                             selected = draft.reportsOpenOn == path,
                             onClick = { update { it.copy(reportsOpenOn = path) } },
-                            label = { Text(label) },
+                            label = { Text(pageLabel(path)) },
                         )
                     }
                 }
@@ -281,7 +303,7 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
     }
 
     if (draft.otherCurrencies.isNotEmpty()) {
-        FolioHeading("Also total reports in")
+        FolioHeading(stringResource(R.string.setup_also_total_reports_in))
         FolioGroup {
             draft.otherCurrencies.forEach { code ->
                 item {
@@ -297,12 +319,12 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
         }
     }
 
-    FolioHeading("Checks")
+    FolioHeading(stringResource(R.string.setup_checks))
     FolioGroup {
         LedgerBlueprint.Check.entries.forEach { check ->
             item {
                 FolioSwitchRow(
-                    title = check.label,
+                    title = checkLabel(check),
                     checked = check in draft.checks,
                     onCheckedChange = { on ->
                         update { it.copy(checks = if (on) it.checks + check else it.checks - check) }
@@ -311,26 +333,22 @@ internal fun BasicsStep(draft: SetupDraft, update: Update) {
             }
         }
     }
-    FolioNote(
-        "Each one is a Beancount plugin that refuses a kind of mistake. " +
-            "\"Every account must be used\" starts off: until your accounts are in use, " +
-            "Beancount would report each of them as an error.",
-    )
+    FolioNote(stringResource(R.string.setup_checks_note))
 }
 
 @Composable
 internal fun AccountsStep(draft: SetupDraft, update: Update) {
-    FolioNote("Pick the accounts you will use. You can add more at any time.")
+    FolioNote(stringResource(R.string.setup_pick_accounts_note))
     FolioGroup {
         item {
             FolioSwitchRow(
-                title = "Every account uses ${draft.mainCurrency}",
+                title = stringResource(R.string.setup_every_account_uses, draft.mainCurrency),
                 checked = draft.everyAccountUsesMain,
                 onCheckedChange = { on -> update { it.copy(everyAccountUsesMain = on) } },
                 detail = if (draft.everyAccountUsesMain) {
-                    "Beancount will refuse any other currency in these accounts."
+                    stringResource(R.string.setup_every_account_uses_on)
                 } else {
-                    "Type the currencies each account accepts. Leave empty to accept any."
+                    stringResource(R.string.setup_every_account_uses_off)
                 },
             )
         }
@@ -345,19 +363,20 @@ internal fun AccountsStep(draft: SetupDraft, update: Update) {
             }
         }
     }
-    FolioHeading("Add an account")
+    FolioHeading(stringResource(R.string.add_account))
     FolioGroup { item { FolioBody { AddAccount(draft, update) } } }
     FolioNote(
         stringResource(R.string.custom_account_note),
     )
     if (!draft.accounts.any { it.on && it.name.startsWith("Assets:") }) {
-        FolioNote("Choose at least one Assets account, so there is somewhere for money to be.")
+        FolioNote(stringResource(R.string.setup_need_assets_note))
     }
 }
 
 /** One account of the setup as a row of a folio: a checkbox and its name, and its currencies when asked for. */
 @Composable
 private fun AccountChoiceRow(choice: AccountChoice, everyAccountUsesMain: Boolean, update: Update) {
+    val removeCd = stringResource(R.string.setup_remove_account_cd, choice.name)
     FolioCheckRow(
         title = choice.name,
         checked = choice.on || choice.locked,
@@ -368,7 +387,7 @@ private fun AccountChoiceRow(choice: AccountChoice, everyAccountUsesMain: Boolea
             }
         },
         enabled = !choice.locked,
-        detail = if (choice.locked) "Always kept: opening balances come from here." else null,
+        detail = if (choice.locked) stringResource(R.string.setup_account_locked_detail) else null,
         // Only an account the person added can be taken out again; the starter list is switched off instead.
         trailing = if (choice.user) {
             {
@@ -381,7 +400,7 @@ private fun AccountChoiceRow(choice: AccountChoice, everyAccountUsesMain: Boolea
                             )
                         }
                     },
-                    modifier = Modifier.semantics { contentDescription = "Remove ${choice.name}" },
+                    modifier = Modifier.semantics { contentDescription = removeCd },
                 ) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.Outlined.Delete,
@@ -406,7 +425,7 @@ private fun AccountChoiceRow(choice: AccountChoice, everyAccountUsesMain: Boolea
                             )
                         }
                     },
-                    label = { Text("Currencies for ${choice.name.substringAfterLast(':')}") },
+                    label = { Text(stringResource(R.string.setup_currencies_for, choice.name.substringAfterLast(':'))) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -430,15 +449,17 @@ private fun AddAccount(draft: SetupDraft, update: Update) {
     OutlinedTextField(
         value = typed,
         onValueChange = { typed = it },
-        label = { Text("Name under $root") },
+        label = { Text(stringResource(R.string.setup_name_under, root)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     val tidy = AccountName.normalise(typed)
     val full = "$root:$tidy"
     val problems = if (typed.isBlank()) emptyList()
-    else AccountName.problems(full, existing = draft.accounts.map { it.name }).map { it.describe() }
-    if (typed.isNotBlank()) Hint(problems.firstOrNull() ?: "Will be added as $full", isError = problems.isNotEmpty())
+    else AccountName.problems(full, existing = draft.accounts.map { it.name }).map { it.describeHere() }
+    if (typed.isNotBlank()) {
+        Hint(problems.firstOrNull() ?: stringResource(R.string.setup_will_be_added_as, full), isError = problems.isNotEmpty())
+    }
     OutlinedButton(
         onClick = {
             update { it.copy(accounts = it.accounts + AccountChoice(full, on = true, user = true)) }
@@ -459,7 +480,7 @@ internal fun GetSetStep(
     val balanceable = draft.accounts.filter {
         it.on && (it.name.startsWith("Assets:") || it.name.startsWith("Liabilities:"))
     }
-    FolioHeading("What they hold on the first day")
+    FolioHeading(stringResource(R.string.setup_first_day_heading))
     FolioGroup {
         item {
             FolioBody {
@@ -478,12 +499,9 @@ internal fun GetSetStep(
             }
         }
     }
-    FolioNote(
-        "Optional. Type what each account held when the books begin; leave blank for none. " +
-            "A credit card is what you owe, typed as a positive number.",
-    )
+    FolioNote(stringResource(R.string.setup_opening_note))
 
-    FolioHeading("Appearance")
+    FolioHeading(stringResource(R.string.setup_appearance))
     FolioGroup {
         item {
             FolioBody {
@@ -492,7 +510,7 @@ internal fun GetSetStep(
                         FilterChip(
                             selected = themeChoice == it,
                             onClick = { actions.onThemeChoice(it) },
-                            label = { Text(it.label) },
+                            label = { Text(themeLabel(it)) },
                         )
                     }
                 }
@@ -500,14 +518,17 @@ internal fun GetSetStep(
         }
     }
 
-    FolioHeading("Notifications")
+    FolioHeading(stringResource(R.string.setup_notifications))
     FolioGroup {
         item {
             // Greyed and saying so once the permission is given, so there is nothing left to press.
             FolioRow(
-                title = if (notificationsGranted) "Granted" else "Allow notifications",
-                detail = "Android needs your permission to show the notice that long jobs are running. " +
-                    "Reminders you set on a template use it too.",
+                title = if (notificationsGranted) {
+                    stringResource(R.string.setup_notifications_granted)
+                } else {
+                    stringResource(R.string.setup_allow_notifications)
+                },
+                detail = stringResource(R.string.setup_notifications_detail),
                 icon = androidx.compose.material.icons.Icons.Outlined.Notifications,
                 onClick = actions.onAskNotifications,
                 enabled = !notificationsGranted,
@@ -515,15 +536,19 @@ internal fun GetSetStep(
         }
     }
 
-    FolioHeading("A copy in a folder")
+    FolioHeading(stringResource(R.string.setup_copy_in_folder))
     FolioGroup {
         item {
             FolioRow(
-                title = if (draft.mirrorFolder == null) "Choose folder" else "Change folder",
-                detail = if (draft.mirrorFolder == null) {
-                    "Keep a plain copy of the files in a folder you choose, such as one a sync app watches. Optional."
+                title = if (draft.mirrorFolder == null) {
+                    stringResource(R.string.setup_choose_folder)
                 } else {
-                    "Chosen. Copied after every save."
+                    stringResource(R.string.setup_change_folder)
+                },
+                detail = if (draft.mirrorFolder == null) {
+                    stringResource(R.string.setup_mirror_detail_none)
+                } else {
+                    stringResource(R.string.setup_mirror_detail_chosen)
                 },
                 icon = androidx.compose.material.icons.Icons.Outlined.Folder,
                 onClick = actions.onPickMirrorFolder,
@@ -552,21 +577,37 @@ internal fun FinishPage(
         when (creation) {
             is Creation.Idle, is Creation.Working -> {
                 Text(stringResource(R.string.making_your_ledger), style = MaterialTheme.typography.headlineSmall)
-                StatusLine((creation as? Creation.Working)?.what ?: "Starting")
+                StatusLine((creation as? Creation.Working)?.what ?: stringResource(R.string.setup_starting))
             }
             is Creation.Done -> {
                 Text(stringResource(R.string.your_ledger_is_ready), style = MaterialTheme.typography.headlineSmall)
                 RuledColumn {
-                    Highlight(if (creation.imported) "Copied as they are" else "Your new ledger", creation.summary)
+                    Highlight(
+                        if (creation.imported) {
+                            stringResource(R.string.setup_copied_as_they_are)
+                        } else {
+                            stringResource(R.string.setup_your_new_ledger)
+                        },
+                        creation.summary,
+                    )
                     if (creation.facts != null || creation.factsPending) LedgerHairline()
                     when {
                         creation.facts != null ->
-                            Highlight("What Beancount found", factsLine(creation.facts, creation.imported))
-                        creation.factsPending -> WorkingBanner("Having Beancount read it…")
+                            Highlight(
+                                stringResource(R.string.setup_what_beancount_found),
+                                factsLine(creation.facts, creation.imported),
+                            )
+                        creation.factsPending -> WorkingBanner(stringResource(R.string.setup_having_beancount_read))
                     }
                 }
                 Button(onClick = { onFinish(creation.projectId, true) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (creation.imported) "Add an entry" else "Add your first entry")
+                    Text(
+                        if (creation.imported) {
+                            stringResource(R.string.setup_add_an_entry)
+                        } else {
+                            stringResource(R.string.setup_add_your_first_entry)
+                        },
+                    )
                 }
                 OutlinedButton(onClick = { onFinish(creation.projectId, false) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.go_to_home))
@@ -591,15 +632,26 @@ internal fun FinishPage(
     }
 }
 
-private fun plural(n: Int, one: String, many: String = one + "s") =
-    "${"%,d".format(n)} ${if (n == 1) one else many}"
+private fun count(n: Int) = "%,d".format(n)
 
+/** What Beancount found in the new ledger, in one line. */
+@Composable
 private fun factsLine(f: LedgerFacts, imported: Boolean): String {
-    val errors = if (f.errors == 0) "no errors" else plural(f.errors, "error") + ", which the app lists"
+    val errors = if (f.errors == 0) {
+        stringResource(R.string.setup_facts_no_errors)
+    } else {
+        pluralStringResource(R.plurals.setup_facts_errors, f.errors, count(f.errors))
+    }
+    val entries = pluralStringResource(R.plurals.setup_facts_entries, f.entries, count(f.entries))
     // A new ledger's first row already counts its files and accounts.
-    if (!imported) return "${plural(f.entries, "entry", "entries")}, with $errors."
-    return "${plural(f.files, "file")}, ${plural(f.entries, "entry", "entries")} and " +
-        "${plural(f.accounts, "account")}, with $errors."
+    if (!imported) return stringResource(R.string.setup_facts_with, entries, errors)
+    return stringResource(
+        R.string.setup_facts_imported,
+        pluralStringResource(R.plurals.setup_facts_files, f.files, count(f.files)),
+        entries,
+        pluralStringResource(R.plurals.setup_facts_accounts, f.accounts, count(f.accounts)),
+        errors,
+    )
 }
 
 private fun Modifier.fillMaxSize(): Modifier = this.then(Modifier.fillMaxWidth())

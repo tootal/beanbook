@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Sync
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * What the Mirror page and Home's conflict count need, handed down as one thing: the state, and what each button
@@ -85,7 +86,7 @@ fun MirrorScreen(
             // the answer used to exist only as a message left over from the last pass.
             MirrorStatusCard(status)
 
-            FolioHeading("Mirror to a folder")
+            FolioHeading(stringResource(R.string.mirror_heading))
             // The folder first, then what to do about it. The switch cannot be turned on without
             // a folder, so offering it above the folder was offering a dead control.
             FolioGroup {
@@ -95,20 +96,20 @@ fun MirrorScreen(
                         // 2026-10-10: the raw content:// grant was printed here). The whole row
                         // chooses or changes it: a button beside the words squeezed them into a
                         // column four lines tall on a phone.
-                        title = folder?.let { humanFolder(it) } ?: "Choose a folder",
+                        title = folder?.let { humanFolder(it) } ?: stringResource(R.string.mirror_choose_folder),
                         detail = if (folder == null) {
-                            "A synced folder works well: Syncthing, Nextcloud or Drive."
+                            stringResource(R.string.mirror_synced_folder_hint)
                         } else {
-                            "Mirroring to this folder."
+                            stringResource(R.string.mirror_to_this_folder)
                         },
                         icon = Icons.Outlined.Folder,
                         tone = if (folder == null) FolioTone.PLAIN else FolioTone.ACCENT,
                         onClick = onChooseFolder,
                         opens = true,
                         describe = if (folder == null) {
-                            "Choose a folder to mirror into"
+                            stringResource(R.string.mirror_choose_folder_cd)
                         } else {
-                            "Mirroring to ${humanFolder(folder)}. Change the folder"
+                            stringResource(R.string.mirror_to_change, humanFolder(folder))
                         },
                     )
                 }
@@ -119,12 +120,12 @@ fun MirrorScreen(
                         onCheckedChange = onEnabledChanged,
                         enabled = folder != null,
                         detail = if (folder == null) {
-                            "Choose a folder first."
+                            stringResource(R.string.mirror_choose_folder_first)
                         } else {
-                            "Both ways: writes here go out, and changes there come back."
+                            stringResource(R.string.mirror_both_ways)
                         },
                         icon = Icons.Outlined.Sync,
-                        describe = "Mirror after every change",
+                        describe = stringResource(R.string.mirror_after_change_cd),
                     )
                 }
             }
@@ -136,7 +137,7 @@ fun MirrorScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .semantics { contentDescription = "Mirror now" },
+                    .semantics { contentDescription = Strings.get(R.string.mirror_now_cd) },
             ) { Text(stringResource(R.string.mirror_now)) }
 
             message?.let {
@@ -150,7 +151,7 @@ fun MirrorScreen(
                 // One summary, then one compact row per file (device audit 2026-10-10: four loud
                 // red cards stacked). The status card above already says how many, so the
                 // heading names the task rather than saying the count a second time.
-                FolioHeading(if (conflicts.size == 1) "Decide this file" else "Decide each file")
+                FolioHeading(if (conflicts.size == 1) stringResource(R.string.mirror_decide_this) else stringResource(R.string.mirror_decide_each))
                 FolioGroup {
                     conflicts.forEach { conflict ->
                         item { ConflictRow(conflict, onKeepMine, onKeepTheirs) }
@@ -170,9 +171,9 @@ private fun MirrorRecentActivity() {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
         as io.github.pintofi.beanbook.app.BeancountApplication
     val history by app.mirror.history.collectAsState()
-    FolioHeading("Recent activity")
+    FolioHeading(stringResource(R.string.mirror_recent_heading))
     if (history.isEmpty()) {
-        FolioNote("Nothing has been mirrored yet. The last ten files and decisions appear here.")
+        FolioNote(stringResource(R.string.mirror_nothing_yet))
         return
     }
     val format = androidx.compose.runtime.remember {
@@ -183,13 +184,13 @@ private fun MirrorRecentActivity() {
             item {
                 FolioRow(
                     title = entry.detail,
-                    detail = "${entry.kind.label} · ${format.format(java.util.Date(entry.atEpochMs))}",
+                    detail = stringResource(R.string.mirror_history_detail, entry.kind.label, format.format(java.util.Date(entry.atEpochMs))),
                     tone = if (entry.kind == MirrorHistoryEntry.Kind.FAILED) {
                         FolioTone.ATTENTION
                     } else {
                         FolioTone.PLAIN
                     },
-                    describe = "${entry.kind.label}: ${entry.detail}",
+                    describe = stringResource(R.string.mirror_history_cd, entry.kind.label, entry.detail),
                 )
             }
         }
@@ -224,13 +225,13 @@ private fun ConflictRow(
             OutlinedButton(
                 onClick = { onKeepMine(conflict.path) },
                 modifier = Modifier.semantics {
-                    contentDescription = "Keep this device's version of ${conflict.path}"
+                    contentDescription = Strings.get(R.string.mirror_keep_device_cd, conflict.path)
                 },
             ) { Text(keepMineLabel(conflict.kind)) }
             OutlinedButton(
                 onClick = { onKeepTheirs(conflict.path) },
                 modifier = Modifier.semantics {
-                    contentDescription = "Keep the folder's version of ${conflict.path}"
+                    contentDescription = Strings.get(R.string.mirror_keep_folder_cd, conflict.path)
                 },
             ) { Text(keepTheirsLabel(conflict.kind)) }
         }
@@ -240,17 +241,17 @@ private fun ConflictRow(
 /** What the first choice does, in words: a file deleted in the folder is put back there. */
 private fun keepMineLabel(kind: MirrorAction.Conflict.Kind): String = when (kind) {
     MirrorAction.Conflict.Kind.DELETED_THERE, MirrorAction.Conflict.Kind.CHANGED_HERE_DELETED_THERE ->
-        "Put it back in the folder"
-    MirrorAction.Conflict.Kind.DELETED_HERE_CHANGED_THERE -> "Delete it from the folder"
-    MirrorAction.Conflict.Kind.BOTH_CHANGED -> "Keep this device's"
+        Strings.get(R.string.mirror_put_back)
+    MirrorAction.Conflict.Kind.DELETED_HERE_CHANGED_THERE -> Strings.get(R.string.mirror_delete_from_folder)
+    MirrorAction.Conflict.Kind.BOTH_CHANGED -> Strings.get(R.string.mirror_keep_device)
 }
 
 /** What the second choice does, in words: a file deleted in the folder is deleted here too. */
 private fun keepTheirsLabel(kind: MirrorAction.Conflict.Kind): String = when (kind) {
     MirrorAction.Conflict.Kind.DELETED_THERE, MirrorAction.Conflict.Kind.CHANGED_HERE_DELETED_THERE ->
-        "Delete it here too"
-    MirrorAction.Conflict.Kind.DELETED_HERE_CHANGED_THERE -> "Bring it back"
-    MirrorAction.Conflict.Kind.BOTH_CHANGED -> "Keep the folder's"
+        Strings.get(R.string.mirror_delete_here_too)
+    MirrorAction.Conflict.Kind.DELETED_HERE_CHANGED_THERE -> Strings.get(R.string.mirror_bring_back)
+    MirrorAction.Conflict.Kind.BOTH_CHANGED -> Strings.get(R.string.mirror_keep_folder)
 }
 
 /**
@@ -263,24 +264,24 @@ private fun keepTheirsLabel(kind: MirrorAction.Conflict.Kind): String = when (ki
 @Composable
 private fun MirrorStatusCard(status: MirrorStatus) {
     val headline = when (status) {
-        MirrorStatus.Off -> "Mirroring is off"
-        is MirrorStatus.Manual -> "Mirroring by hand"
-        is MirrorStatus.Watching -> "Mirroring after every change"
-        MirrorStatus.Comparing -> "Comparing both sides…"
-        is MirrorStatus.Copying -> "Copying ${status.done} of ${status.total}…"
+        MirrorStatus.Off -> stringResource(R.string.mirror_status_off)
+        is MirrorStatus.Manual -> stringResource(R.string.mirror_status_manual)
+        is MirrorStatus.Watching -> stringResource(R.string.mirror_status_watching)
+        MirrorStatus.Comparing -> stringResource(R.string.mirror_status_comparing)
+        is MirrorStatus.Copying -> stringResource(R.string.mirror_status_copying, status.done, status.total)
         is MirrorStatus.NeedsDecision ->
-            if (status.count == 1) "1 file needs your decision" else "${status.count} files need your decision"
-        is MirrorStatus.Failed -> "The last pass did not finish"
+            if (status.count == 1) stringResource(R.string.mirror_one_needs_decision) else stringResource(R.string.mirror_many_need_decision, status.count)
+        is MirrorStatus.Failed -> stringResource(R.string.mirror_status_failed)
     }
     val detail = when (status) {
-        MirrorStatus.Off -> "Choose a folder to keep a copy of this ledger in."
+        MirrorStatus.Off -> stringResource(R.string.mirror_detail_off)
         is MirrorStatus.Manual -> lastPass(status.lastPassAtEpochMs) +
-            " Turn on \"Mirror after every change\" to keep it in step by itself."
+            " " + Strings.get(R.string.mirror_turn_on_hint)
         is MirrorStatus.Watching -> lastPass(status.lastPassAtEpochMs)
-        MirrorStatus.Comparing -> "Reading what is here and what is in your folder."
-        is MirrorStatus.Copying -> "Nothing is overwritten without asking."
-        is MirrorStatus.NeedsDecision -> "Both versions are kept until you choose, below."
-        is MirrorStatus.Failed -> "${status.reason}. Your ledger is unchanged."
+        MirrorStatus.Comparing -> stringResource(R.string.mirror_detail_comparing)
+        is MirrorStatus.Copying -> stringResource(R.string.mirror_detail_copying)
+        is MirrorStatus.NeedsDecision -> stringResource(R.string.mirror_detail_decision)
+        is MirrorStatus.Failed -> stringResource(R.string.mirror_detail_failed, status.reason)
     }
     val tone = when (status) {
         is MirrorStatus.NeedsDecision, is MirrorStatus.Failed -> NoticeTone.PROBLEM
@@ -290,7 +291,7 @@ private fun MirrorStatusCard(status: MirrorStatus) {
     Notice(
         tone,
         modifier = Modifier.semantics {
-            contentDescription = "Mirroring status: $headline. $detail"
+            contentDescription = Strings.get(R.string.mirror_status_cd, headline, detail)
         },
     ) {
         // A pass changes what this says several times in a few seconds -- comparing, copying
@@ -325,18 +326,18 @@ private fun MirrorStatusCard(status: MirrorStatus) {
 
 /** "Last mirrored 4 minutes ago", in the words a person would use. */
 private fun lastPass(atEpochMs: Long?): String {
-    if (atEpochMs == null) return "Not mirrored yet on this device."
+    if (atEpochMs == null) return Strings.get(R.string.mirror_not_yet)
     val minutes = (System.currentTimeMillis() - atEpochMs) / 60_000
     return when {
-        minutes < 1L -> "Last mirrored a moment ago."
-        minutes < 60L -> "Last mirrored $minutes minute${if (minutes == 1L) "" else "s"} ago."
+        minutes < 1L -> Strings.get(R.string.mirror_last_moment)
+        minutes < 60L -> Strings.quantity(R.plurals.mirror_minutes_ago, minutes.toInt(), minutes)
         minutes < 24L * 60L -> {
             val hours = minutes / 60L
-            "Last mirrored $hours hour${if (hours == 1L) "" else "s"} ago."
+            Strings.quantity(R.plurals.mirror_hours_ago, hours.toInt(), hours)
         }
         else -> {
             val days = minutes / (24L * 60L)
-            "Last mirrored $days day${if (days == 1L) "" else "s"} ago."
+            Strings.quantity(R.plurals.mirror_days_ago, days.toInt(), days)
         }
     }
 }

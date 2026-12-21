@@ -31,18 +31,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.core.domain.PageLayout
 import io.github.pintofi.beanbook.core.domain.PageSize
+import io.github.pintofi.beanbook.app.Strings
 
 /** What a page size is called on screen. */
 internal fun PageSize.label(): String = when (this) {
-    PageSize.AS_SCANNED -> "As scanned"
+    PageSize.AS_SCANNED -> Strings.get(R.string.page_size_as_scanned)
     PageSize.A4 -> "A4"
     PageSize.LETTER -> "Letter"
 }
 
 private fun PageSize.detail(): String = when (this) {
-    PageSize.AS_SCANNED -> "Each page keeps the shape it was photographed."
-    PageSize.A4 -> "210 × 297 mm. Pages are fitted and centred."
-    PageSize.LETTER -> "8.5 × 11 in. Pages are fitted and centred."
+    PageSize.AS_SCANNED -> Strings.get(R.string.page_size_as_scanned_detail)
+    PageSize.A4 -> Strings.get(R.string.page_size_a4_detail)
+    PageSize.LETTER -> Strings.get(R.string.page_size_letter_detail)
 }
 
 /**

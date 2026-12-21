@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** Snapshot of GitHub sync settings and active operation state for the UI. */
 data class GitHubSyncUiState(
@@ -91,7 +93,7 @@ class GitHubSyncController(
             _state.value = _state.value.copy(
                 config = saved,
                 error = null,
-                notice = "Settings saved.",
+                notice = Strings.get(R.string.github_settings_saved),
                 recentCommits = if (targetChanged) emptyList() else _state.value.recentCommits,
                 cloudHeadTreeSha = if (targetChanged) null else _state.value.cloudHeadTreeSha,
                 statusLoading = if (targetChanged) false else _state.value.statusLoading,
@@ -100,7 +102,7 @@ class GitHubSyncController(
             true
         } catch (invalid: IllegalArgumentException) {
             _state.value = _state.value.copy(
-                error = invalid.message ?: "Invalid GitHub sync settings.",
+                error = invalid.message ?: Strings.get(R.string.github_invalid_settings),
                 notice = null,
             )
             false
@@ -112,14 +114,14 @@ class GitHubSyncController(
         token.fill('\u0000')
         try {
             if (copy.isEmpty()) {
-                _state.value = _state.value.copy(error = "Token cannot be empty.", notice = null)
+                _state.value = _state.value.copy(error = Strings.get(R.string.github_token_empty), notice = null)
                 return
             }
             settings.storeToken(copy)
             _state.value = _state.value.copy(
                 hasToken = true,
                 error = null,
-                notice = "Token saved in Android Keystore.",
+                notice = Strings.get(R.string.github_token_saved),
             )
         } finally {
             copy.fill('\u0000')
@@ -132,7 +134,7 @@ class GitHubSyncController(
         _state.value = _state.value.copy(
             hasToken = false,
             error = null,
-            notice = "Token removed from this device.",
+            notice = Strings.get(R.string.github_token_removed),
             recentCommits = emptyList(),
             cloudHeadTreeSha = null,
             statusLoading = false,
@@ -148,7 +150,7 @@ class GitHubSyncController(
         statusRequestSeq++
         _state.value = _state.value.copy(
             running = true,
-            progressText = "Starting sync…",
+            progressText = Strings.get(R.string.github_starting_sync),
             progressCompleted = 0,
             progressTotal = 0,
             statusLoading = false,
@@ -167,7 +169,7 @@ class GitHubSyncController(
                     stateDir = stateDir,
                     onProgress = { progress ->
                         val msg = if (progress.total > 0) {
-                            "${progress.phase} (${progress.completed}/${progress.total})"
+                            Strings.get(R.string.github_progress, progress.phase, progress.completed, progress.total)
                         } else {
                             progress.phase
                         }
@@ -181,10 +183,8 @@ class GitHubSyncController(
                 if (result.usedRepoConfig) {
                     withContext(Dispatchers.IO) { settings.saveConfig(result.effectiveConfig) }
                 }
-                val suffix = if (result.usedRepoConfig) " (using .beanbook-sync.json)" else ""
-                val summary = "Synced ${result.totalFiles} file(s): " +
-                    "${result.downloadedCount} updated, ${result.skippedCount} unchanged, " +
-                    "${result.deletedCount} removed.$suffix"
+                val suffix = if (result.usedRepoConfig) " " + Strings.get(R.string.github_using_repo_config) else ""
+                val summary = Strings.get(R.string.github_synced_summary, result.totalFiles, result.downloadedCount, result.skippedCount, result.deletedCount) + suffix
                 Diagnostics.i(TAG, summary)
                 statusRequestSeq++
                 _state.value = _state.value.copy(
@@ -214,7 +214,7 @@ class GitHubSyncController(
                     progressText = null,
                     progressCompleted = 0,
                     progressTotal = 0,
-                    error = io.message ?: "Network or storage error during sync.",
+                    error = io.message ?: Strings.get(R.string.github_network_error),
                 )
             } catch (invalid: IllegalArgumentException) {
                 Diagnostics.w(TAG, "GitHub sync validation failure", invalid)
@@ -223,7 +223,7 @@ class GitHubSyncController(
                     progressText = null,
                     progressCompleted = 0,
                     progressTotal = 0,
-                    error = invalid.message ?: "Invalid repository configuration.",
+                    error = invalid.message ?: Strings.get(R.string.github_invalid_repo),
                 )
             } catch (state: IllegalStateException) {
                 Diagnostics.w(TAG, "GitHub sync state failure", state)
@@ -232,7 +232,7 @@ class GitHubSyncController(
                     progressText = null,
                     progressCompleted = 0,
                     progressTotal = 0,
-                    error = state.message ?: "Sync failed.",
+                    error = state.message ?: Strings.get(R.string.github_sync_failed),
                 )
             } finally {
                 token?.fill('\u0000')
@@ -290,7 +290,7 @@ class GitHubSyncController(
                 if (!isCurrentStatusRequest(requestId, targetRepo, branch)) return@launch
                 _state.value = _state.value.copy(
                     statusLoading = false,
-                    statusError = failure.message ?: "Could not check the cloud.",
+                    statusError = failure.message ?: Strings.get(R.string.github_could_not_check_cloud),
                 )
             } finally {
                 token?.fill('\u0000')

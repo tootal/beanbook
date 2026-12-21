@@ -2,6 +2,8 @@ package io.github.pintofi.beanbook.app
 
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** The saver for the Accounts page, or null when the ledger is on a server and cannot be rewritten here. */
 internal fun MainActivity.accountDetailsSaver(
@@ -33,7 +35,7 @@ internal fun MainActivity.saveAccountDetails(
     val file = account.openedFile
     val line = account.openedLine
     if (file == null || line == null) {
-        saveMessage = "Not saved: this account's open line has no recorded position in the file."
+        saveMessage = Strings.get(R.string.account_no_position)
         return
     }
     lifecycleScope.launch {
@@ -43,19 +45,18 @@ internal fun MainActivity.saveAccountDetails(
         val slice = runCatching { app.editor.sliceAt(mainFile, file, line) }.getOrNull()
             ?.takeIf { it.text.contains(" open ${account.name}") }
         if (slice == null) {
-            saveMessage = "Not saved: the open line of ${account.name} is no longer where it was. " +
-                "Your ledger is unchanged."
+            saveMessage = Strings.get(R.string.account_open_line_moved, account.name)
             return@launch
         }
         val rewritten = io.github.pintofi.beanbook.core.domain.AccountDetails
             .rewrite(slice.text, account.metadata, details, currencies)
         val newText = when (rewritten) {
             is io.github.pintofi.beanbook.core.domain.AccountDetails.Result.Unchanged -> {
-                saveMessage = "Nothing changed."
+                saveMessage = Strings.get(R.string.account_nothing_changed)
                 return@launch
             }
             is io.github.pintofi.beanbook.core.domain.AccountDetails.Result.Refused -> {
-                saveMessage = "Not saved: ${rewritten.reason}"
+                saveMessage = Strings.get(R.string.account_not_saved_reason, rewritten.reason)
                 return@launch
             }
             is io.github.pintofi.beanbook.core.domain.AccountDetails.Result.Changed -> rewritten.text
@@ -63,7 +64,7 @@ internal fun MainActivity.saveAccountDetails(
         val updated = runCatching {
             app.editor.contentWithReplacement(slice.file, slice.startLine, slice.endLine, newText)
         }.getOrElse {
-            saveMessage = "Could not apply that change: ${it.plainReason()}. Nothing was changed."
+            saveMessage = Strings.get(R.string.account_could_not_apply, it.plainReason())
             return@launch
         }
         val result = app.writer.replace(
@@ -75,15 +76,15 @@ internal fun MainActivity.saveAccountDetails(
         )
         saveMessage = when (result) {
             is io.github.pintofi.beanbook.core.data.WriteResult.Committed ->
-                "Saved the details of ${account.name}."
+                Strings.get(R.string.account_details_saved, account.name)
             is io.github.pintofi.beanbook.core.data.WriteResult.RolledBack ->
-                "Not saved: ${result.reason}. Your ledger is unchanged."
-            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> "Not saved: ${result.reason}"
+                Strings.get(R.string.account_not_saved_unchanged, result.reason)
+            is io.github.pintofi.beanbook.core.data.WriteResult.Refused -> Strings.get(R.string.account_not_saved_reason, result.reason)
         }
         if (result is io.github.pintofi.beanbook.core.data.WriteResult.Committed) {
-            app.undo.offerFor(projectId, result, "changed the details of ${account.name}")
+            app.undo.offerFor(projectId, result, Strings.get(R.string.account_undo_details, account.name))
         }
-        askToKeepWithErrors(app, projectId, result, what = "changed the details of ${account.name}, with errors")
+        askToKeepWithErrors(app, projectId, result, what = Strings.get(R.string.account_undo_details_errors, account.name))
         app.ledgerState.load(mainFile)
     }
 }

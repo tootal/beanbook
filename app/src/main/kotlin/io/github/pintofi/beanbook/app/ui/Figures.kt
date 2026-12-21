@@ -26,6 +26,9 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.HeadlineFigures
 import io.github.pintofi.beanbook.core.domain.LedgerFormat
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Figures that are never clipped.
@@ -158,15 +161,15 @@ fun HeadlineFigure(
             }
         }
         if (figures.more > 0) {
-            val words = if (figures.more == 1) "1 more commodity" else "${figures.more} more commodities"
+            val words = if (figures.more == 1) stringResource(R.string.figures_one_more_commodity) else stringResource(R.string.figures_more_commodities, figures.more)
             if (onMore != null) {
                 OutlinedButton(
                     onClick = onMore,
-                    modifier = Modifier.semantics { contentDescription = "$words. Open Balances to see them all" },
-                ) { Text("+${figures.more} more", style = MaterialTheme.typography.labelLarge) }
+                    modifier = Modifier.semantics { contentDescription = Strings.get(R.string.figures_open_balances_cd, words) },
+                ) { Text(stringResource(R.string.figures_plus_more, figures.more), style = MaterialTheme.typography.labelLarge) }
             } else {
                 Text(
-                    "+${figures.more} more",
+                    Strings.get(R.string.figures_plus_more, figures.more),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { contentDescription = words },

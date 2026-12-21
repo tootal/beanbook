@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.plugins
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import kotlinx.coroutines.sync.Mutex
 
 /**
@@ -12,7 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 object CodeChanges {
     private val turn = Mutex()
 
-    const val BUSY = "Could not start: another install is running. Try again when it ends."
+    val BUSY by lazy { Strings.get(R.string.code_changes_busy) }
 
     fun tryStart(): Boolean = turn.tryLock()
 

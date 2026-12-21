@@ -84,6 +84,7 @@ import io.github.pintofi.beanbook.core.data.WhatsNewRelease
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import io.github.pintofi.beanbook.app.Strings
 
 /** The changelog bundled with this edition, up to the installed version; empty if it cannot be read. */
 internal fun loadWhatsNew(context: Context): List<WhatsNewRelease> = runCatching {
@@ -116,7 +117,7 @@ internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease
                 .navigationBarsPadding()
                 .padding(horizontal = Measure.gutter)
                 .padding(bottom = Measure.section)
-                .semantics { paneTitle = "What's new in Beanbook ${newest?.version ?: ""}".trim() },
+                .semantics { paneTitle = Strings.get(R.string.whatsnew_pane_title, newest?.version ?: "").trim() },
             verticalArrangement = Arrangement.spacedBy(Measure.snug),
         ) {
             Column(
@@ -128,12 +129,12 @@ internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease
             ) {
                 if (newest == null) {
                     Text(
-                        "What's new",
+                        stringResource(R.string.whatsnew_title),
                         style = MaterialTheme.typography.titleLargeEmphasized,
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "The list of changes could not be read.",
+                        stringResource(R.string.whatsnew_unreadable),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -149,7 +150,7 @@ internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease
                     val earlier = rest - fresh.toSet()
                     if (earlier.isNotEmpty()) {
                         Text(
-                            "Earlier versions",
+                            stringResource(R.string.whatsnew_earlier),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = Measure.snug).semantics { heading() },
@@ -196,7 +197,7 @@ private fun NewestHeader(release: WhatsNewRelease, lastSeen: String?) {
             }
             Column {
                 Text(
-                    "What's new",
+                    stringResource(R.string.whatsnew_title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { heading() },
@@ -261,7 +262,7 @@ private fun VersionTitle(release: WhatsNewRelease, isNew: Boolean, modifier: Mod
         if (isNew) {
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(
-                    "New",
+                    stringResource(R.string.whatsnew_badge_new),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = Measure.snug, vertical = Measure.tight),
@@ -311,7 +312,7 @@ private fun GroupCard(group: WhatsNewGroup, owner: String) {
             }
             if (shown.size < group.entries.size) {
                 OutlinedButton(onClick = { all = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Show all ${group.entries.size}")
+                    Text(stringResource(R.string.whatsnew_show_all, group.entries.size))
                 }
             }
         }
@@ -341,12 +342,12 @@ private fun EarlierRelease(release: WhatsNewRelease) {
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
                 .heightIn(min = 48.dp)
-                .clickable(onClickLabel = if (open) "Fold $title" else "Open $title", role = Role.Button) {
+                .clickable(onClickLabel = if (open) Strings.get(R.string.whatsnew_fold_cd, title) else Strings.get(R.string.whatsnew_open_cd, title), role = Role.Button) {
                     open = !open
                 }
                 .semantics {
                     heading()
-                    stateDescription = if (open) "Open" else "Folded"
+                    stateDescription = if (open) Strings.get(R.string.whatsnew_state_open) else Strings.get(R.string.whatsnew_state_folded)
                 }
                 .padding(horizontal = Measure.snug),
         ) {
@@ -370,11 +371,12 @@ private fun longDate(iso: String): String = runCatching {
 private fun styled(entry: String): AnnotatedString {
     val code = SpanStyle(fontFamily = FontFamily.Monospace)
     val label = SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-    return remember(entry, code, label) {
+    val expertBadge = stringResource(R.string.whats_new_expert_badge)
+    return remember(entry, code, label, expertBadge) {
         buildAnnotatedString {
             var rest = entry
             if (rest.startsWith(WhatsNew.EXPERT_PREFIX)) {
-                withStyle(label) { append("Expert  ") }
+                withStyle(label) { append(expertBadge + "  ") }
                 rest = rest.removePrefix(WhatsNew.EXPERT_PREFIX).trim()
             }
             val marks = Regex("""\*\*(.+?)\*\*|`(.+?)`""")

@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.undo
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import io.github.pintofi.beanbook.core.data.ProjectWriter
 import io.github.pintofi.beanbook.core.data.WriteResult
 import kotlinx.coroutines.CoroutineScope
@@ -75,9 +78,9 @@ class UndoController(
         if (restore != null) {
             scope.launch {
                 _message.value = if (restore()) {
-                    "Undone: ${current.what}."
+                    Strings.get(R.string.undo_undone, current.what)
                 } else {
-                    "Not undone: it could not be put back, or something is there now."
+                    Strings.get(R.string.undo_not_undone_generic)
                 }
                 afterwards()
             }
@@ -85,9 +88,10 @@ class UndoController(
         }
         scope.launch {
             _message.value = when (val result = writer.undoIfLatest(current.projectId, current.txnId)) {
-                is WriteResult.Committed -> "Undone: ${current.what}."
-                is WriteResult.RolledBack -> "Not undone: ${result.reason}. Your ledger is unchanged."
-                is WriteResult.Refused -> "Not undone: ${result.reason}."
+                is WriteResult.Committed -> Strings.get(R.string.undo_undone, current.what)
+                is WriteResult.RolledBack ->
+                    Strings.get(R.string.undo_not_undone_unchanged, result.reason)
+                is WriteResult.Refused -> Strings.get(R.string.undo_not_undone, result.reason)
             }
             afterwards()
         }

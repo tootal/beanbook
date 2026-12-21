@@ -46,7 +46,7 @@ internal fun RemoteCard(
     var user by rememberSaveable { mutableStateOf("") }
     var secret by rememberSaveable { mutableStateOf("") }
     Column(modifier = modifier) {
-        FolioHeading("Connect to my Fava server")
+        FolioHeading(stringResource(R.string.onboarding_connect_fava_server))
         FolioGroup {
             item {
                 FolioBody {
@@ -58,7 +58,7 @@ internal fun RemoteCard(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Hint("Use https. An http address sends your password without encryption.")
+                    Hint(stringResource(R.string.onboarding_https_hint))
                     OutlinedTextField(
                         value = user,
                         onValueChange = { user = it },

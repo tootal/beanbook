@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.onboarding
 
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
+
 /**
  * Says in plain words what Beancount objected to in the ledger the setup wrote.
  *
@@ -13,49 +16,47 @@ object SetupFailure {
 
     private val RULES: List<Pair<Regex, (MatchResult) -> String>> = listOf(
         Regex("""Invalid currency (\S+) for account '(.+?)'""") to {
-            "The account ${it.groupValues[2]} does not accept ${it.groupValues[1]}. " +
-                "On the Accounts step, add ${it.groupValues[1]} to its currencies, or turn off the switch that " +
-                "makes every account use one currency."
+            Strings.get(R.string.setup_fail_currency_not_allowed, it.groupValues[2], it.groupValues[1])
         },
         Regex("""Invalid reference to unknown account '(.+?)'""") to {
-            "Something refers to the account ${it.groupValues[1]}, which is not on your list. " +
-                "Tick it on the Accounts step."
+            Strings.get(R.string.setup_fail_unknown_account, it.groupValues[1])
         },
         Regex("""Duplicate open directive for (.+)""") to {
-            "The account ${it.groupValues[1].trim()} is on the list twice. Remove one of them on the Accounts step."
+            Strings.get(R.string.setup_fail_duplicate_open, it.groupValues[1].trim())
         },
         Regex("""Duplicate commodity directive for '?(.+?)'?$""") to {
-            "The currency ${it.groupValues[1]} is declared twice. Remove the repeat on the Basics step."
+            Strings.get(R.string.setup_fail_duplicate_commodity, it.groupValues[1])
         },
         Regex("""(?:Unknown currency|Missing Commodity directive for) '?(\S+?)'?$""") to {
-            "The currency ${it.groupValues[1]} is used but not declared. Add it under Other currencies " +
-                "on the Basics step."
+            Strings.get(R.string.setup_fail_unknown_currency, it.groupValues[1])
         },
         Regex("""Non-leaf account '(.+?)' has postings""") to {
-            "The account ${it.groupValues[1]} has accounts under it, so it cannot hold money itself. " +
-                "Use one of the accounts under it, or turn off \"Post only to the last level\" on the Basics step."
+            Strings.get(R.string.setup_fail_non_leaf, it.groupValues[1])
         },
         Regex("""Balance failed for '(.+?)': expected (.+?) != accumulated (.+)""") to {
-            "The opening balance for ${it.groupValues[1]} did not work out: it should be " +
-                "${it.groupValues[2]} but Beancount counted ${it.groupValues[3]}. Check the amount you typed on " +
-                "the Get set step."
+            Strings.get(
+                R.string.setup_fail_balance,
+                it.groupValues[1],
+                it.groupValues[2],
+                it.groupValues[3],
+            )
         },
         Regex("""Transaction does not balance""") to {
-            "An entry the setup wrote does not add up. Check the opening balances on the Get set step."
+            Strings.get(R.string.setup_fail_unbalanced)
         },
     )
 
     /** One plain sentence for the first problem, and a count when there were more. */
     fun explain(errors: List<String>): String {
-        if (errors.isEmpty()) return "Beancount could not read the new ledger."
+        if (errors.isEmpty()) return Strings.get(R.string.setup_fail_could_not_read)
         val first = describe(errors.first())
         val more = errors.size - 1
-        return if (more > 0) "$first (And $more more.)" else first
+        return if (more > 0) Strings.get(R.string.setup_fail_and_more, first, more.toString()) else first
     }
 
     private fun describe(raw: String): String {
         val message = raw.replace(POSITION, "").trim()
         for ((pattern, say) in RULES) pattern.find(message)?.let { return say(it) }
-        return "Beancount reported: $message"
+        return Strings.get(R.string.setup_fail_beancount_reported, message)
     }
 }

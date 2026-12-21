@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.ui
 
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 import java.math.BigDecimal
 
 private val NUMBER = Regex("[+-]?\\d+(\\.\\d*)?")
@@ -23,4 +25,4 @@ internal fun parseTypedAmount(text: String): BigDecimal? {
 
 /** What to tell the person about a box [parseTypedAmount] refused. */
 internal fun unreadableAmountMessage(text: String): String =
-    "\"${text.trim()}\" is not an amount; use digits and a point, for example 4.50"
+    Strings.get(R.string.unreadable_amount, text.trim())

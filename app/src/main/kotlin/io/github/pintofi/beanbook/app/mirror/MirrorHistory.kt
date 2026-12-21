@@ -7,12 +7,14 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** What happened to one file, or to a pass, when the mirror last ran. */
 data class MirrorHistoryEntry(val atEpochMs: Long, val kind: Kind, val detail: String) {
-    enum class Kind(val label: String) {
-        SENT("Sent to the folder"),
-        BROUGHT_IN("Brought in from the folder"),
-        REMOVED("Removed from the folder"),
-        CONFLICT("Both versions kept"),
-        FAILED("Could not mirror"),
+    enum class Kind(@androidx.annotation.StringRes val labelRes: Int) {
+        SENT(io.github.pintofi.beanbook.app.R.string.mirror_kind_sent),
+        BROUGHT_IN(io.github.pintofi.beanbook.app.R.string.mirror_kind_brought_in),
+        REMOVED(io.github.pintofi.beanbook.app.R.string.mirror_kind_removed),
+        CONFLICT(io.github.pintofi.beanbook.app.R.string.mirror_kind_conflict),
+        FAILED(io.github.pintofi.beanbook.app.R.string.mirror_kind_failed);
+
+        val label: String get() = io.github.pintofi.beanbook.app.Strings.get(labelRes)
     }
 }
 

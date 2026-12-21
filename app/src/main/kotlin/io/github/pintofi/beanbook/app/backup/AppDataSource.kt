@@ -8,6 +8,8 @@ import io.github.pintofi.beanbook.core.data.PluginStore
 import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 import io.github.pintofi.beanbook.core.data.TemplateStore
 import java.io.File
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** One thing a person can choose to put in a backup, or to bring back from one. */
 data class AppDataItem(
@@ -59,7 +61,7 @@ class AppDataSource(
             add(
                 AppDataItem(
                     "plugin:${it.id}", AppDataGroup.PLUGINS, it.name,
-                    "Comes back turned off", it.sizeBytes, true,
+                    Strings.get(R.string.source_comes_back_off), it.sizeBytes, true,
                 ),
             )
         }
@@ -67,7 +69,7 @@ class AppDataSource(
             add(
                 AppDataItem(
                     "catalogue:$id", AppDataGroup.CATALOGUE, id,
-                    "Version $version. Only the name is kept", 0L, true,
+                    Strings.get(R.string.source_version_only_name, version), 0L, true,
                 ),
             )
         }
@@ -77,7 +79,7 @@ class AppDataSource(
                     key = "template:${template.name}",
                     group = AppDataGroup.TEMPLATES,
                     title = template.name,
-                    detail = if (template.postings.size == 1) "1 posting" else "${template.postings.size} postings",
+                    detail = if (template.postings.size == 1) Strings.get(R.string.restore_one_posting) else Strings.get(R.string.restore_postings, template.postings.size),
                     bytes = templates.encode(listOf(template)).toByteArray().size.toLong(),
                     onByDefault = true,
                 ),
@@ -88,8 +90,8 @@ class AppDataSource(
                 AppDataItem(
                     key = "entry-files",
                     group = AppDataGroup.ENTRY_FILES,
-                    title = "Where entries are saved",
-                    detail = if (map.size == 1) "1 kind of entry" else "${map.size} kinds of entry",
+                    title = Strings.get(R.string.restore_where_entries_saved),
+                    detail = if (map.size == 1) Strings.get(R.string.restore_one_kind) else Strings.get(R.string.restore_kinds, map.size),
                     bytes = entryFiles.encode(map).toByteArray().size.toLong(),
                     onByDefault = true,
                 ),
@@ -100,8 +102,8 @@ class AppDataSource(
                 AppDataItem(
                     key = "share-rules",
                     group = AppDataGroup.SHARE_RULES,
-                    title = "Rules for shared text",
-                    detail = if (set.rules.size == 1) "1 rule" else "${set.rules.size} rules",
+                    title = Strings.get(R.string.restore_what_share_rules),
+                    detail = if (set.rules.size == 1) Strings.get(R.string.restore_one_rule) else Strings.get(R.string.restore_rules, set.rules.size),
                     bytes = shareRules.encode(set).toByteArray().size.toLong(),
                     onByDefault = true,
                 ),
@@ -110,7 +112,7 @@ class AppDataSource(
         colourLine(projectId)?.let {
             add(
                 AppDataItem(
-                    "colour", AppDataGroup.COLOUR, "This ledger's colour", it.substringAfter('=').lowercase(),
+                    "colour", AppDataGroup.COLOUR, Strings.get(R.string.restore_ledger_colour), it.substringAfter('=').lowercase(),
                     it.length.toLong(), onByDefault = true,
                 ),
             )
@@ -122,7 +124,7 @@ class AppDataSource(
         scripts.list().forEach { script ->
             // A name the backup format cannot hold (a space, a long or unusual one) is shown, not dropped silently.
             val backable = AppDataGroup.SCRIPTS.accepts("scripts/${script.id}") && script.file.length() <= MAX_BYTES
-            val note = if (backable) "Comes back saved, and runs only when you run it" else "Rename it to back it up"
+            val note = if (backable) Strings.get(R.string.source_comes_back_saved) else Strings.get(R.string.source_rename_to_backup)
             add(
                 AppDataItem(
                     key = "script:${script.id}",
@@ -139,8 +141,8 @@ class AppDataSource(
         if (!address.isNullOrEmpty()) {
             add(
                 AppDataItem(
-                    "remote", AppDataGroup.REMOTE, "Remote server address and user name",
-                    "$address. The password is never included", address.length.toLong(), false,
+                    "remote", AppDataGroup.REMOTE, Strings.get(R.string.restore_remote_title),
+                    Strings.get(R.string.source_address_no_password, address), address.length.toLong(), false,
                 ),
             )
         }
@@ -224,9 +226,9 @@ class AppDataSource(
 
         /** The preference files that can travel, with what the checklist calls each. */
         val PREFERENCES = listOf(
-            "appearance" to "Appearance: theme, contrast, text size, motion",
-            "home-cards" to "Home layout",
-            "balances-basis" to "Balances: units, cost or market value",
+            "appearance" to Strings.get(R.string.source_appearance),
+            "home-cards" to Strings.get(R.string.source_home_layout),
+            "balances-basis" to Strings.get(R.string.source_balances_basis),
         )
 
         fun remoteJson(address: String, user: String) =

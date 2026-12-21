@@ -59,11 +59,12 @@ import java.io.File
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import androidx.compose.ui.graphics.graphicsLayer
+import io.github.pintofi.beanbook.app.Strings
 
 /** The two jobs the documents screen does, kept apart so neither is in the other's way. */
-enum class DocumentsMode(val label: String) {
-    ADD("Add"),
-    ORGANIZE("Organize"),
+enum class DocumentsMode(val label: Int) {
+    ADD(R.string.documents_mode_add),
+    ORGANIZE(R.string.documents_mode_organize),
 }
 
 /**
@@ -175,7 +176,7 @@ fun DocumentsScreen(
                 Tab(
                     selected = shownMode == entry,
                     onClick = { showMode(entry) },
-                    text = { Text(entry.label) },
+                    text = { Text(stringResource(entry.label)) },
                 )
             }
         }
@@ -200,13 +201,13 @@ fun DocumentsScreen(
             Button(
                 onClick = capture.onStartScanning,
                 modifier = Modifier.semantics {
-                    contentDescription = "Open the scanner and photograph pages"
+                    contentDescription = Strings.get(R.string.documents_open_scanner_cd)
                 },
-            ) { Text(if (capture.pages.isEmpty) "Scan pages" else "Scan more pages") }
+            ) { Text(if (capture.pages.isEmpty) Strings.get(R.string.documents_scan_pages) else Strings.get(R.string.documents_scan_more_pages)) }
         }
         OutlinedButton(
             onClick = { pickFile.launch(arrayOf("application/pdf", "image/*")) },
-            modifier = Modifier.semantics { contentDescription = "Attach a file from this phone" },
+            modifier = Modifier.semantics { contentDescription = Strings.get(R.string.documents_attach_file_cd) },
         ) { Text(stringResource(R.string.attach_a_file)) }
 
         val pictures by capture.attachedPictures.collectAsState()
@@ -238,13 +239,13 @@ fun DocumentsScreen(
                 }
                 OutlinedButton(
                     onClick = { capture.onRemoveFile(index) },
-                    modifier = Modifier.semantics { contentDescription = "Remove the attached file $name" },
+                    modifier = Modifier.semantics { contentDescription = Strings.get(R.string.documents_remove_attached_file_cd, name) },
                 ) { Text(stringResource(R.string.remove)) }
             }
         }
 
         if (!capture.pages.isEmpty) {
-            LedgerHeading("Pages")
+            LedgerHeading(Strings.get(R.string.documents_pages_heading))
             // Thumbnails, and one way in: tapping a page opens the editor, where a
             // page is rotated, cropped and re-rendered on the page itself rather than
             // through four text buttons in a form row.
@@ -258,10 +259,10 @@ fun DocumentsScreen(
                         onClick = { editingPages = index },
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.semantics {
-                            contentDescription = "Edit page ${index + 1} of ${capture.pages.size}"
+                            contentDescription = Strings.get(R.string.documents_edit_page_cd, index + 1, capture.pages.size)
                         },
                     ) {
-                        PageThumbnail(file = capture.fileFor(page.source), label = "Page ${index + 1}", page = page)
+                        PageThumbnail(file = capture.fileFor(page.source), label = Strings.get(R.string.documents_page_n, index + 1), page = page)
                     }
                 }
             }
@@ -294,17 +295,17 @@ fun DocumentsScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "What to call this document" },
+                    .semantics { contentDescription = Strings.get(R.string.documents_name_cd) },
             )
 
             Button(
                 onClick = { onSave(account.trim(), label.trim().ifBlank { null }) },
                 enabled = account.isNotBlank() && BeancountText.ACCOUNT.matches(account.trim()),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (capture.pages.isEmpty) "File under this account" else "Save as PDF and file") }
+            ) { Text(if (capture.pages.isEmpty) Strings.get(R.string.documents_file_under_account) else Strings.get(R.string.documents_save_pdf_and_file)) }
 
             OutlinedButton(onClick = onDiscard) {
-                Text(if (attachedFiles.isEmpty()) "Discard these pages" else "Discard")
+                Text(if (attachedFiles.isEmpty()) Strings.get(R.string.documents_discard_these_pages) else Strings.get(R.string.documents_discard))
             }
         }
         } // end ADD
@@ -314,13 +315,13 @@ fun DocumentsScreen(
         if (shownMode == DocumentsMode.ORGANIZE && documents.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.no_documents_yet),
-                detail = "Scan a receipt or attach a file on the Add tab to file it under an account.",
+                detail = Strings.get(R.string.documents_empty_hint),
                 art = EmptyArt.RECEIPT,
             )
         }
 
         if (shownMode == DocumentsMode.ORGANIZE && documents.isNotEmpty()) {
-            LedgerHeading("Documents in this ledger")
+            LedgerHeading(Strings.get(R.string.documents_in_ledger))
             documents.forEachIndexed { index, row ->
                 val path = row.path
                 if (index > 0) LedgerHairline()
@@ -344,9 +345,9 @@ fun DocumentsScreen(
                                 }
                                 .semantics {
                                     contentDescription = if (open) {
-                                        "Hide details of $path"
+                                        Strings.get(R.string.documents_hide_details_cd, path)
                                     } else {
-                                        "Show details of $path"
+                                        Strings.get(R.string.documents_show_details_cd, path)
                                     }
                                 },
                             verticalAlignment = Alignment.CenterVertically,
@@ -398,7 +399,7 @@ fun DocumentsScreen(
                             Column {
                                 Text(path, style = LedgerType.small)
                                 row.date?.let {
-                                    Text("Dated $it", style = MaterialTheme.typography.bodySmall)
+                                    Text(Strings.get(R.string.documents_dated, it), style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
@@ -410,14 +411,14 @@ fun DocumentsScreen(
                                 OutlinedButton(
                                     onClick = { viewing = path },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "View $path"
+                                        contentDescription = Strings.get(R.string.documents_view_cd, path)
                                     },
                                 ) { Text(stringResource(R.string.view)) }
                             }
                             OutlinedButton(
                                 onClick = { onShare(path) },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Share $path"
+                                    contentDescription = Strings.get(R.string.documents_share_cd, path)
                                 },
                             ) { Text(stringResource(R.string.share)) }
                             // Two separate actions, deliberately worded differently: one
@@ -429,12 +430,12 @@ fun DocumentsScreen(
                                 onClick = { refiling = row },
                                 modifier = Modifier.semantics {
                                     contentDescription = if (unfiled) {
-                                        "File $path under an account"
+                                        Strings.get(R.string.documents_file_under_cd, path)
                                     } else {
-                                        "File $path under a different account"
+                                        Strings.get(R.string.documents_file_under_different_cd, path)
                                     }
                                 },
-                            ) { Text(if (unfiled) "File" else "Refile") }
+                            ) { Text(if (unfiled) Strings.get(R.string.documents_file) else Strings.get(R.string.documents_refile)) }
                             // Each removal is offered only where there is something to
                             // remove: nothing refers to an unfiled document, and a missing
                             // one has no file left. Showing them anyway would offer an
@@ -447,7 +448,7 @@ fun DocumentsScreen(
                                 OutlinedButton(
                                     onClick = { pendingRemoval = row to DocumentRemoval.UNLINK },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Unlink $path from its entry"
+                                        contentDescription = Strings.get(R.string.documents_unlink_cd, path)
                                     },
                                 ) { Text(stringResource(R.string.unlink)) }
                             }
@@ -455,7 +456,7 @@ fun DocumentsScreen(
                                 OutlinedButton(
                                     onClick = { pendingRemoval = row to DocumentRemoval.DELETE_FILE },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Delete the file $path"
+                                        contentDescription = Strings.get(R.string.documents_delete_file_cd, path)
                                     },
                                 ) { Text(stringResource(R.string.delete_file)) }
                             }
@@ -536,7 +537,7 @@ fun DocumentsScreen(
             onDismissRequest = { refiling = null },
             title = {
                 Text(
-                    if (row.linked) "Refile document" else "File document",
+                    if (row.linked) Strings.get(R.string.documents_refile_document) else Strings.get(R.string.documents_file_document),
                 )
             },
             text = {
@@ -564,7 +565,7 @@ fun DocumentsScreen(
                     // An account it is not would be written, fail the re-parse and roll back.
                     // Refusing it here says so before the user waits for that.
                     enabled = BeancountText.ACCOUNT.matches(target.trim()),
-                ) { Text(if (row.linked) "Refile" else "File") }
+                ) { Text(if (row.linked) Strings.get(R.string.documents_refile) else Strings.get(R.string.documents_file)) }
             },
             dismissButton = { OutlinedButton(onClick = { refiling = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -577,8 +578,8 @@ fun DocumentsScreen(
             title = {
                 Text(
                     when (removal) {
-                        DocumentRemoval.UNLINK -> "Unlink this document?"
-                        DocumentRemoval.DELETE_FILE -> "Delete this file?"
+                        DocumentRemoval.UNLINK -> Strings.get(R.string.documents_unlink_title)
+                        DocumentRemoval.DELETE_FILE -> Strings.get(R.string.documents_delete_title)
                     },
                 )
             },
@@ -589,8 +590,7 @@ fun DocumentsScreen(
                 val folderNote = if (
                     removal == DocumentRemoval.UNLINK && inAccountFolder(path)
                 ) {
-                    " This file is in an account folder, so Beancount goes on counting it " +
-                        "under that account until you move it."
+                    Strings.get(R.string.documents_in_account_folder_note)
                 } else {
                     ""
                 }
@@ -608,8 +608,8 @@ fun DocumentsScreen(
                 ) {
                     Text(
                         when (removal) {
-                            DocumentRemoval.UNLINK -> "Unlink"
-                            DocumentRemoval.DELETE_FILE -> "Delete the file"
+                            DocumentRemoval.UNLINK -> Strings.get(R.string.documents_unlink)
+                            DocumentRemoval.DELETE_FILE -> Strings.get(R.string.documents_delete_the_file)
                         },
                     )
                 }
@@ -663,7 +663,7 @@ internal fun DocumentTrashSection(trash: DocumentTrash) {
     }
     var confirmEmpty by remember { mutableStateOf(false) }
     if (trash.items.isEmpty()) return
-    FolioHeading("Trash")
+    FolioHeading(stringResource(R.string.documents_trash_heading))
     FolioGroup {
         trash.items.forEach { entry ->
             val name = entry.trashed.relativePath.substringAfterLast('/')
@@ -672,14 +672,14 @@ internal fun DocumentTrashSection(trash: DocumentTrash) {
             item {
                 FolioRow(
                     title = name,
-                    detail = "Deleted $deleted · ${entry.bytes / 1000}\u00a0KB",
+                    detail = stringResource(R.string.documents_deleted_detail, deleted, entry.bytes / 1000),
                     icon = Icons.Outlined.Description,
                     onClick = { trash.onRestore(entry.trashed) },
-                    describe = "Restore ${entry.trashed.relativePath}",
+                    describe = stringResource(R.string.documents_restore_cd, entry.trashed.relativePath),
                 ) {
                     androidx.compose.material3.IconButton(
                         onClick = { pendingForever = entry },
-                        modifier = Modifier.semantics { contentDescription = "Delete $name for good" },
+                        modifier = Modifier.semantics { contentDescription = Strings.get(R.string.documents_delete_for_good_cd, name) },
                     ) {
                         Icon(
                             Icons.Outlined.Delete,
@@ -693,19 +693,19 @@ internal fun DocumentTrashSection(trash: DocumentTrash) {
         item {
             FolioRow(
                 title = stringResource(R.string.empty_the_trash),
-                detail = "${trash.items.size} document${if (trash.items.size == 1) "" else "s"}, deleted for good",
+                detail = Strings.quantity(R.plurals.documents_trash_count, trash.items.size, trash.items.size),
                 icon = Icons.Outlined.Delete,
                 onClick = { confirmEmpty = true },
             )
         }
     }
-    FolioNote("Tap a deleted document to put it back where it was. Anything in here is deleted for good after 30 days.")
+    FolioNote(stringResource(R.string.documents_trash_note))
 
     pendingForever?.let { item ->
         AlertDialog(
             onDismissRequest = { pendingForever = null },
             title = { Text(stringResource(R.string.delete_this_document_for_good)) },
-            text = { Text("${item.trashed.relativePath} will be deleted and cannot be brought back.") },
+            text = { Text(stringResource(R.string.documents_will_be_deleted, item.trashed.relativePath)) },
             confirmButton = {
                 Button(onClick = { trash.onDeleteForever(item.trashed); pendingForever = null }) {
                     Text(stringResource(R.string.delete_for_good))
@@ -741,9 +741,9 @@ internal fun accountProblem(typed: String, open: List<String>): String? {
     return when {
         account.isEmpty() -> null
         !BeancountText.ACCOUNT.matches(account) ->
-            "\"$account\" is not a valid account name; accounts look like Expenses:Food"
+            Strings.get(R.string.documents_bad_account_name, account)
         account !in open ->
-            "\"$account\" is not an account in this ledger yet. Open it first, or pick one from the list."
+            Strings.get(R.string.documents_unknown_account, account)
         else -> null
     }
 }

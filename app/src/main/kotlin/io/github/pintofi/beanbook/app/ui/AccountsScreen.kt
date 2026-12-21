@@ -43,6 +43,7 @@ import io.github.pintofi.beanbook.core.domain.BeancountText
 import io.github.pintofi.beanbook.core.domain.DirectiveDraft
 import io.github.pintofi.beanbook.core.domain.LedgerFormat
 import java.time.LocalDate
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Saves the details of an open account: the account, what its details should now be, and the
@@ -100,7 +101,7 @@ fun AccountsScreen(
 
             // Opening an account comes first, then the search, then the accounts by kind.
             if (onSave != null) {
-                FolioHeading("Open an account")
+                FolioHeading(stringResource(R.string.accounts_open_an_account))
                 FolioGroup {
                     item {
                         FolioBody {
@@ -121,9 +122,9 @@ fun AccountsScreen(
                     }
                 }
             }
-            if (accounts.none { !it.isClosed }) FolioNote("No account is open yet.")
+            if (accounts.none { !it.isClosed }) FolioNote(stringResource(R.string.accounts_none_open))
             if (query.isNotBlank() && open.isEmpty() && closed.isEmpty()) {
-                FolioNote("No account matches \"${query.trim()}\".")
+                FolioNote(stringResource(R.string.accounts_none_matches, query.trim()))
             }
             val searching = query.isNotBlank()
             val toggle = { group: String ->
@@ -139,11 +140,11 @@ fun AccountsScreen(
                 val shown = searching || root !in collapsed
                 FolioToggleHeading(
                     text = root,
-                    count = if (searching) "${rows.size} of $all" else "$all",
+                    count = if (searching) stringResource(R.string.accounts_count_of, rows.size, all) else "$all",
                     expanded = shown,
                     onToggle = { toggle(root) },
                 )
-                LedgerReveal(visible = shown, label = "group $root") {
+                LedgerReveal(visible = shown, label = stringResource(R.string.accounts_group_cd, root)) {
                     FolioGroup {
                         rows.forEach { account ->
                             item {
@@ -172,7 +173,7 @@ fun AccountsScreen(
                 val all = accounts.count { it.isClosed }
                 FolioToggleHeading(
                     text = CLOSED_GROUP,
-                    count = if (searching) "${closed.size} of $all" else "$all",
+                    count = if (searching) stringResource(R.string.accounts_count_of, closed.size, all) else "$all",
                     expanded = shown,
                     onToggle = { toggle(CLOSED_GROUP) },
                 )
@@ -183,7 +184,7 @@ fun AccountsScreen(
                                 item {
                                     FolioRow(
                                         title = account.name,
-                                        detail = "Closed on ${account.closed}" + detailsNote(account),
+                                        detail = stringResource(R.string.accounts_closed_on, account.closed.orEmpty()) + detailsNote(account),
                                         onClick = if (onEditDetails != null && account.canEditDetails) {
                                             { startEditing(account) }
                                         } else {
@@ -194,7 +195,7 @@ fun AccountsScreen(
                                 }
                             }
                         }
-                        FolioNote("Beancount keeps a closed account, and old entries still point at it.")
+                        FolioNote(stringResource(R.string.accounts_closed_note))
                     }
                 }
             }
@@ -213,7 +214,7 @@ fun AccountsScreen(
             val badCurrency = currencies.firstOrNull { !BeancountText.CURRENCY.matches(it) }
             AlertDialog(
                 onDismissRequest = { editing = null },
-                title = { Text("Details of ${account.name}") },
+                title = { Text(stringResource(R.string.accounts_details_of, account.name)) },
                 text = {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -229,11 +230,11 @@ fun AccountsScreen(
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "Currencies the account allows" },
+                                .semantics { contentDescription = Strings.get(R.string.accounts_currencies_allows_cd) },
                         )
-                        badCurrency?.let { Hint("\"$it\" is not a currency name. Use capital letters, like USD.") }
+                        badCurrency?.let { Hint(stringResource(R.string.accounts_bad_currency, it)) }
                         DetailsFields(editDetails) { editDetails = it }
-                        badKey?.let { Hint("\"$it\" is not a valid name. Use lower-case letters, digits, - and _.") }
+                        badKey?.let { Hint(stringResource(R.string.accounts_bad_key, it)) }
                     }
                 },
                 confirmButton = {
@@ -257,7 +258,7 @@ fun AccountsScreen(
         val closeProblems = closeDraft.validate()
         AlertDialog(
             onDismissRequest = { closing = null },
-            title = { Text("Close $name?") },
+            title = { Text(stringResource(R.string.accounts_close_title, name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.beancount_will_refuse_new_entries_to_it))
@@ -299,7 +300,7 @@ private fun AccountSearchField(query: String, onChange: (String) -> Unit) {
             if (query.isNotEmpty()) {
                 androidx.compose.material3.IconButton(
                     onClick = { onChange("") },
-                    modifier = Modifier.semantics { contentDescription = "Clear the account search" },
+                    modifier = Modifier.semantics { contentDescription = Strings.get(R.string.accounts_clear_search_cd) },
                 ) {
                     androidx.compose.material3.Icon(Icons.Filled.Close, null)
                 }
@@ -307,7 +308,7 @@ private fun AccountSearchField(query: String, onChange: (String) -> Unit) {
         },
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "Search accounts by name" },
+            .semantics { contentDescription = Strings.get(R.string.accounts_search_cd) },
     )
 }
 
@@ -322,20 +323,20 @@ private fun AccountRow(
     val empty = account.positions.all { it.number.signum() == 0 }
     val held = account.positions.filter { it.number.signum() != 0 }
     val detail = buildString {
-        append(if (held.isEmpty()) "Empty" else held.joinToString(", ") { format.format(it) })
-        if (account.allowed.isNotEmpty()) append(" · only ${account.allowed.joinToString(", ")}")
+        append(if (held.isEmpty()) stringResource(R.string.accounts_empty) else held.joinToString(", ") { format.format(it) })
+        if (account.allowed.isNotEmpty()) append(" · " + stringResource(R.string.accounts_only_allowed, account.allowed.joinToString(", ")))
         append(detailsNote(account))
     }
     FolioRow(
         title = account.name,
         detail = detail,
         onClick = onEdit,
-        describe = if (onEdit != null) "${account.name}. Edit its details" else null,
+        describe = if (onEdit != null) stringResource(R.string.accounts_edit_details_cd, account.name) else null,
     ) {
         if (canClose && empty && account.opened != null) {
             OutlinedButton(
                 onClick = onClose,
-                modifier = Modifier.semantics { contentDescription = "Close the account ${account.name}" },
+                modifier = Modifier.semantics { contentDescription = Strings.get(R.string.accounts_close_cd, account.name) },
             ) { Text(stringResource(R.string.close)) }
         }
     }
@@ -362,7 +363,7 @@ private fun OpenAccountForm(
     // What was typed stays until the account is opened: a refusal used to take it away with the fields cleared
     // at the tap.
     androidx.compose.runtime.LaunchedEffect(message) {
-        if (opening && message?.startsWith("Opened ") == true) {
+        if (opening && message?.startsWith(Strings.get(R.string.opened_prefix)) == true) {
             typed = ""
             currencies = ""
             details = ""
@@ -378,14 +379,14 @@ private fun OpenAccountForm(
             typed = it
             onOpening(false)
         },
-        label = { Text("Name under $root") },
+        label = { Text(stringResource(R.string.accounts_name_under, root)) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
     val full = "$root:${AccountName.normalise(typed)}"
     val problems = if (typed.isBlank()) emptyList()
-    else AccountName.problems(full, names, existing).map { it.describe(names) }
-    if (typed.isNotBlank()) Hint(problems.firstOrNull() ?: "Will be opened as $full", isError = problems.isNotEmpty())
+    else AccountName.problems(full, names, existing).map { it.describeHere(names) }
+    if (typed.isNotBlank()) Hint(problems.firstOrNull() ?: stringResource(R.string.accounts_will_open_as, full), isError = problems.isNotEmpty())
     OutlinedTextField(
         value = currencies,
         onValueChange = { currencies = it },
@@ -393,7 +394,7 @@ private fun OpenAccountForm(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    Hint("Leave empty to accept any. Otherwise Beancount refuses other currencies in this account.")
+    Hint(stringResource(R.string.accounts_currencies_hint))
     DateField(
         value = date,
         onValueChange = { date = it },
@@ -401,7 +402,7 @@ private fun OpenAccountForm(
         modifier = Modifier.fillMaxWidth(),
     )
     Text(stringResource(R.string.details_optional), style = MaterialTheme.typography.titleSmall)
-    Hint("Anything you want to keep with the account, such as the bank or the last digits of its number.")
+    Hint(stringResource(R.string.accounts_details_hint))
     DetailsFields(details) { details = it }
     val codes = currencies.split(',', ' ', ';').map { it.trim().uppercase() }.filter { it.isNotEmpty() }
     val draft = DirectiveDraft.Open(
@@ -459,21 +460,21 @@ private fun DetailsFields(details: String, onChange: (String) -> Unit) {
                     onValueChange = { onChange(DetailRows.encode(rows.replaced(index, it to value))) },
                     label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "Detail name ${index + 1}" },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = Strings.get(R.string.accounts_detail_name_cd, index + 1) },
                 )
                 OutlinedTextField(
                     value = value,
                     onValueChange = { onChange(DetailRows.encode(rows.replaced(index, key to it))) },
                     label = { Text(stringResource(R.string.value)) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f).semantics { contentDescription = "Detail value ${index + 1}" },
+                    modifier = Modifier.weight(1f).semantics { contentDescription = Strings.get(R.string.accounts_detail_value_cd, index + 1) },
                 )
             }
             OutlinedButton(
                 onClick = { onChange(DetailRows.encode(rows.filterIndexed { i, _ -> i != index })) },
                 modifier = Modifier
                     .align(Alignment.End)
-                    .semantics { contentDescription = "Remove detail ${index + 1}" },
+                    .semantics { contentDescription = Strings.get(R.string.accounts_remove_detail_cd, index + 1) },
             ) { Text(stringResource(R.string.remove)) }
         }
     }
@@ -482,16 +483,15 @@ private fun DetailsFields(details: String, onChange: (String) -> Unit) {
     ) }
     val repeated = rows.map { it.first.trim() }.filter { it.isNotEmpty() }
         .groupBy { it }.filterValues { it.size > 1 }.keys
-    if (repeated.isNotEmpty()) Hint("\"${repeated.first()}\" is used twice. Only the last value is kept.")
+    if (repeated.isNotEmpty()) Hint(stringResource(R.string.accounts_detail_repeated, repeated.first()))
 }
 
 private val AccountBalance.canEditDetails: Boolean get() = openedFile != null && openedLine != null
 
 private fun detailsNote(account: AccountBalance): String = when (account.metadata.size) {
     0 -> ""
-    1 -> " · 1 detail"
-    else -> " · ${account.metadata.size} details"
+    else -> " · " + Strings.quantity(R.plurals.accounts_details_count, account.metadata.size, account.metadata.size)
 }
 
 /** The key of the closed accounts group among the collapsed ones; no account root is called this. */
-private const val CLOSED_GROUP = "Closed accounts"
+private val CLOSED_GROUP = Strings.get(R.string.accounts_closed_group)

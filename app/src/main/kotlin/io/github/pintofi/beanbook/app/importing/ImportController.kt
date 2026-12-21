@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** What the import dialogs show, from choosing the file to the answer. */
 sealed interface ImportState {
@@ -123,7 +125,7 @@ class ImportController(
             }
             outcome.fold(
                 onSuccess = { (single, ledger, roots) -> afterFirstRead(single, ledger, roots) },
-                onFailure = { _state.value = ImportState.Failed("Could not read that file: ${it.plainReason()}") },
+                onFailure = { _state.value = ImportState.Failed(Strings.get(R.string.import_could_not_read_file, it.plainReason())) },
             )
         }
     }
@@ -132,7 +134,7 @@ class ImportController(
         if (ledger.files.isEmpty()) {
             val notText = ledger.unresolved.any { it.problem == LinkProblem.NOT_TEXT }
             _state.value = ImportState.Failed(
-                if (notText) "That file is not text, so it is not a Beancount file." else "Could not read that file.",
+                if (notText) Strings.get(R.string.import_not_text) else Strings.get(R.string.import_could_not_read_short),
             )
             return
         }
@@ -174,14 +176,13 @@ class ImportController(
                     if (found == null) {
                         _state.value = ImportState.NeedsFolder(
                             name, links, up, written = written,
-                            problem = "Beanbook could not find $name inside that folder. Choose the folder " +
-                                "that holds it.",
+                            problem = Strings.get(R.string.import_could_not_find, name),
                         )
                     } else {
                         showPreview(found.source, found.ledger, found.mainFolders)
                     }
                 },
-                onFailure = { _state.value = ImportState.Failed("Could not read that folder: ${it.plainReason()}") },
+                onFailure = { _state.value = ImportState.Failed(Strings.get(R.string.import_could_not_read_folder, it.plainReason())) },
             )
         }
     }

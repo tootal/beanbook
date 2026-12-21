@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.about
 
+import io.github.pintofi.beanbook.app.Strings
+
 import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -169,7 +171,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                         detail = stringResource(R.string.about_email_detail),
                         icon = Icons.Filled.MailOutline,
                         onClick = { open("mailto:$CONTACT_EMAIL") },
-                        describe = "Email $CONTACT_EMAIL",
+                        describe = Strings.get(R.string.about_email_cd, CONTACT_EMAIL),
                         opens = true,
                     )
                 }

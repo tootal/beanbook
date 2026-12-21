@@ -8,6 +8,9 @@ import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 import io.github.pintofi.beanbook.core.data.TemplateStore
 import io.github.pintofi.beanbook.engine.remote.RemoteAddress
 import java.io.File
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
+import androidx.annotation.StringRes
 
 /** What restoring would do with one thing in a backup. */
 enum class RestoreStatus {
@@ -31,10 +34,12 @@ enum class RestoreStatus {
 }
 
 /** What to do when a template or a script has the name of one that is here already. */
-enum class Clash(val label: String) {
-    KEEP_MINE("Keep mine"),
-    REPLACE("Use the backup's"),
-    KEEP_BOTH("Keep both"),
+enum class Clash(@param:StringRes val labelRes: Int) {
+    KEEP_MINE(R.string.clash_keep_mine),
+    REPLACE(R.string.clash_use_backups),
+    KEEP_BOTH(R.string.clash_keep_both),
+    ;
+    val label: String get() = Strings.get(labelRes)
 }
 
 /** One line of the restore preview: a choice the person can tick. */
@@ -59,7 +64,7 @@ data class AppDataApplied(
 ) {
     fun describe(): String? {
         if (count == 0 && notes.isEmpty()) return null
-        val head = if (count == 0) null else "Brought back $count item${if (count == 1) "" else "s"} of app data."
+        val head = if (count == 0) null else if (count == 1) Strings.get(R.string.restore_brought_back_one) else Strings.get(R.string.restore_brought_back_many, count)
         return listOfNotNull(head, *notes.toTypedArray()).joinToString(" ")
     }
 }
@@ -97,8 +102,8 @@ class AppDataRestorer(
             if (found == null) {
                 add(
                     RestoreItem(
-                        "templates", AppDataGroup.TEMPLATES, "Entry templates",
-                        "Saved by a newer version of the app. Not restored.", RestoreStatus.UNREADABLE,
+                        "templates", AppDataGroup.TEMPLATES, Strings.get(R.string.restore_entry_templates),
+                        Strings.get(R.string.restore_newer_version), RestoreStatus.UNREADABLE,
                     ),
                 )
             } else {
@@ -107,7 +112,7 @@ class AppDataRestorer(
                     add(
                         RestoreItem(
                             "template:${template.name}", AppDataGroup.TEMPLATES, template.name,
-                            if (template.postings.size == 1) "1 posting" else "${template.postings.size} postings",
+                            if (template.postings.size == 1) Strings.get(R.string.restore_one_posting) else Strings.get(R.string.restore_postings, template.postings.size),
                             if (template.name.lowercase() in mine) RestoreStatus.CLASH else RestoreStatus.NEW,
                         ),
                     )
@@ -119,8 +124,8 @@ class AppDataRestorer(
             if (found.isNotEmpty()) {
                 add(
                     RestoreItem(
-                        "entry-files", AppDataGroup.ENTRY_FILES, "Where entries are saved",
-                        if (found.size == 1) "1 kind of entry" else "${found.size} kinds of entry",
+                        "entry-files", AppDataGroup.ENTRY_FILES, Strings.get(R.string.restore_where_entries_saved),
+                        if (found.size == 1) Strings.get(R.string.restore_one_kind) else Strings.get(R.string.restore_kinds, found.size),
                         if (entryFiles.load(projectId).isEmpty()) RestoreStatus.NEW else RestoreStatus.REPLACES,
                     ),
                 )
@@ -133,7 +138,7 @@ class AppDataRestorer(
             add(
                 RestoreItem(
                     "catalogue:$id", AppDataGroup.CATALOGUE, id,
-                    if (installed) "Already installed here." else "Was installed, $version. Install it again.",
+                    if (installed) Strings.get(R.string.restore_already_installed) else Strings.get(R.string.restore_was_installed, version),
                     if (installed) RestoreStatus.INSTALLED else RestoreStatus.REMINDER,
                 ),
             )
@@ -143,7 +148,7 @@ class AppDataRestorer(
             val set = appearanceLines().any { l -> l.startsWith("${AppDataSource.PROJECT_PREFIX}$projectId=") }
             add(
                 RestoreItem(
-                    "colour", AppDataGroup.COLOUR, "This ledger's colour", name,
+                    "colour", AppDataGroup.COLOUR, Strings.get(R.string.restore_ledger_colour), name,
                     if (set) RestoreStatus.REPLACES else RestoreStatus.NEW,
                 ),
             )
@@ -160,7 +165,7 @@ class AppDataRestorer(
             add(
                 RestoreItem(
                     "script:${script.name}", AppDataGroup.SCRIPTS, script.nameWithoutExtension,
-                    "Comes back saved",
+                    Strings.get(R.string.restore_comes_back_saved),
                     if (exists) RestoreStatus.CLASH else RestoreStatus.NEW,
                 ),
             )
@@ -168,7 +173,7 @@ class AppDataRestorer(
         remote(staging)?.let { (address, _) ->
             val set = stateFile(AppDataSource.REMOTE_ADDRESS).isFile
             val status = if (set) RestoreStatus.REPLACES else RestoreStatus.NEW
-            add(RestoreItem("remote", AppDataGroup.REMOTE, "Remote server address and user name", address, status))
+            add(RestoreItem("remote", AppDataGroup.REMOTE, Strings.get(R.string.restore_remote_title), address, status))
         }
     }
 
@@ -184,20 +189,19 @@ class AppDataRestorer(
         var changedSettings = 0
         fun attempt(what: String, block: () -> Int): Int =
             runCatching(block).getOrElse {
-                notes += "$what could not be brought back: ${it.message ?: it.javaClass.simpleName}."
+                notes += Strings.get(R.string.restore_could_not_bring_back, what, it.message ?: it.javaClass.simpleName)
                 0
             }
-        count += attempt("Templates") { applyTemplates(staging, projectId, chosen, clash) }
-        count += attempt("Where entries are saved") { applyEntryFiles(staging, projectId, chosen) }
-        count += attempt("Rules for shared text") { applyShareRules(staging, projectId, chosen) }
-        count += attempt("Scripts") { applyScripts(staging, chosen, clash) }
-        changedSettings += attempt("Preferences") { applyPreferences(staging, chosen) }
-        changedSettings += attempt("The ledger colour") { applyColour(staging, projectId, chosen, notes) }
-        changedSettings += attempt("The server address") { applyRemote(staging, chosen, notes) }
+        count += attempt(Strings.get(R.string.restore_what_templates)) { applyTemplates(staging, projectId, chosen, clash) }
+        count += attempt(Strings.get(R.string.restore_where_entries_saved)) { applyEntryFiles(staging, projectId, chosen) }
+        count += attempt(Strings.get(R.string.restore_what_share_rules)) { applyShareRules(staging, projectId, chosen) }
+        count += attempt(Strings.get(R.string.restore_what_scripts)) { applyScripts(staging, chosen, clash) }
+        changedSettings += attempt(Strings.get(R.string.restore_what_preferences)) { applyPreferences(staging, chosen) }
+        changedSettings += attempt(Strings.get(R.string.restore_what_colour)) { applyColour(staging, projectId, chosen, notes) }
+        changedSettings += attempt(Strings.get(R.string.restore_what_server)) { applyRemote(staging, chosen, notes) }
         val missing = catalogued(staging).map { it.first }.filterNot { it in installedHere() }
         if (missing.isNotEmpty()) {
-            notes += "Catalogue plugins that were installed: ${missing.joinToString(", ")}. " +
-                "Install them again from Plugins."
+            notes += Strings.get(R.string.restore_catalogue_plugins, missing.joinToString(", "))
         }
         return AppDataApplied(count + changedSettings, changedSettings > 0, notes, missing)
     }
@@ -243,8 +247,8 @@ class AppDataRestorer(
         val file = File(staging, "share-rules.txt").takeIf { it.isFile } ?: return null
         val found = shareRules.decode(file.readText()).rules.takeIf { it.isNotEmpty() } ?: return null
         return RestoreItem(
-            "share-rules", AppDataGroup.SHARE_RULES, "Rules for shared text",
-            if (found.size == 1) "1 rule" else "${found.size} rules",
+            "share-rules", AppDataGroup.SHARE_RULES, Strings.get(R.string.restore_what_share_rules),
+            if (found.size == 1) Strings.get(R.string.restore_one_rule) else Strings.get(R.string.restore_rules, found.size),
             if (shareRules.load(projectId).rules.isEmpty()) RestoreStatus.NEW else RestoreStatus.REPLACES,
         )
     }
@@ -314,7 +318,7 @@ class AppDataRestorer(
         if ("colour" !in chosen || !file.isFile) return 0
         val value = file.readText().trim()
         if (!COLOUR_NAME.matches(value)) {
-            notes += "The ledger colour in the backup was not recognised, so it was left out."
+            notes += Strings.get(R.string.restore_colour_not_recognised)
             return 0
         }
         val prefix = "${AppDataSource.PROJECT_PREFIX}$projectId="
@@ -330,7 +334,7 @@ class AppDataRestorer(
         // The same reading of an address the Remote screen uses: a web address, no sign-in inside it.
         val address = RemoteAddress.parse(given).getOrNull()?.base
         if (address == null) {
-            notes += "The remote server address in the backup was not usable, so it was left out."
+            notes += Strings.get(R.string.restore_remote_not_usable)
             return 0
         }
         stateDir.mkdirs()
@@ -342,7 +346,7 @@ class AppDataRestorer(
         val userFile = stateFile(AppDataSource.REMOTE_USER)
         if (user.isBlank()) userFile.delete() else userFile.writeText(user.trim())
         if (!stateFile("remote-password").exists()) {
-            notes += "The remote server's password is not in a backup: enter it again to connect."
+            notes += Strings.get(R.string.restore_remote_password)
         }
         return 1
     }

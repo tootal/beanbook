@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.documents
 
+import io.github.pintofi.beanbook.app.Strings
+import io.github.pintofi.beanbook.app.R
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -49,11 +52,11 @@ class PdfAssembler(
         // deflated raw pixels at a point per pixel: several megabytes, and a page 70 cm tall.
         val written = pages.pages.mapIndexed { index, page ->
             val bitmap = renderPage(page, resolve)
-                ?: error("page ${index + 1} could not be read: ${page.source}")
+                ?: error(Strings.get(R.string.pdf_page_could_not_read, index + 1, page.source))
             try {
                 val jpeg = ByteArrayOutputStream()
                 check(bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, jpeg)) {
-                    "page ${index + 1} could not be encoded"
+                    Strings.get(R.string.pdf_page_could_not_encode, index + 1)
                 }
                 // On paper when the document has a page size (#184): the orientation is decided on the
                 // page as it will be filed, after the crop and the turn. As scanned stays the page's own shape.

@@ -7,6 +7,8 @@ import io.github.pintofi.beanbook.app.BuildConfig
 import io.github.pintofi.beanbook.core.data.DiagnosticLog
 import io.github.pintofi.beanbook.core.data.LogLevel
 import java.io.File
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The app's record of what it did, and the report a user can hand over.
@@ -73,11 +75,14 @@ object Diagnostics {
     fun report(): String = buildString {
         val appLog = log?.text().orEmpty()
         val entries = io.github.pintofi.beanbook.core.data.parseLogLines(appLog.lines().filter { it.isNotEmpty() })
-        appendLine("Generated ${java.time.Instant.now()}")
+        appendLine(Strings.get(R.string.diag_generated, java.time.Instant.now()))
         appendLine(
-            "App log: ${entries.size} entries, " +
-                "${entries.count { it.level == io.github.pintofi.beanbook.core.data.LogLevel.ERROR }} errors, " +
-                "${entries.count { it.level == io.github.pintofi.beanbook.core.data.LogLevel.WARN }} warnings",
+            Strings.get(
+                R.string.diag_app_log,
+                entries.size,
+                entries.count { it.level == io.github.pintofi.beanbook.core.data.LogLevel.ERROR },
+                entries.count { it.level == io.github.pintofi.beanbook.core.data.LogLevel.WARN },
+            ),
         )
         appendLine("Beanbook ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR}, ${BuildConfig.BUILD_TYPE})")
         appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -85,9 +90,9 @@ object Diagnostics {
         appendLine(DiagnosticLog.redact(runCatching { describeEngine() }.getOrDefault("engine: unknown")))
         appendLine()
         appendLine("--- app log ---")
-        appendLine(appLog.ifBlank { "(nothing recorded yet)" })
+        appendLine(appLog.ifBlank { Strings.get(R.string.diag_nothing_recorded) })
         appendLine("--- system log for this process ---")
-        appendLine(systemLog().ifBlank { "(none available)" })
+        appendLine(systemLog().ifBlank { Strings.get(R.string.diag_none_available) })
     }
 
     /**

@@ -35,6 +35,7 @@ import io.github.pintofi.beanbook.core.domain.BeancountText
 import io.github.pintofi.beanbook.core.domain.DraftProblem
 import io.github.pintofi.beanbook.core.domain.FlagChoice
 import io.github.pintofi.beanbook.core.domain.FlagOption
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * The transaction's flag: Cleared (`*`), Pending (`!`) or an Other flag the user types.
@@ -96,7 +97,7 @@ private fun OtherFlagField(choice: FlagChoice, onChoice: (FlagChoice) -> Unit) {
                 if (showProblem) {
                     problem.describe()
                 } else {
-                    "One capital letter, or & # ? %"
+                    stringResource(R.string.flag_other_hint)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -110,7 +111,7 @@ private fun OtherFlagField(choice: FlagChoice, onChoice: (FlagChoice) -> Unit) {
         modifier = Modifier
             .width(180.dp)
             .onFocusChanged { if (!it.isFocused && choice.otherText.isEmpty()) touched = true }
-            .semantics { contentDescription = "Other flag: one capital letter, or one of & # ? %" },
+            .semantics { contentDescription = Strings.get(R.string.flag_other_cd) },
     )
 }
 
@@ -123,21 +124,21 @@ private fun markFor(option: FlagOption): LedgerMark = when (option) {
 }
 
 private fun labelFor(option: FlagOption, choice: FlagChoice): String = when (option) {
-    FlagOption.CLEARED -> "Cleared *"
-    FlagOption.PENDING -> "Pending !"
+    FlagOption.CLEARED -> Strings.get(R.string.flag_cleared_star)
+    FlagOption.PENDING -> Strings.get(R.string.flag_pending_bang)
     FlagOption.OTHER -> if (choice.option == FlagOption.OTHER && choice.flag.isNotEmpty()) {
-        "Other ${choice.flag}"
+        Strings.get(R.string.flag_other_value, choice.flag)
     } else {
-        "Other"
+        Strings.get(R.string.flag_other)
     }
 }
 
 private fun describeOption(option: FlagOption, choice: FlagChoice): String = when (option) {
-    FlagOption.CLEARED -> "Cleared, the flag *"
-    FlagOption.PENDING -> "Pending, the flag !"
+    FlagOption.CLEARED -> Strings.get(R.string.flag_cleared_cd)
+    FlagOption.PENDING -> Strings.get(R.string.flag_pending_cd)
     FlagOption.OTHER -> if (choice.option == FlagOption.OTHER && choice.flag.isNotEmpty()) {
-        "Other flag ${choice.flag}"
+        Strings.get(R.string.flag_other_value_cd, choice.flag)
     } else {
-        "Other flag, type which"
+        Strings.get(R.string.flag_other_type_cd)
     }
 }

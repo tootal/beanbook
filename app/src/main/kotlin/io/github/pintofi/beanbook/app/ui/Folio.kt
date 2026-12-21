@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.ui.theme.LocalMotionEnabled
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * Folios: the grouped rows every page a person *acts* on is built from.
@@ -116,13 +117,13 @@ fun FolioToggleHeading(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = if (expanded) "Collapse $text" else "Expand $text", role = Role.Button) {
+            .clickable(onClickLabel = if (expanded) stringResource(R.string.folio_collapse, text) else stringResource(R.string.folio_expand, text), role = Role.Button) {
                 onToggle()
             }
             .padding(start = Measure.indent, end = Measure.indent, top = Measure.gap, bottom = Measure.snug)
             .semantics {
                 heading()
-                stateDescription = if (expanded) "Expanded" else "Collapsed"
+                stateDescription = if (expanded) Strings.get(R.string.folio_expanded) else Strings.get(R.string.folio_collapsed)
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /** One plugin as the screen needs to show it. */
 data class PluginRow(
@@ -151,9 +153,9 @@ class PluginsState(
             _safeMode.value = on
             onEngineStale()
             _message.value = if (on) {
-                "Safe mode is on. No plugins load, and your choices are kept."
+                Strings.get(R.string.plugins_safe_mode_on)
             } else {
-                "Safe mode is off. Your plugins will load again the next time the ledger does."
+                Strings.get(R.string.plugins_safe_mode_off)
             }
             refresh()
         }
@@ -182,7 +184,7 @@ class PluginsState(
             if (damaged != null) {
                 _message.value = damaged.message
             } else {
-                _message.value = "Removed. Its files are gone from this ledger."
+                _message.value = Strings.get(R.string.plugins_removed)
                 Diagnostics.i(TAG, "plugin $id removed")
                 onEngineStale()
             }
@@ -208,14 +210,14 @@ class PluginsState(
                     val target = File(scratch, name)
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@withContext InstallResult.Failed("that file could not be opened")
+                    } ?: return@withContext InstallResult.Failed(Strings.get(R.string.plugins_file_not_opened))
 
                     // Not overwriting: a file with the name of one already added is a newer version of
                     // it, and that has a button which keeps the copy being replaced.
                     store.install(target, policy, sourceLabel = name, overwrite = false)
                 } catch (denied: SecurityException) {
                     Log.w(TAG, "no permission for the picked document", denied)
-                    InstallResult.Failed("this app was not given permission to read that file")
+                    InstallResult.Failed(Strings.get(R.string.plugins_no_read_permission))
                 } finally {
                     scratch.deleteRecursively()
                 }
@@ -241,22 +243,23 @@ class PluginsState(
                     val target = File(scratch, name)
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@withContext ReplaceResult.Failed("that file could not be opened")
+                    } ?: return@withContext ReplaceResult.Failed(Strings.get(R.string.plugins_file_not_opened))
                     store.replace(id, target, policy, sourceLabel = name)
                 } catch (denied: SecurityException) {
                     Log.w(TAG, "no permission for the picked document", denied)
-                    ReplaceResult.Failed("this app was not given permission to read that file")
+                    ReplaceResult.Failed(Strings.get(R.string.plugins_no_read_permission))
                 } finally {
                     scratch.deleteRecursively()
                 }
             }
             _message.value = when (result) {
-                null -> "Open a ledger first."
+                null -> Strings.get(R.string.plugins_open_ledger_first)
                 is ReplaceResult.Replaced ->
-                    "Replaced \"${result.plugin.name}\". It is off until you turn it on, and the copy you had is kept."
-                ReplaceResult.Same -> "That is the file already added, so nothing changed."
-                is ReplaceResult.Failed -> "Nothing changed: ${result.reason}."
-                is ReplaceResult.Refused -> "Nothing changed.\n\n" + refusal(result.verdict)
+                    Strings.get(R.string.plugins_replaced, result.plugin.name)
+                ReplaceResult.Same -> Strings.get(R.string.plugins_same_file)
+                is ReplaceResult.Failed -> Strings.get(R.string.plugins_nothing_changed_reason, result.reason)
+                is ReplaceResult.Refused ->
+                    Strings.get(R.string.plugins_nothing_changed, refusal(result.verdict))
             }
             Diagnostics.i(TAG, "plugin $id replace -> ${result?.javaClass?.simpleName}")
             if (result is ReplaceResult.Replaced) onEngineStale()
@@ -287,13 +290,13 @@ class PluginsState(
         val name = project.trim()
         if (!canCheckSources) return
         if (!Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}").matches(name)) {
-            _message.value = "That is not a PyPI project name."
+            _message.value = Strings.get(R.string.plugins_not_pypi_name)
             return
         }
         scope.launch {
             withContext(Dispatchers.IO) { runCatching { store()?.setUpstream(id, UpstreamRef.normalise(name)) } }
             _found.value = _found.value - id
-            _message.value = "Newer versions of this plugin will be looked for on PyPI as $name."
+            _message.value = Strings.get(R.string.plugins_pypi_lookup, name)
             refresh()
         }
     }
@@ -325,14 +328,13 @@ class PluginsState(
                 .onSuccess { release ->
                     _found.value = if (release == null) _found.value - id else _found.value + (id to release)
                     _message.value = when {
-                        release == null -> "${plugin.name} is up to date with $project on PyPI."
+                        release == null -> Strings.get(R.string.plugins_up_to_date, plugin.name, project)
                         plugin.upstreamVersion == null ->
-                            "The latest $project on PyPI is ${release.version}. It was not tested with this app."
-                        else -> "$project ${release.version} is available (you have ${plugin.upstreamVersion}). " +
-                            "It was not tested with this app."
+                            Strings.get(R.string.plugins_pypi_latest, project, release.version)
+                        else -> Strings.get(R.string.plugins_pypi_available, project, release.version, plugin.upstreamVersion)
                     }
                 }
-                .onFailure { _message.value = "Could not check $project: ${it.message ?: "no answer"}." }
+                .onFailure { _message.value = Strings.get(R.string.plugins_could_not_check, project, it.message ?: Strings.get(R.string.no_answer)) }
             _working.value = null
         }
     }
@@ -349,12 +351,12 @@ class PluginsState(
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val store = store() ?: error("Open a ledger first")
+                    val store = store() ?: error(Strings.get(R.string.plugins_open_ledger_first_error))
                     val bytes = ArchiveFetcher().fetch(release.archive).getOrThrow()
                     val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
                         .joinToString("") { "%02x".format(it) }
                     check(release.sha256 == null || release.sha256 == digest) {
-                        "the download is not the file PyPI published"
+                        Strings.get(R.string.plugins_download_not_pypi)
                     }
                     val scratch = File(context.cacheDir, "plugin-source-${System.nanoTime()}").apply { mkdirs() }
                     try {
@@ -371,17 +373,16 @@ class PluginsState(
                         withContext(Dispatchers.IO) { store()?.setUpstream(id, plugin.upstream, release.version) }
                         _found.value = _found.value - id
                         onEngineStale()
-                        _message.value = "Replaced ${plugin.name} with ${plugin.upstream} ${release.version}. " +
-                            "It is off until you turn it on, and the copy you had is kept."
+                        _message.value = Strings.get(R.string.plugins_replaced_pypi, plugin.name, plugin.upstream, release.version)
                     } else {
-                        _message.value = "Nothing changed: " + when (replaced) {
+                        _message.value = Strings.get(R.string.plugins_nothing_changed_colon) + when (replaced) {
                             is ReplaceResult.Failed -> replaced.reason
                             is ReplaceResult.Refused -> refusal(replaced.verdict)
-                            else -> "that is the file already added"
+                            else -> Strings.get(R.string.plugins_same_file_short)
                         } + "."
                     }
                 }
-                .onFailure { _message.value = "Nothing changed: ${it.message ?: "the download failed"}." }
+                .onFailure { _message.value = Strings.get(R.string.plugins_nothing_changed_download, it.message ?: Strings.get(R.string.download_failed)) }
             _working.value = null
             refresh()
         }
@@ -392,10 +393,10 @@ class PluginsState(
         scope.launch {
             val result = withContext(Dispatchers.IO) { store()?.goBack(id) }
             _message.value = when (result) {
-                null -> "Open a ledger first."
-                is ReplaceResult.Replaced -> "Went back to the earlier copy of \"${result.plugin.name}\"."
-                is ReplaceResult.Failed -> "Nothing changed: ${result.reason}."
-                else -> "Nothing changed."
+                null -> Strings.get(R.string.plugins_open_ledger_first)
+                is ReplaceResult.Replaced -> Strings.get(R.string.plugins_went_back, result.plugin.name)
+                is ReplaceResult.Failed -> Strings.get(R.string.plugins_nothing_changed_reason, result.reason)
+                else -> Strings.get(R.string.plugins_nothing_changed_plain)
             }
             Diagnostics.i(TAG, "plugin $id go back -> ${result?.javaClass?.simpleName}")
             if (result is ReplaceResult.Replaced) onEngineStale()
@@ -404,13 +405,12 @@ class PluginsState(
     }
 
     private fun describe(result: InstallResult?): String = when (result) {
-        null -> "Open a ledger first."
+        null -> Strings.get(R.string.plugins_open_ledger_first)
         is InstallResult.Installed ->
-            "Installed \"${result.plugin.name}\". It is off until you turn it on."
-        is InstallResult.Failed -> "That could not be installed: ${result.reason}."
+            Strings.get(R.string.plugins_installed, result.plugin.name)
+        is InstallResult.Failed -> Strings.get(R.string.plugins_install_failed, result.reason)
         is InstallResult.Exists ->
-            "\"${result.plugin.name}\" is already added. To use a newer file, tap Replace with a file on its card; " +
-                "the copy you have now is kept."
+            Strings.get(R.string.plugins_already_added, result.plugin.name)
         is InstallResult.Refused -> refusal(result.verdict)
     }
 

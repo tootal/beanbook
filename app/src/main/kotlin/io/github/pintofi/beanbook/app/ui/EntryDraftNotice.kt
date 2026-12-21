@@ -43,7 +43,7 @@ internal fun PickedUpNotice(onDiscard: () -> Unit, modifier: Modifier = Modifier
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Picked up where you left off.",
+                stringResource(R.string.draft_picked_up),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             )

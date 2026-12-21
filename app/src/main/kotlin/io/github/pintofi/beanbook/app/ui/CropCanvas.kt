@@ -64,6 +64,8 @@ import io.github.pintofi.beanbook.core.domain.unturned
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.Strings
 
 /**
  * How the photograph sits in the canvas: where its top-left corner is once it has been turned
@@ -146,7 +148,7 @@ internal fun CropCanvas(
             modifier = Modifier
                 .fillMaxSize()
                 .semantics {
-                    contentDescription = "The page. Drag a corner, or the middle of a side, to move it."
+                    contentDescription = Strings.get(R.string.crop_page_cd)
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -342,14 +344,14 @@ private fun HandleNodes(
         }
         val actions = when (handle) {
             is CropHandle.Corner -> listOf(
-                CustomAccessibilityAction("Move left") { onEditor(nudge(-1f, 0f)); true },
-                CustomAccessibilityAction("Move right") { onEditor(nudge(1f, 0f)); true },
-                CustomAccessibilityAction("Move up") { onEditor(nudge(0f, -1f)); true },
-                CustomAccessibilityAction("Move down") { onEditor(nudge(0f, 1f)); true },
+                CustomAccessibilityAction(Strings.get(R.string.crop_move_left)) { onEditor(nudge(-1f, 0f)); true },
+                CustomAccessibilityAction(Strings.get(R.string.crop_move_right)) { onEditor(nudge(1f, 0f)); true },
+                CustomAccessibilityAction(Strings.get(R.string.crop_move_up)) { onEditor(nudge(0f, -1f)); true },
+                CustomAccessibilityAction(Strings.get(R.string.crop_move_down)) { onEditor(nudge(0f, 1f)); true },
             )
             is CropHandle.Edge -> listOf(
-                CustomAccessibilityAction("Move in") { onEditor(nudgeAcross(1f)); true },
-                CustomAccessibilityAction("Move out") { onEditor(nudgeAcross(-1f)); true },
+                CustomAccessibilityAction(Strings.get(R.string.crop_move_in)) { onEditor(nudgeAcross(1f)); true },
+                CustomAccessibilityAction(Strings.get(R.string.crop_move_out)) { onEditor(nudgeAcross(-1f)); true },
             )
         }
         val name = when (handle) {
@@ -362,7 +364,7 @@ private fun HandleNodes(
                 .size(48.dp)
                 .semantics {
                     contentDescription = name
-                    stateDescription = "$fromLeft percent from the left, $fromTop percent from the top"
+                    stateDescription = Strings.get(R.string.crop_percent_cd, fromLeft, fromTop)
                     customActions = actions
                 }
                 .onPreviewKeyEvent { event ->
@@ -384,17 +386,17 @@ private fun HandleNodes(
 }
 
 private fun CropCorner.spoken(): String = when (this) {
-    CropCorner.TOP_LEFT -> "Top left"
-    CropCorner.TOP_RIGHT -> "Top right"
-    CropCorner.BOTTOM_RIGHT -> "Bottom right"
-    CropCorner.BOTTOM_LEFT -> "Bottom left"
+    CropCorner.TOP_LEFT -> Strings.get(R.string.crop_corner_top_left)
+    CropCorner.TOP_RIGHT -> Strings.get(R.string.crop_corner_top_right)
+    CropCorner.BOTTOM_RIGHT -> Strings.get(R.string.crop_corner_bottom_right)
+    CropCorner.BOTTOM_LEFT -> Strings.get(R.string.crop_corner_bottom_left)
 }
 
 private fun CropEdge.spoken(): String = when (this) {
-    CropEdge.TOP -> "Top"
-    CropEdge.RIGHT -> "Right"
-    CropEdge.BOTTOM -> "Bottom"
-    CropEdge.LEFT -> "Left"
+    CropEdge.TOP -> Strings.get(R.string.crop_edge_top)
+    CropEdge.RIGHT -> Strings.get(R.string.crop_edge_right)
+    CropEdge.BOTTOM -> Strings.get(R.string.crop_edge_bottom)
+    CropEdge.LEFT -> Strings.get(R.string.crop_edge_left)
 }
 
 /** Which side [this] one is shown as once the picture is turned [rotation] degrees clockwise. */
