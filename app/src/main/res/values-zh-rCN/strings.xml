@@ -924,7 +924,9 @@
     <string name="about_beancount_fava_detail">了解它们是什么以及 Beanbook 如何使用</string>
     <string name="about_source_detail">在浏览器中查看 GitHub 源码</string>
     <string name="about_tagline">纯文本复式记账工具，在手机本地直接运行 Beancount 与 Fava，账本文件完全归你所有。</string>
-    <string name="about_version_line">%1$s  ·  %2$s 版</string>
+    <string name="about_version_line">%1$s  ·  %2$s 版  ·  %3$s</string>
+    <string name="about_build_debug">调试版</string>
+    <string name="about_build_release">正式版</string>
     <string name="about_email_detail">给开发者写信</string>
     <string name="about_support_heading">支持开发</string>
     <string name="about_support_detail">Beanbook 永久免费，赞赏完全自愿</string>

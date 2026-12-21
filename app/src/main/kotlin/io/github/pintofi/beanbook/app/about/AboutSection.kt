@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app.about
 
+import io.github.pintofi.beanbook.app.BuildConfig
 import io.github.pintofi.beanbook.app.Strings
 
 import io.github.pintofi.beanbook.app.R
@@ -105,6 +106,12 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
         }.getOrNull()
     }
 
+    // A debug build and a release build of the same version number look identical everywhere
+    // else; the version line says which one is running.
+    val buildKind = stringResource(
+        if (BuildConfig.DEBUG) R.string.about_build_debug else R.string.about_build_release,
+    )
+
     fun open(uri: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
     }
@@ -120,7 +127,7 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                 io.github.pintofi.beanbook.app.ui.BeanbookMark(size = 72.dp)
                 Text(stringResource(R.string.beanbook), style = MaterialTheme.typography.headlineSmallEmphasized)
                 Text(
-                    stringResource(R.string.about_version_line, version, EditionFacts.NAME),
+                    stringResource(R.string.about_version_line, version, EditionFacts.NAME, buildKind),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

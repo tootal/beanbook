@@ -984,7 +984,9 @@
     <string name="about_beancount_fava_detail">What they are and how Beanbook uses them</string>
     <string name="about_source_detail">The code on GitHub, in your browser</string>
     <string name="about_tagline">Plain-text double-entry accounting, running Beancount and Fava on this device. Your ledger is a folder of text files you own.</string>
-    <string name="about_version_line">%1$s  ·  %2$s edition</string>
+    <string name="about_version_line">%1$s  ·  %2$s edition  ·  %3$s</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_build_release">Release</string>
     <string name="about_email_detail">Write to the author</string>
     <string name="about_support_heading">Support development</string>
     <string name="about_support_detail">Beanbook is free and stays free; tips are optional</string>
