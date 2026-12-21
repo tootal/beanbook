@@ -875,8 +875,15 @@
     <string name="gh_sync_last_sync">上次同步：%1$s · %2$s</string>
     <string name="gh_sync_status_check_failed">无法检查云端状态：%1$s</string>
     <string name="gh_sync_cloud_recent_heading">云端最近更新</string>
+    <string name="gh_sync_cloud_recent_note">展示该分支最近的提交记录，包含已同步的内容；标记为「未同步」的提交会在下次同步时拉取。</string>
     <string name="gh_sync_cloud_loading">正在加载云端更新记录…</string>
     <string name="gh_sync_cloud_empty">该分支暂无提交记录。</string>
+    <string name="gh_sync_commit_synced">已同步</string>
+    <string name="gh_sync_commit_pending">未同步</string>
+    <string name="gh_sync_expand_commits">展开更多（还有 %1$d 条）</string>
+    <string name="gh_sync_collapse_commits">收起</string>
+    <string name="gh_sync_retry_status">重试</string>
+    <string name="gh_sync_refresh_status_cd">刷新云端状态</string>
     <string name="gh_sync_config_heading">同步配置</string>
     <string name="gh_sync_config_summary">%1$s · %2$s</string>
     <string name="gh_sync_repo_heading">仓库配置</string>

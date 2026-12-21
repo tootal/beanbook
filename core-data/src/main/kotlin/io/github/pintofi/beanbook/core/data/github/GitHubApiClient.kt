@@ -41,7 +41,7 @@ interface GitHubTransport {
         token: CharArray?,
     ): List<GitHubCommitSummary>
 
-    fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String
+    fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String
 }
 
 /**
@@ -93,26 +93,52 @@ class HttpsGitHubTransport(
         val encodedRef = encodeSegment(ref)
         val limit = perPage.coerceIn(1, MAX_COMMITS_PER_PAGE)
         val url = "$baseUrl/repos/$encodedOwner/$encodedRepo/commits?sha=$encodedRef&per_page=$limit"
-        val body = requestBytes(url, accept = "application/vnd.github+json", token = token)
-            .toString(Charsets.UTF_8)
+        val body = requestBytes(
+            url = url,
+            accept = "application/vnd.github+json",
+            token = token,
+            maxAttempts = STATUS_MAX_ATTEMPTS,
+            connectTimeoutMs = STATUS_CONNECT_TIMEOUT_MS,
+            readTimeoutMs = STATUS_READ_TIMEOUT_MS,
+        ).toString(Charsets.UTF_8)
         return parseCommitsJson(body)
     }
 
-    override fun getBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String {
+    override fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String {
         val encodedOwner = encodeSegment(owner)
         val encodedRepo = encodeSegment(repo)
         val encodedBranch = encodePathSegments(branch)
         val url = "$baseUrl/repos/$encodedOwner/$encodedRepo/branches/$encodedBranch"
-        val body = requestBytes(url, accept = "application/vnd.github+json", token = token)
-            .toString(Charsets.UTF_8)
-        return parseBranchTreeSha(body)
+        val body = requestBytes(
+            url = url,
+            accept = "application/vnd.github+json",
+            token = token,
+            maxAttempts = STATUS_MAX_ATTEMPTS,
+            connectTimeoutMs = STATUS_CONNECT_TIMEOUT_MS,
+            readTimeoutMs = STATUS_READ_TIMEOUT_MS,
+        ).toString(Charsets.UTF_8)
+        return parseBranchHeadSha(body)
     }
 
-    private fun requestBytes(url: String, accept: String, token: CharArray?): ByteArray {
+    private fun requestBytes(
+        url: String,
+        accept: String,
+        token: CharArray?,
+        maxAttempts: Int = MAX_ATTEMPTS,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
+    ): ByteArray {
         var lastError: IOException? = null
-        for (attempt in 0 until MAX_ATTEMPTS) {
+        for (attempt in 0 until maxAttempts) {
             try {
-                return requestBytesOnce(url, accept, token, forceClose = attempt > 0)
+                return requestBytesOnce(
+                    url = url,
+                    accept = accept,
+                    token = token,
+                    forceClose = attempt > 0,
+                    connectTimeoutMs = connectTimeoutMs,
+                    readTimeoutMs = readTimeoutMs,
+                )
             } catch (e: HttpStatusException) {
                 if (e.code != HTTP_TOO_MANY_REQUESTS && e.code !in HTTP_SERVER_ERROR_START..HTTP_SERVER_ERROR_END) {
                     throw e
@@ -121,9 +147,9 @@ class HttpsGitHubTransport(
             } catch (e: IOException) {
                 lastError = e
             }
-            if (attempt < MAX_ATTEMPTS - 1) {
+            if (attempt < maxAttempts - 1) {
                 try {
-                    Thread.sleep(RETRY_DELAYS_MS[attempt])
+                    Thread.sleep(RETRY_DELAYS_MS[attempt.coerceAtMost(RETRY_DELAYS_MS.lastIndex)])
                 } catch (interrupted: InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw IOException("GitHub request interrupted", interrupted)
@@ -138,12 +164,14 @@ class HttpsGitHubTransport(
         accept: String,
         token: CharArray?,
         forceClose: Boolean,
+        connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+        readTimeoutMs: Int = READ_TIMEOUT_MS,
     ): ByteArray {
         val connection = URI.create(url).toURL().openConnection() as? HttpsURLConnection
             ?: throw IOException("Expected HTTPS connection for $url")
         connection.requestMethod = "GET"
-        connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
+        connection.connectTimeout = connectTimeoutMs
+        connection.readTimeout = readTimeoutMs
         connection.instanceFollowRedirects = false
         connection.setRequestProperty("Accept", accept)
         connection.setRequestProperty("X-GitHub-Api-Version", API_VERSION)
@@ -210,6 +238,9 @@ class HttpsGitHubTransport(
         private const val HTTP_SERVER_ERROR_END = 599
         private const val MAX_ATTEMPTS = 4
         private const val MAX_COMMITS_PER_PAGE = 100
+        private const val STATUS_MAX_ATTEMPTS = 2
+        private const val STATUS_CONNECT_TIMEOUT_MS = 8_000
+        private const val STATUS_READ_TIMEOUT_MS = 12_000
         private val RETRY_DELAYS_MS = longArrayOf(500L, 1_500L, 3_000L)
 
         fun parseTreeJson(jsonText: String): GitTreeResponse {
@@ -254,14 +285,13 @@ class HttpsGitHubTransport(
             }
         }
 
-        fun parseBranchTreeSha(jsonText: String): String {
+        fun parseBranchHeadSha(jsonText: String): String {
             val obj = Json.parse(jsonText) as? Json.Obj
                 ?: throw IOException("Invalid branch response from GitHub")
-            val treeSha = obj.obj("commit")
-                ?.obj("commit")
-                ?.obj("tree")
-                ?.string("sha")
-            return treeSha ?: throw IOException("Missing tree sha in GitHub branch response")
+            val branchObj = obj.obj("commit") ?: throw IOException("Missing commit in GitHub branch response")
+            return obj.string("sha")
+                ?: branchObj.string("sha")
+                ?: throw IOException("Missing head sha in GitHub branch response")
         }
     }
 }
@@ -424,6 +454,6 @@ class GitHubApiClient(private val transport: GitHubTransport) {
         limit: Int = 5,
     ): List<GitHubCommitSummary> = transport.getCommits(owner, repo, branch, limit, token)
 
-    fun fetchBranchTreeSha(owner: String, repo: String, branch: String, token: CharArray?): String =
-        transport.getBranchTreeSha(owner, repo, branch, token)
+    fun fetchBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String =
+        transport.getBranchHeadSha(owner, repo, branch, token)
 }

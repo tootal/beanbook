@@ -65,7 +65,7 @@ class GitHubApiClientParsingTest {
     }
 
     @Test
-    fun `parses the branch head tree sha`() {
+    fun `parses the branch head commit sha`() {
         val json = """
             {
               "name": "main",
@@ -78,13 +78,13 @@ class GitHubApiClientParsingTest {
             }
         """.trimIndent()
 
-        assertEquals("treesha-123", HttpsGitHubTransport.parseBranchTreeSha(json))
+        assertEquals("commitsha", HttpsGitHubTransport.parseBranchHeadSha(json))
     }
 
     @Test
     fun `rejects malformed commit and branch responses`() {
         assertFailsWith<IOException> { HttpsGitHubTransport.parseCommitsJson("{}") }
-        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchTreeSha("[]") }
-        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchTreeSha("{}") }
+        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchHeadSha("[]") }
+        assertFailsWith<IOException> { HttpsGitHubTransport.parseBranchHeadSha("{}") }
     }
 }

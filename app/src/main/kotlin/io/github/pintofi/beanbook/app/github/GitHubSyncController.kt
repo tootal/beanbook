@@ -32,9 +32,11 @@ data class GitHubSyncUiState(
     val error: String? = null,
     val notice: String? = null,
     val recentCommits: List<GitHubCommitSummary> = emptyList(),
-    val cloudTreeSha: String? = null,
+    val cloudHeadSha: String? = null,
     val statusLoading: Boolean = false,
     val statusError: String? = null,
+    val progressCompleted: Int = 0,
+    val progressTotal: Int = 0,
 ) {
     /** Both a repository and a token are stored, so the status card and top sync button apply. */
     val isConfigured: Boolean
@@ -90,7 +92,7 @@ class GitHubSyncController(
                 error = null,
                 notice = "Settings saved.",
                 recentCommits = if (targetChanged) emptyList() else _state.value.recentCommits,
-                cloudTreeSha = if (targetChanged) null else _state.value.cloudTreeSha,
+                cloudHeadSha = if (targetChanged) null else _state.value.cloudHeadSha,
                 statusLoading = if (targetChanged) false else _state.value.statusLoading,
                 statusError = if (targetChanged) null else _state.value.statusError,
             )
@@ -131,7 +133,7 @@ class GitHubSyncController(
             error = null,
             notice = "Token removed from this device.",
             recentCommits = emptyList(),
-            cloudTreeSha = null,
+            cloudHeadSha = null,
             statusLoading = false,
             statusError = null,
         )
@@ -142,9 +144,14 @@ class GitHubSyncController(
         val targetConfig = configOverride ?: _state.value.config
         if (!saveConfig(targetConfig)) return
 
+        statusRequestSeq++
         _state.value = _state.value.copy(
             running = true,
             progressText = "Starting sync…",
+            progressCompleted = 0,
+            progressTotal = 0,
+            statusLoading = false,
+            statusError = null,
             error = null,
             notice = null,
         )
@@ -163,7 +170,11 @@ class GitHubSyncController(
                         } else {
                             progress.phase
                         }
-                        _state.value = _state.value.copy(progressText = msg)
+                        _state.value = _state.value.copy(
+                            progressText = msg,
+                            progressCompleted = progress.completed,
+                            progressTotal = progress.total,
+                        )
                     },
                 )
                 if (result.usedRepoConfig) {
@@ -174,17 +185,23 @@ class GitHubSyncController(
                     "${result.downloadedCount} updated, ${result.skippedCount} unchanged, " +
                     "${result.deletedCount} removed.$suffix"
                 Diagnostics.i(TAG, summary)
+                statusRequestSeq++
                 _state.value = _state.value.copy(
                     config = if (result.usedRepoConfig) result.effectiveConfig else _state.value.config,
                     running = false,
                     progressText = null,
+                    progressCompleted = 0,
+                    progressTotal = 0,
                     lastSyncedTree = result.treeSha,
                     lastSyncedAtMs = System.currentTimeMillis(),
                     lastResultSummary = summary,
-                    cloudTreeSha = result.treeSha,
+                    cloudHeadSha = result.treeSha,
+                    statusLoading = false,
+                    statusError = null,
                     error = null,
                     notice = summary,
                 )
+                refreshCloudStatus()
                 onSynced(result.projectId)
                 _syncedEvent.value = result.projectId to System.currentTimeMillis()
             } catch (cancelled: CancellationException) {
@@ -194,6 +211,8 @@ class GitHubSyncController(
                 _state.value = _state.value.copy(
                     running = false,
                     progressText = null,
+                    progressCompleted = 0,
+                    progressTotal = 0,
                     error = io.message ?: "Network or storage error during sync.",
                 )
             } catch (invalid: IllegalArgumentException) {
@@ -201,6 +220,8 @@ class GitHubSyncController(
                 _state.value = _state.value.copy(
                     running = false,
                     progressText = null,
+                    progressCompleted = 0,
+                    progressTotal = 0,
                     error = invalid.message ?: "Invalid repository configuration.",
                 )
             } catch (state: IllegalStateException) {
@@ -208,6 +229,8 @@ class GitHubSyncController(
                 _state.value = _state.value.copy(
                     running = false,
                     progressText = null,
+                    progressCompleted = 0,
+                    progressTotal = 0,
                     error = state.message ?: "Sync failed.",
                 )
             } finally {
@@ -222,40 +245,48 @@ class GitHubSyncController(
      */
     fun refreshCloudStatus() {
         val snapshot = _state.value
-        if (!snapshot.isConfigured) return
+        if (!snapshot.isConfigured || snapshot.statusLoading || snapshot.running) return
         val config = snapshot.config
         val (owner, repo) = runCatching { config.validatedOwnerAndRepo() }.getOrNull() ?: return
+        val targetRepo = config.repo.trim()
         val branch = config.branch.trim()
         val requestId = ++statusRequestSeq
         _state.value = snapshot.copy(statusLoading = true, statusError = null)
+        Diagnostics.i(TAG, "Cloud status check started: $owner/$repo@$branch")
 
         scope.launch {
             var token: CharArray? = null
             try {
                 token = withContext(Dispatchers.IO) { settings.readToken() }
-                val (commits, cloudTreeSha) = withContext(Dispatchers.IO) {
+                val (commits, cloudHeadSha) = withContext(Dispatchers.IO) {
                     val remoteCommits = client.fetchRecentCommits(
                         owner = owner,
                         repo = repo,
                         branch = branch,
                         token = token,
-                        limit = RECENT_COMMITS_LIMIT,
+                        limit = RECENT_COMMITS_FETCH_LIMIT,
                     )
-                    val treeSha = client.fetchBranchTreeSha(owner, repo, branch, token)
-                    remoteCommits to treeSha
+                    Diagnostics.i(TAG, "Recent commits fetched: ${remoteCommits.size}")
+                    val headSha = client.fetchBranchHeadSha(owner, repo, branch, token)
+                    Diagnostics.i(TAG, "Cloud branch head fetched: ${headSha.take(8)}")
+                    remoteCommits to headSha
                 }
-                if (!isCurrentStatusRequest(requestId, repo, branch)) return@launch
+                if (!isCurrentStatusRequest(requestId, targetRepo, branch)) {
+                    Diagnostics.i(TAG, "Discarded stale cloud status result")
+                    return@launch
+                }
                 _state.value = _state.value.copy(
                     recentCommits = commits,
-                    cloudTreeSha = cloudTreeSha,
+                    cloudHeadSha = cloudHeadSha,
                     statusLoading = false,
                     statusError = null,
                 )
+                Diagnostics.i(TAG, "Cloud status check finished: ${commits.size} commit(s)")
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 Diagnostics.w(TAG, "GitHub cloud status refresh failed", failure)
-                if (!isCurrentStatusRequest(requestId, repo, branch)) return@launch
+                if (!isCurrentStatusRequest(requestId, targetRepo, branch)) return@launch
                 _state.value = _state.value.copy(
                     statusLoading = false,
                     statusError = failure.message ?: "Could not check the cloud.",
@@ -266,11 +297,11 @@ class GitHubSyncController(
         }
     }
 
-    private fun isCurrentStatusRequest(requestId: Int, repo: String, branch: String): Boolean {
+    private fun isCurrentStatusRequest(requestId: Int, repoConfig: String, branch: String): Boolean {
         val current = _state.value
         return requestId == statusRequestSeq &&
             current.isConfigured &&
-            current.config.repo.trim() == repo &&
+            current.config.repo.trim() == repoConfig &&
             current.config.branch.trim() == branch
     }
 
@@ -296,6 +327,6 @@ class GitHubSyncController(
 
     private companion object {
         const val TAG = "GitHubSyncController"
-        const val RECENT_COMMITS_LIMIT = 5
+        const val RECENT_COMMITS_FETCH_LIMIT = 20
     }
 }

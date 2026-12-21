@@ -935,8 +935,15 @@
     <string name="gh_sync_last_sync">Last synced: %1$s · %2$s</string>
     <string name="gh_sync_status_check_failed">Could not check the cloud: %1$s</string>
     <string name="gh_sync_cloud_recent_heading">Recent cloud updates</string>
+    <string name="gh_sync_cloud_recent_note">Shows recent commits on this branch, including ones already synced. Commits marked Not synced will be pulled next time you sync.</string>
     <string name="gh_sync_cloud_loading">Loading recent updates…</string>
     <string name="gh_sync_cloud_empty">No commits found on this branch.</string>
+    <string name="gh_sync_commit_synced">Synced</string>
+    <string name="gh_sync_commit_pending">Not synced</string>
+    <string name="gh_sync_expand_commits">Show more (%1$d more)</string>
+    <string name="gh_sync_collapse_commits">Show less</string>
+    <string name="gh_sync_retry_status">Retry</string>
+    <string name="gh_sync_refresh_status_cd">Refresh cloud status</string>
     <string name="gh_sync_config_heading">Sync settings</string>
     <string name="gh_sync_config_summary">%1$s · %2$s</string>
     <string name="gh_sync_repo_heading">Repository</string>

@@ -6,19 +6,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.github.GitHubSyncUiState
@@ -130,6 +137,7 @@ fun GitHubSyncScreen(
                 GitHubSyncStatusSection(
                     uiState = uiState,
                     onSyncNow = { onSyncNow(uiState.config) },
+                    onRefreshStatus = onRefreshStatus,
                 )
                 val repoLabel = if (cfg.repo.isNotBlank()) {
                     cfg.repo
@@ -347,7 +355,15 @@ fun GitHubSyncScreen(
 private fun GitHubSyncStatusSection(
     uiState: GitHubSyncUiState,
     onSyncNow: () -> Unit,
+    onRefreshStatus: () -> Unit,
 ) {
+    val configKey = uiState.config.repo.trim() + "#" + uiState.config.branch.trim()
+    var commitsExpanded by rememberSaveable(configKey) { mutableStateOf(false) }
+    val commits = uiState.recentCommits
+    val visibleCommits = if (commitsExpanded) commits else commits.take(CLOUD_COMMITS_PREVIEW)
+    val syncedBoundary = remember(commits, uiState.lastSyncedTree) {
+        syncedCommitBoundary(commits, uiState.lastSyncedTree)
+    }
     val lastSyncDetail: String? = if (uiState.lastSyncedTree != null) {
         val timeLabel = uiState.lastSyncedAtMs?.let { formatTimestamp(it) }.orEmpty()
         stringResource(R.string.gh_sync_last_sync, timeLabel, uiState.lastSyncedTree.take(8))
@@ -355,16 +371,41 @@ private fun GitHubSyncStatusSection(
         null
     }
     val headline = when {
-        uiState.running -> uiState.progressText ?: stringResource(R.string.gh_sync_syncing)
+        uiState.running -> stringResource(R.string.gh_sync_syncing)
         uiState.lastSyncedTree == null -> stringResource(R.string.gh_sync_status_not_synced)
-        uiState.cloudTreeSha != null && uiState.cloudTreeSha != uiState.lastSyncedTree ->
+        uiState.cloudHeadSha != null && uiState.cloudHeadSha != uiState.lastSyncedTree ->
             stringResource(R.string.gh_sync_status_behind)
-        uiState.cloudTreeSha != null -> stringResource(R.string.gh_sync_status_synced)
+        uiState.cloudHeadSha != null -> stringResource(R.string.gh_sync_status_synced)
         uiState.statusLoading -> stringResource(R.string.gh_sync_status_checking)
         else -> stringResource(R.string.gh_sync_status_unknown)
     }
+    val isUpToDate = uiState.cloudHeadSha != null && uiState.cloudHeadSha == uiState.lastSyncedTree
+    val awaitingFirstStatus = uiState.statusLoading && uiState.cloudHeadSha == null &&
+        uiState.lastSyncedTree != null
+    val showSyncAction = uiState.running || (!isUpToDate && !awaitingFirstStatus)
 
-    FolioHeading(stringResource(R.string.gh_sync_status_heading))
+    FolioHeading(
+        text = stringResource(R.string.gh_sync_status_heading),
+        trailing = {
+            IconButton(
+                onClick = onRefreshStatus,
+                enabled = !uiState.statusLoading && !uiState.running,
+            ) {
+                if (uiState.statusLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Icon(
+                        Icons.Outlined.Refresh,
+                        contentDescription = stringResource(R.string.gh_sync_refresh_status_cd),
+                    )
+                }
+            }
+        },
+    )
     FolioGroup {
         item {
             FolioBody {
@@ -396,22 +437,91 @@ private fun GitHubSyncStatusSection(
         }
     }
 
-    Button(
-        onClick = onSyncNow,
-        enabled = !uiState.running,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp),
-    ) {
-        Text(stringResource(if (uiState.running) R.string.gh_sync_syncing else R.string.gh_sync_now))
+    if (showSyncAction) {
+        Button(
+            onClick = onSyncNow,
+            enabled = !uiState.running,
+            colors = ButtonDefaults.buttonColors(
+                disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                disabledContentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (uiState.running) 64.dp else 52.dp),
+        ) {
+            if (uiState.running) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = LocalContentColor.current,
+                        )
+                        Text(stringResource(R.string.gh_sync_syncing))
+                    }
+                    uiState.progressText?.let { progress ->
+                        Text(
+                            progress,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                Text(stringResource(R.string.gh_sync_now))
+            }
+        }
+        if (uiState.running) {
+            val progress: (() -> Float)? = if (uiState.progressTotal > 0) {
+                { (uiState.progressCompleted.toFloat() / uiState.progressTotal).coerceIn(0f, 1f) }
+            } else {
+                null
+            }
+            LedgerProgressRule(
+                progress = progress,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 
     FolioHeading(stringResource(R.string.gh_sync_cloud_recent_heading))
     when {
-        uiState.recentCommits.isNotEmpty() -> {
+        commits.isNotEmpty() -> {
+            FolioNote(stringResource(R.string.gh_sync_cloud_recent_note))
             FolioGroup {
-                uiState.recentCommits.forEach { commit ->
-                    item { GitHubCommitRow(commit) }
+                visibleCommits.forEachIndexed { index, commit ->
+                    item {
+                        GitHubCommitRow(
+                            commit = commit,
+                            synced = index >= syncedBoundary,
+                        )
+                    }
+                }
+            }
+            if (commits.size > CLOUD_COMMITS_PREVIEW) {
+                TextButton(
+                    onClick = { commitsExpanded = !commitsExpanded },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    if (commitsExpanded) {
+                        Text(stringResource(R.string.gh_sync_collapse_commits))
+                    } else {
+                        Text(
+                            stringResource(
+                                R.string.gh_sync_expand_commits,
+                                commits.size - CLOUD_COMMITS_PREVIEW,
+                            ),
+                        )
+                    }
                 }
             }
             uiState.statusError?.let { err ->
@@ -424,23 +534,63 @@ private fun GitHubSyncStatusSection(
         }
         else -> FolioNote(stringResource(R.string.gh_sync_cloud_empty))
     }
+    if (uiState.statusError != null && !uiState.statusLoading && !uiState.running) {
+        OutlinedButton(
+            onClick = onRefreshStatus,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
+        ) {
+            Text(stringResource(R.string.gh_sync_retry_status))
+        }
+    }
 }
 
 @Composable
-private fun GitHubCommitRow(commit: GitHubCommitSummary) {
+private fun GitHubCommitRow(commit: GitHubCommitSummary, synced: Boolean) {
     val shortSha = commit.sha.take(7)
     val timeLabel = commit.committedAtEpochMs.takeIf { it > 0 }?.let { formatTimestamp(it) }
     val meta = listOfNotNull(shortSha, commit.author.takeIf { it.isNotBlank() }, timeLabel)
         .joinToString(" · ")
     FolioBody {
         Text(commit.title, style = MaterialTheme.typography.bodyLarge)
-        Text(
-            meta,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Measure.snug),
+        ) {
+            Text(
+                meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                stringResource(
+                    if (synced) R.string.gh_sync_commit_synced else R.string.gh_sync_commit_pending,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (synced) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+            )
+        }
     }
 }
+
+/**
+ * Commits newer than [lastSyncedTree] sit before its index in GitHub's newest-first list.
+ * When it is absent from the fetched window, every fetched commit is treated as newer.
+ */
+private fun syncedCommitBoundary(commits: List<GitHubCommitSummary>, lastSyncedTree: String?): Int {
+    if (lastSyncedTree == null) return commits.size
+    val index = commits.indexOfFirst { it.sha == lastSyncedTree }
+    return if (index >= 0) index else commits.size
+}
+
+private const val CLOUD_COMMITS_PREVIEW = 5
 
 private fun formatTimestamp(epochMs: Long): String =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
