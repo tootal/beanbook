@@ -42,6 +42,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin update that does not load, and other failed actions, now open in a dialog with the reason instead of a note far down the screen. ([#590])
 - The What's new sheet no longer shows empty brackets where an entry named an issue. ([#554])
 
+## [1.0.11] - 2026-12-21
+
+### Fixed
+
+- The update check no longer reports that no published build can be installed when the installed build is the newest one.
+
+### Changed
+
+- The "What's new" sheet reads its kinds of change in the app's language.
+
+## [1.0.10] - 2026-12-21
+
+### Fixed
+
+- A download that loses its connection resumes from the bytes already fetched and tries again instead of starting over.
+- The progress line no longer reads "an unknown size" before the first byte has arrived.
+
+## [1.0.9] - 2026-12-21
+
+### Added
+
+- Expert edition: an update of the app itself, fetched from this repository's releases, checked against the size, digest and signing certificate GitHub published, and handed to Android's installer.
+
+### Changed
+
+- The interface, and the messages the data layer reports, are available in English and Chinese.
+
 ## [1.0.8] - 2026-12-10
 
 ### Added

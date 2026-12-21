@@ -234,7 +234,7 @@ private fun NewestHeader(release: WhatsNewRelease, lastSeen: String?) {
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            " ${group.entries.size} ${group.title}",
+                            " ${group.entries.size} ${kindLabel(group.title)}",
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -285,6 +285,8 @@ private fun GroupCard(group: WhatsNewGroup, owner: String) {
     var all by rememberSaveable("$owner-${group.title}") { mutableStateOf(false) }
     val long = group.entries.size > COLLAPSED_ENTRIES + 1
     val shown = if (all || !long) group.entries else group.entries.take(COLLAPSED_ENTRIES)
+    // Read once here: the semantics block below is not a composable, and cannot ask for a string.
+    val label = kindLabel(group.title)
     Surface(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
         shape = MaterialTheme.shapes.large,
@@ -299,9 +301,9 @@ private fun GroupCard(group: WhatsNewGroup, owner: String) {
                     modifier = Modifier.size(20.dp),
                 )
                 Text(
-                    "  ${group.title}",
+                    "  $label",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { contentDescription = group.title },
+                    modifier = Modifier.semantics { contentDescription = label },
                 )
             }
             shown.forEach { entry ->
@@ -328,6 +330,23 @@ private fun groupIcon(title: String) = when (title) {
     "Security" -> Icons.Filled.Lock
     "Removed" -> Icons.Filled.Delete
     else -> Icons.Filled.Warning
+}
+
+/**
+ * The kind of change as the screen reads it.
+ *
+ * The changelog is one file and it is written in English, so its headings arrive as "Added" and
+ * "Fixed" whatever the app's language is. The icons are chosen from those headings; the words a
+ * person reads are not.
+ */
+@Composable
+private fun kindLabel(title: String): String = when (title) {
+    "Added" -> stringResource(R.string.whatsnew_kind_added)
+    "Changed" -> stringResource(R.string.whatsnew_kind_changed)
+    "Fixed" -> stringResource(R.string.whatsnew_kind_fixed)
+    "Security" -> stringResource(R.string.whatsnew_kind_security)
+    "Removed" -> stringResource(R.string.whatsnew_kind_removed)
+    else -> title
 }
 
 /** An earlier release, folded to one row that opens in place. */

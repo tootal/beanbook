@@ -80,6 +80,7 @@ object AppReleases {
         val releases = (Json.parse(json) as? Json.Arr)?.items
             ?: error(CoreText.t("GitHub's answer could not be read", "无法读取 GitHub 的响应"))
         var published = false
+        var installable = false
         var best: AppRelease? = null
         for (item in releases) {
             val release = item as? Json.Obj ?: continue
@@ -92,12 +93,16 @@ object AppReleases {
                 .mapNotNull { it as? Json.Obj }
                 .mapNotNull { asset -> build(asset, tag, name, notes) }
             if (builds.isEmpty()) continue
+            installable = true
             val chosen = pick(builds, abi)
             if (chosen.versionCode <= installed) continue
             if (best == null || chosen.versionCode > best.versionCode) best = chosen
         }
         when {
             best != null -> AppOffer.Newer(best)
+            // Builds this app could install, none of them newer: that is what "current" means, and
+            // calling it unusable would tell the user their own build was published wrongly.
+            installable -> AppOffer.Current
             published -> AppOffer.Unusable
             else -> AppOffer.Current
         }

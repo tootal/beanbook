@@ -2183,6 +2183,11 @@
     <string name="whatsnew_earlier">Earlier versions</string>
     <string name="whatsnew_badge_new">New</string>
     <string name="whatsnew_show_all">Show all %1$s</string>
+    <string name="whatsnew_kind_added">Added</string>
+    <string name="whatsnew_kind_changed">Changed</string>
+    <string name="whatsnew_kind_fixed">Fixed</string>
+    <string name="whatsnew_kind_security">Security</string>
+    <string name="whatsnew_kind_removed">Removed</string>
     <string name="whatsnew_open_cd">Open %1$s</string>
     <string name="whatsnew_fold_cd">Fold %1$s</string>
     <string name="whatsnew_state_folded">Folded</string>

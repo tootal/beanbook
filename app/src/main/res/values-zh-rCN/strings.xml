@@ -2102,6 +2102,11 @@
     <string name="whatsnew_earlier">更早的版本</string>
     <string name="whatsnew_badge_new">新</string>
     <string name="whatsnew_show_all">显示全部 %1$s 项</string>
+    <string name="whatsnew_kind_added">新增</string>
+    <string name="whatsnew_kind_changed">变更</string>
+    <string name="whatsnew_kind_fixed">修复</string>
+    <string name="whatsnew_kind_security">安全</string>
+    <string name="whatsnew_kind_removed">移除</string>
     <string name="whatsnew_open_cd">展开 %1$s</string>
     <string name="whatsnew_fold_cd">折叠 %1$s</string>
     <string name="whatsnew_state_folded">已折叠</string>
