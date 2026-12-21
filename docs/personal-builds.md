@@ -10,6 +10,7 @@
 - **达到或超过 100 MB（或 APK 发不出来）再压 zip**：用 7-Zip 的 Deflate 最高压缩级别（`7z a -tzip -mx=9 -mm=Deflate`）压成一个 `.zip` 后只交付 zip，不用系统自带 `Compress-Archive`（实测同一 release APK：前者 50.18 MB，后者 54.47 MB）。
 - **交付渠道是豆包会话的文件卡片**：构建好的单个文件通过豆包发给作者，不走 GitHub Release 分发开发包。
 - 文件名带版本与构建类型，例如 `beanbook-<version>-release-arm64-debugsigned.apk`（需要压缩时为同名 `.zip`）；发出去时一并说明该文件大小与 SHA-256。
+- **大小用人类可读单位**：交付回复里统一换算成 `KB` / `MB` / `GB`（按 1024 进制，保留两位小数，如 `75.80 MB`），不要只报原始字节数（如 `79480895 B`）。
 
 ## 构建
 
@@ -56,14 +57,14 @@ $apk = "app\build\outputs\apk\expert\release\app-expert-arm64-v8a-release-unsign
   beanbook-<version>-release-arm64-debugsigned.apk
 ```
 
-然后用豆包的文件工具只发一个文件（小于 100 MB 发 APK，否则发 zip）给作者，并附上大小与 SHA-256。
+然后用豆包的文件工具只发一个文件（小于 100 MB 发 APK，否则发 zip）给作者，并用 KB/MB/GB 说明大小、附上 SHA-256。
 
 ## 注意
 
 - **release 与 debug 是两个独立应用**：release 的包名是 `io.github.pintofi.beanbook.expert`（无 `.debug` 后缀），与调试版 `…expert.debug` 可以并存，互不覆盖，数据也不互通。切换安装等于全新空数据。
 - **更新日志中英双语**：`CHANGELOG.md` 保持英文为源，`CHANGELOG.zh-CN.md` 是对应中文翻译；两者版本号、日期、分组（`Added/Changed/Fixed/...` 标题保留英文）和条目数必须一致，`WhatsNewTest` 会校验。应用按当前语言选择资产：中文取 `CHANGELOG.zh-CN.md`，其他语言取 `CHANGELOG.md`，中文资产缺失时回退英文。新增日志条目时两份都要加；仅专家版条目在英文以 `Expert edition:`、中文以 `专家版：` 开头。
 - 关于页版本行会标明构建类型（`BuildConfig.DEBUG` → 中文「调试版 / 正式版」，英文「Debug / Release」），收到包后可在「更多 → 关于」核对。
-- 体积参考（1.0.16 / 构建 171）：release arm64 unsigned 79,459,744 字节，签名后 79,480,895 字节（约 75.8 MiB），小于 100 MB，按交付约定直接发 APK、不再附带 zip。1.0.14 时 7z zip 最高压缩后为 43,022,629 字节（约 41.03 MB）。
+- 体积参考（1.0.16 / 构建 171）：release arm64 unsigned 约 75.78 MB，签名后约 75.80 MB，小于 100 MB，按交付约定直接发 APK、不再附带 zip。1.0.14 时 7z zip 最高压缩后约 41.03 MB。
 - **安装包只保留中英文语言资源**：`engine-local/build.gradle.kts` 在 Chaquopy 安装任务后删掉 `babel/locale-data` 中除 `en*`、`zh*` 和 `root.dat` 外的 `.dat`，以及 `fava/translations` 中除 `zh`、`zh_Hant_TW` 外的目录；`app/build.gradle.kts` 用 `localeFilters = ["en", "zh-rCN"]` 过滤 Android 资源；`engine.py` 启动时把 Fava 的 `LOCALES` 限制为 `["zh", "zh_Hant_TW"]`，其余语言回退英文。以后若要新增语言，这三处要一起改。
 
 ## 体积还能怎么降（备忘）
