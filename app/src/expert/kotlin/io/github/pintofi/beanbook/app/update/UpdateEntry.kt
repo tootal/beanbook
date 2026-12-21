@@ -85,7 +85,7 @@ internal fun UpdateEntry() {
     val check: suspend () -> Unit = {
         state = UpdateState.Checking
         note = null
-        state = askGitHub(installed, abi).fold(
+        state = askGitHub(updater, installed, abi).fold(
             onSuccess = { offer ->
                 when (offer) {
                     AppOffer.Current -> UpdateState.Current
@@ -237,36 +237,53 @@ internal fun UpdateEntry() {
 /**
  * Asks GitHub what the newest build of [AppUpdate.REPOSITORY] is.
  *
- * Over HTTPS and nowhere else, to `api.github.com` and nothing else, with no token: the
- * repository is public and a check is one request an hour's rate limit easily covers. A source
- * that cannot be reached, or answers something unreadable, is a failure that is reported — never
- * "up to date".
+ * Over HTTPS and nowhere else, and to the release pages rather than the API: `releases.atom`
+ * lists the releases, and each one's `expanded_assets` page lists its files and their digests.
+ * Neither is bound to the API's anonymous quota of sixty requests an hour per address, which
+ * on a shared home connection has usually been spent by whoever else is behind that address.
+ * No token is sent: the repository is public. A source that cannot be reached, or answers
+ * something unreadable, is a failure that is reported — never "up to date".
  */
-private suspend fun askGitHub(installed: Long, abi: String?): Result<AppOffer> = withContext(Dispatchers.IO) {
-    runCatching {
-        val address = URL("https://api.github.com/repos/${AppUpdate.REPOSITORY}/releases")
-        val connection = address.openConnection() as HttpURLConnection
-        val body = try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 20_000
-            connection.setRequestProperty("User-Agent", AppUpdate.USER_AGENT)
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            when (val code = connection.responseCode) {
-                403, 429 -> error(Strings.get(R.string.update_rate_limited))
-                in 200..299 -> connection.inputStream.use { input ->
-                    val bytes = input.readBytesUpTo(MAX_ANSWER + 1)
-                    check(bytes.size <= MAX_ANSWER) { Strings.get(R.string.update_answer_too_big) }
-                    String(bytes, Charsets.UTF_8)
-                }
-                else -> error(Strings.get(R.string.update_github_http, code))
-            }
-        } finally {
-            connection.disconnect()
+private suspend fun askGitHub(updater: AppUpdate, installed: Long, abi: String?): Result<AppOffer> =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val releases = "https://github.com/${AppUpdate.REPOSITORY}/releases"
+            val atom = readPage("$releases.atom")
+            val offer = AppReleases.offer(atom, installed, abi) { tag ->
+                // A page that fails to load fails the check: skipping it could let an older
+                // release answer "current" while the newest one was never actually read.
+                readPage("$releases/expanded_assets/${percentEncoded(tag)}")
+            }.getOrThrow()
+            // The asset list states only a rounded size; the download address knows the exact one.
+            if (offer is AppOffer.Newer) AppOffer.Newer(updater.measure(offer.release)) else offer
         }
-        AppReleases.offer(body, installed, abi).getOrThrow()
+    }
+
+/** One public GitHub page as text. The release pages answer directly; redirects are not followed. */
+private fun readPage(address: String): String {
+    val connection = URL(address).openConnection() as HttpURLConnection
+    try {
+        connection.instanceFollowRedirects = false
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 20_000
+        connection.setRequestProperty("User-Agent", AppUpdate.USER_AGENT)
+        return when (val code = connection.responseCode) {
+            429 -> error(Strings.get(R.string.update_rate_limited))
+            in 200..299 -> connection.inputStream.use { input ->
+                val bytes = input.readBytesUpTo(MAX_ANSWER + 1)
+                check(bytes.size <= MAX_ANSWER) { Strings.get(R.string.update_answer_too_big) }
+                String(bytes, Charsets.UTF_8)
+            }
+            else -> error(Strings.get(R.string.update_github_http, code))
+        }
+    } finally {
+        connection.disconnect()
     }
 }
+
+/** A release tag as a path segment: a tag with a slash or a space would otherwise break the address. */
+private fun percentEncoded(tag: String): String =
+    java.net.URLEncoder.encode(tag, "UTF-8").replace("+", "%20")
 
 /** The size as a screen reads it; a release that said nothing reads as nothing. */
 private fun megabytes(bytes: Long): String =

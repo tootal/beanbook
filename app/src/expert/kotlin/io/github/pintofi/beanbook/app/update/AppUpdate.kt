@@ -155,6 +155,29 @@ class AppUpdate(private val context: Context) {
     }
 
     /**
+     * Asks the host how many bytes [release]'s asset really is.
+     *
+     * The asset list the release feed links to states a rounded size ("164 MB"), which is fine
+     * to read and no use for telling a finished download from a truncated one. A HEAD request
+     * to the asset's own address answers the exact length without fetching a byte and without
+     * touching GitHub's API quota. If the host does not say, the release is returned unchanged
+     * and the download learns the total from the answer to its first GET.
+     */
+    suspend fun measure(release: AppRelease): AppRelease = withContext(Dispatchers.IO) {
+        if (release.size > 0) return@withContext release
+        runCatching {
+            val connection = open(release.url, method = "HEAD")
+            try {
+                val code = connection.responseCode
+                val length = connection.contentLengthLong
+                if (code in 200..299 && length > 0) release.copy(size = length) else release
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrDefault(release)
+    }
+
+    /**
      * One attempt at the bytes of [release] that [partial] does not have yet.
      *
      * The redirect chain is walked again on every attempt: the address the CDN hands out is
@@ -173,6 +196,14 @@ class AppUpdate(private val context: Context) {
         val connection = open(release.url, resumeFrom = have)
         try {
             val code = connection.responseCode
+            // A range starting at or past the end means the file on disk is already whole. When
+            // it hashes to what the release published there is nothing to fetch; [download] will
+            // see that it describes the release and keep it.
+            if (have > 0 && code == 416) {
+                if (describes(partial, release)) return
+                partial.delete()
+                throw IOException("the server answered that there is nothing left to continue from")
+            }
             if (have > 0 && code == HttpURLConnection.HTTP_PARTIAL && !answersFrom(connection, have)) {
                 // A range that starts somewhere else is not a prefix of this file either, and
                 // writing it over what is on disk would only produce a file that checks as wrong.
@@ -280,13 +311,15 @@ class AppUpdate(private val context: Context) {
      * build may come from, and a hop that leaves them fails rather than being followed.
      *
      * @param resumeFrom how many bytes are already on disk, or 0 for a whole file.
+     * @param method `GET` to fetch bytes, `HEAD` to ask only how many there are.
      */
-    private fun open(url: String, resumeFrom: Long = 0L): HttpURLConnection {
+    private fun open(url: String, resumeFrom: Long = 0L, method: String = "GET"): HttpURLConnection {
         var current = url
         repeat(MAX_REDIRECTS) {
             check(AppReleases.httpsGitHub(current)) { Strings.get(R.string.update_bad_host) }
             val connection = URL(current).openConnection() as HttpURLConnection
             connection.instanceFollowRedirects = false
+            connection.requestMethod = method
             connection.connectTimeout = 20_000
             connection.readTimeout = 60_000
             connection.setRequestProperty("User-Agent", USER_AGENT)
