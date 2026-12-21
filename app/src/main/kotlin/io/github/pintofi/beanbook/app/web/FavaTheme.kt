@@ -25,6 +25,8 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerColours
  * - phone width: tables scroll inside their own box instead of pushing the page sideways, text
  *   cells wrap (the Errors message column was off screen), and the sidebar buttons become 48dp
  *   rounded targets;
+ * - phone width on a dashboard page: the sidebar buttons stop being pinned over the page (see the
+ *   block at the end of [script]);
  * - type: the device's own sans and monospace, as in the rest of the app;
  * - the sidebar closes itself after one of its links is followed (it stayed open over the page).
  *
@@ -145,6 +147,29 @@ object FavaTheme {
             append("article table{display:block;max-width:100%;overflow-x:auto;}")
             append("article td:not(.num){white-space:normal;word-break:break-word;}")
             append("article pre{white-space:pre-wrap;word-break:break-word;}")
+            append("}")
+
+            // Dashboard pages (the fava-dashboards extension), phone width.
+            //
+            // Fava pins `.aside-buttons` to the top-left corner with `position:fixed`, so on a
+            // dashboard the two buttons sit on top of the panel titles and the first sub-tab for
+            // the whole scroll. They become ordinary flow content at the top-right of the header
+            // instead: still reachable, but they scroll away with the header instead of covering
+            // the page. The header's own left padding (which existed to clear them) goes with it.
+            //
+            // The filter row is left alone: it wraps to two lines at phone width, which is what the
+            // app's bundled Fava already does and works (a single scrolling row would hide the last
+            // box). Nothing here targets it.
+            //
+            // `body:has(#favaDashboardsApp)` rather than a class set from the script: Fava routes
+            // on the client, so a class set at page load would go stale after a navigation.
+            append("@media (width<=767px){")
+            append("body:has(#favaDashboardsApp) .aside-buttons{position:absolute;top:6px;right:8px;left:auto;padding:0;flex-direction:row;gap:6px;}")
+            append("body:has(#favaDashboardsApp) .aside-buttons>*{width:36px;height:36px;border-radius:10px;}")
+            // Only the title row has to clear the buttons; the filter row below it keeps the
+            // full width.
+            append("body:has(#favaDashboardsApp) header{padding-left:16px;}")
+            append("body:has(#favaDashboardsApp) header h1{padding-right:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}")
             append("}")
         }
 
