@@ -2231,6 +2231,6 @@
     <string name="update_size_mb">%1$.1f MB</string>
     <string name="update_unknown_size">大小未知</string>
     <string name="update_unusable_title">GitHub 上有发布，但没有一个是本应用能安装的。</string>
-    <string name="update_unusable_detail">本应用靠文件名或标签里独立出现的 vc 加构建号来识别构建。发布 APK 时请把构建号写进文件名，例如 beanbook-vc92-arm64-debug.apk。</string>
+    <string name="update_unusable_detail">本应用靠文件名或标签里独立出现的 vc 加构建号来识别构建。发布 APK 时请把构建号写进文件名。</string>
     <string name="update_keep_working">正在下载更新</string>
 </resources>
