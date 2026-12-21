@@ -95,4 +95,39 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
                 "tools/build-wheels.sh --out $wheelDir"
         }
     }
+
+    // The app's interface is English and Chinese only. Babel ships CLDR data for every
+    // locale Fava could ever mention (~1080 .dat files, 9.4 MB compressed in the APK), and
+    // Fava ships a translation catalogue for every language it speaks. Neither can be
+    // chosen in Beanbook, and after marking them as inputs here, pruning the installed
+    // packages before Chaquopy zips them keeps the normal reproducible .imy archive
+    // instead of rewriting it after the fact.
+    val keptBabelLanguages = setOf("en", "zh")
+    val keptFavaTranslations = setOf("zh", "zh_Hant_TW")
+    inputs.property("keptBabelLanguages", keptBabelLanguages.joinToString(","))
+    inputs.property("keptFavaTranslations", keptFavaTranslations.joinToString(","))
+    val variant = Regex("install(.*)PythonRequirements").matchEntire(name)!!.groupValues[1]
+        .replaceFirstChar { it.lowercase() }
+    val commonPackages = layout.buildDirectory.dir("python/pip/$variant/common")
+    doLast {
+        val common = commonPackages.get().asFile
+        val babelLocales = File(common, "babel/locale-data")
+        if (babelLocales.isDirectory) {
+            babelLocales.listFiles()?.forEach { file ->
+                if (!file.isFile || !file.name.endsWith(".dat")) return@forEach
+                val locale = file.name.removeSuffix(".dat")
+                if (locale != "root" && locale.substringBefore('_') !in keptBabelLanguages) {
+                    file.delete()
+                }
+            }
+        }
+        val favaTranslations = File(common, "fava/translations")
+        if (favaTranslations.isDirectory) {
+            favaTranslations.listFiles()?.forEach { entry ->
+                if (entry.isDirectory && entry.name !in keptFavaTranslations) {
+                    entry.deleteRecursively()
+                }
+            }
+        }
+    }
 }

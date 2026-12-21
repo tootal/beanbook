@@ -148,7 +148,14 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
 
     _install_extension_dir_fix()
 
+    import fava.application as fava_application
     from fava.application import create_app
+
+    # The APK keeps Babel locale data and Fava translations for English and Chinese only
+    # (engine-local/build.gradle.kts). Fava otherwise matches Accept-Language against its
+    # full LOCALES list and would ask Babel for a locale whose .dat file is no longer
+    # bundled; offer only Chinese, with English as the fallback.
+    fava_application.LOCALES = ["zh", "zh_Hant_TW"]
 
     flask_app = create_app([path], load=True, poll_watcher=poll_watcher)
     app_ready = time.monotonic()

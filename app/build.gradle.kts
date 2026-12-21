@@ -81,6 +81,9 @@ android {
     // package that no Android build exists for. The same default minus that one rule.
     androidResources {
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
+        // The app is translated into English (default resources) and Simplified Chinese
+        // only; drop the other ~85 locales bundled by AndroidX/Material libraries.
+        localeFilters += listOf("en", "zh-rCN")
     }
 
     testOptions {
@@ -107,8 +110,8 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 14
-        versionName = "1.0.13"
+        versionCode = 15
+        versionName = "1.0.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

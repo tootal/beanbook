@@ -59,12 +59,12 @@ $apk = "app\build\outputs\apk\expert\release\app-expert-arm64-v8a-release-unsign
 - **release 与 debug 是两个独立应用**：release 的包名是 `io.github.pintofi.beanbook.expert`（无 `.debug` 后缀），与调试版 `…expert.debug` 可以并存，互不覆盖，数据也不互通。切换安装等于全新空数据。
 - **更新日志中英双语**：`CHANGELOG.md` 保持英文为源，`CHANGELOG.zh-CN.md` 是对应中文翻译；两者版本号、日期、分组（`Added/Changed/Fixed/...` 标题保留英文）和条目数必须一致，`WhatsNewTest` 会校验。应用按当前语言选择资产：中文取 `CHANGELOG.zh-CN.md`，其他语言取 `CHANGELOG.md`，中文资产缺失时回退英文。新增日志条目时两份都要加；仅专家版条目在英文以 `Expert edition:`、中文以 `专家版：` 开头。
 - 关于页版本行会标明构建类型（`BuildConfig.DEBUG` → 中文「调试版 / 正式版」，英文「Debug / Release」），收到包后可在「更多 → 关于」核对。
-- 体积参考（1.0.11 / 构建 121）：release arm64 unsigned 90,032,391 字节，签名后 90,056,686 字节，7z zip 最高压缩后 52,617,567 字节（约 50.18 MB）。
+- 体积参考（1.0.14 / 构建 151）：release arm64 unsigned 79,440,828 字节，签名后 79,464,511 字节，7z zip 最高压缩后 43,022,629 字节（约 41.03 MB）；比 1.0.13 的 zip 小 9,609,251 字节（约 18.3%）。
+- **安装包只保留中英文语言资源**：`engine-local/build.gradle.kts` 在 Chaquopy 安装任务后删掉 `babel/locale-data` 中除 `en*`、`zh*` 和 `root.dat` 外的 `.dat`，以及 `fava/translations` 中除 `zh`、`zh_Hant_TW` 外的目录；`app/build.gradle.kts` 用 `localeFilters = ["en", "zh-rCN"]` 过滤 Android 资源；`engine.py` 启动时把 Fava 的 `LOCALES` 限制为 `["zh", "zh_Hant_TW"]`，其余语言回退英文。以后若要新增语言，这三处要一起改。
 
 ## 体积还能怎么降（备忘）
 
 - arm64 分包里仍混入了 x86_64 的 Chaquopy 资产（`requirements-x86_64.imy`、`stdlib-x86_64.imy`、`bootstrap-native/x86_64/**`），约 5.9 MB，可考虑裁掉。
 - `fava` 静态资源的 `.js.map` source map 约 0.92 MB（压缩后），可删。
-- `babel/locale-data` 在 `requirements-common.imy` 中压缩后占 9.75 MB，只保留中英文可大幅缩小，但需确认 Fava 本地化不受影响。
 - `libopencv_java5.so` 32.7 MB（压缩后 12.1 MB）是官方全量 AAR；自编译只含 core/imgproc/geometry 的精简版可再省约 8–10 MB，工程量大。
 - 所有 `.so` 均已 strip；dex 经 R8 后仅约 3.2 MB（压缩后）。

@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plugin update that does not load, and other failed actions, now open in a dialog with the reason instead of a note far down the screen. ([#590])
 - The What's new sheet no longer shows empty brackets where an entry named an issue. ([#554])
 
+## [1.0.14] - 2026-12-21
+
+### Changed
+
+- The APK now keeps English and Chinese language resources only: other Babel locale data, other Fava translation catalogues and the translations Android libraries bring are left out, cutting about 9.7 MB from the arm64 download.
+
 ## [1.0.13] - 2026-12-21
 
 ### Changed
