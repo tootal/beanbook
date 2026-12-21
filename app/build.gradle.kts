@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+// Personal branch: build only the arm64-v8a phone package. Setting this property (see
+// gradle.properties) also keeps Chaquopy from producing x86_64 assets and drops the universal
+// APK, so the one APK that is installed carries nothing for another ABI. Set it to false to get
+// the normal three-APK matrix back (docs/personal-builds.md).
+val arm64Only = providers.gradleProperty("beanbook.arm64Only").orNull?.toBoolean() ?: false
+
 // Stage the golden corpus so it lands at assets/corpus/... in the test APK.
 val copyCorpusToAssets = tasks.register<Copy>("copyCorpusToAssets") {
     from(rootProject.layout.projectDirectory.dir("corpus"))
@@ -103,6 +109,11 @@ android {
         }
     }
 
+    // An App Bundle is split per ABI by Play itself, and Android Gradle Plugin refuses to bundle
+    // while per-ABI APK splits are on ("Multiple shrunk-resources files found"): the
+    // splits are off for a bundle build and on for every APK build.
+    val bundling = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+
     defaultConfig {
         applicationId = "io.github.pintofi.beanbook"
         minSdk = libs.versions.minSdk.get().toInt()
@@ -110,11 +121,20 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 18
-        versionName = "1.0.17"
+        versionCode = 19
+        versionName = "1.0.18"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // AGP rejects ndk abiFilters alongside per-ABI splits that have no universal APK, and
+        // the split list already decides the ABIs there. Filters are only needed for a bundle
+        // build (no splits) and for the normal two-ABI APK matrix.
+        ndk {
+            when {
+                bundling -> abiFilters += if (arm64Only) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
+                arm64Only -> Unit
+                else -> abiFilters += listOf("arm64-v8a", "x86_64")
+            }
+        }
     }
 
     flavorDimensions += "edition"
@@ -137,19 +157,29 @@ android {
         buildConfig = true
     }
 
-    // An App Bundle is split per ABI by Play itself, and Android Gradle Plugin refuses to bundle
-    // while per-ABI APK splits are on ("Multiple shrunk-resources files found"): the
-    // splits are off for a bundle build and on for every APK build.
-    val bundling = gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
-
     splits {
         abi {
             isEnable = !bundling
             reset()
-            include("arm64-v8a", "x86_64")
+            if (arm64Only) {
+                include("arm64-v8a")
+            } else {
+                include("arm64-v8a", "x86_64")
+            }
             // Per-ABI downloads save ~11 MB over the universal APK
             //. Universal is built for convenience only.
-            isUniversalApk = true
+            isUniversalApk = !arm64Only
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // The APKs are installed by hand from a file, not delivered by a store that
+            // re-compresses them. Stored uncompressed the 16 arm64 libraries take 44.44 MB,
+            // of which OpenCV alone is 31.19 MB; deflated they take about 16.3 MB. Extracting
+            // them at install time costs nothing at runtime and removes ~28 MB from the
+            // download. App Bundles keep the default (Play does its own optimisation).
+            useLegacyPackaging = !bundling
         }
     }
 

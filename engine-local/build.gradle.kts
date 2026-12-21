@@ -4,6 +4,11 @@ plugins {
     alias(libs.plugins.chaquopy)
 }
 
+// Personal branch: when beanbook.arm64Only is on (gradle.properties), build Python only for
+// arm64-v8a so Chaquopy emits no requirements-x86_64.imy, stdlib-x86_64.imy or
+// bootstrap-native/x86_64 for the phone APK. False restores the two-ABI matrix.
+val arm64Only = providers.gradleProperty("beanbook.arm64Only").orNull?.toBoolean() ?: false
+
 android {
     namespace = "io.github.pintofi.beanbook.engine.local"
     compileSdk {
@@ -17,8 +22,8 @@ android {
 
         ndk {
             // arm64-v8a + x86_64 only (docs/architecture.md). Every wheel we build is
-            // produced for exactly these two.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // produced for exactly these two. The personal branch narrows this to arm64-v8a.
+            abiFilters += if (arm64Only) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
         }
         consumerProguardFiles("consumer-rules.pro")
     }
@@ -104,8 +109,17 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
     // instead of rewriting it after the fact.
     val keptBabelLanguages = setOf("en", "zh")
     val keptFavaTranslations = setOf("zh", "zh_Hant_TW")
+    // Fava's front-end build ships source maps beside the minified bundles: 7 files, 3.77 MB
+    // raw and 0.88 MB once zipped into requirements-common.imy. They are of use to someone
+    // developing Fava, never at runtime. The regex wheel also ships its own test suite
+    // (test_regex.py plus its .pyc, ~0.33 MB). Both are deleted from the installed packages
+    // before Chaquopy zips them, like the extra locales above.
+    val prunedFavaSourceMaps = true
+    val prunedRegexTests = true
     inputs.property("keptBabelLanguages", keptBabelLanguages.joinToString(","))
     inputs.property("keptFavaTranslations", keptFavaTranslations.joinToString(","))
+    inputs.property("prunedFavaSourceMaps", prunedFavaSourceMaps.toString())
+    inputs.property("prunedRegexTests", prunedRegexTests.toString())
     val variant = Regex("install(.*)PythonRequirements").matchEntire(name)!!.groupValues[1]
         .replaceFirstChar { it.lowercase() }
     val commonPackages = layout.buildDirectory.dir("python/pip/$variant/common")
@@ -126,6 +140,20 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
             favaTranslations.listFiles()?.forEach { entry ->
                 if (entry.isDirectory && entry.name !in keptFavaTranslations) {
                     entry.deleteRecursively()
+                }
+            }
+        }
+        val favaStatic = File(common, "fava/static")
+        if (favaStatic.isDirectory) {
+            favaStatic.walkTopDown().forEach { file ->
+                if (file.isFile && file.name.endsWith(".map")) file.delete()
+            }
+        }
+        val regexDir = File(common, "regex")
+        if (regexDir.isDirectory) {
+            regexDir.listFiles()?.forEach { file ->
+                if (file.isFile && (file.name == "test_regex.py" || file.name == "test_regex.pyc")) {
+                    file.delete()
                 }
             }
         }
