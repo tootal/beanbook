@@ -41,6 +41,9 @@ class LedgerFilterState {
     var filter by mutableStateOf(EntryFilter())
         private set
 
+    /** Whether the shared filter sheet is open; Home raises it from the top-bar filter button. */
+    var sheetOpen by mutableStateOf(false)
+
     fun setQuery(query: String) {
         filter = filter.copy(query = query)
     }

@@ -79,25 +79,28 @@ internal fun EntryFilterBar(
     modifier: Modifier = Modifier,
     inset: Dp = Measure.gutter,
     tagSuggestions: List<String>? = null,
+    /** Home puts the trigger in the top bar; Journal still shows the wide button in the page. */
+    showButton: Boolean = true,
 ) {
     val shared = ledgerFilter()
     val query = shared.filter.query
-    var filtering by rememberSaveable { mutableStateOf(false) }
     Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = Measure.snug),
-            horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-            verticalAlignment = Alignment.Top,
-        ) {
-            FiltersButton(
-                active = activeFilterCount(),
-                onClick = { filtering = true },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        if (showButton) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = Measure.snug),
+                horizontalArrangement = Arrangement.spacedBy(Measure.snug),
+                verticalAlignment = Alignment.Top,
+            ) {
+                FiltersButton(
+                    active = activeFilterCount(),
+                    onClick = { shared.sheetOpen = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         LedgerFilterBar(inset = inset)
     }
-    if (filtering) {
+    if (shared.sheetOpen) {
         FiltersSheet(
             view = shared.filter.view,
             onView = shared::setView,
@@ -107,7 +110,7 @@ internal fun EntryFilterBar(
             onQuery = shared::setQuery,
             tagSuggestions = offeredTags(snapshot, tagSuggestions),
             accountSuggestions = snapshot?.accounts.orEmpty().map { it.name },
-            onDismiss = { filtering = false },
+            onDismiss = { shared.sheetOpen = false },
         )
     }
 }

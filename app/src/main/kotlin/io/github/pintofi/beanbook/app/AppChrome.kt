@@ -144,10 +144,10 @@ internal fun LedgerTopBar(
      */
     onOpenReportsMenu: (() -> Unit)? = null,
     /**
-     * On Reports the filter button sits left of + and opens the half-screen panel holding
-     * Fava's time, account and filter inputs. Null on every other surface.
+     * The filter button sits left of +: on Reports it opens Fava's half-screen filter panel,
+     * and on Home it opens the shared ledger filters sheet. Null on every other surface.
      */
-    onOpenReportsFilters: (() -> Unit)? = null,
+    onOpenFilters: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -294,11 +294,15 @@ internal fun LedgerTopBar(
             }
         },
         actions = {
-            val reportsFilters = onOpenReportsFilters
-            if (reportsFilters != null) {
-                val filtersCd = stringResource(R.string.nav_reports_filters_cd)
+            val openFilters = onOpenFilters
+            if (openFilters != null) {
+                val filtersCd = if (onOpenReportsMenu != null) {
+                    stringResource(R.string.nav_reports_filters_cd)
+                } else {
+                    stringResource(R.string.filters_cd_none)
+                }
                 IconButton(
-                    onClick = reportsFilters,
+                    onClick = openFilters,
                     modifier = Modifier.semantics { contentDescription = filtersCd },
                 ) {
                     Icon(Icons.Filled.FilterList, contentDescription = null)

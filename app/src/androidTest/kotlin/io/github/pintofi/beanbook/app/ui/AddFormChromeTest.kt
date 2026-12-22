@@ -246,7 +246,7 @@ class AddFormChromeTest {
                     onBack = {},
                     onSwitchProject = { switched++ },
                     onOpenReportsMenu = { opened++ },
-                    onOpenReportsFilters = { filters++ },
+                    onOpenFilters = { filters++ },
                 )
             }
         }

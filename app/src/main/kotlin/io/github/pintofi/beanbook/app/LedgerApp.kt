@@ -286,6 +286,12 @@ internal fun LedgerApp(
     // Asking for another page still closes the form, as it did; asking for the form never closes or resets it.
     androidx.compose.runtime.LaunchedEffect(openOn) { adding = false }
     val reportsSidebar = remember { io.github.pintofi.beanbook.app.web.ReportsSidebarHandle() }
+    val sharedFilter = io.github.pintofi.beanbook.app.ui.ledgerFilter()
+    // The top-bar filter button raises Home's sheet; leaving Home closes it rather than
+    // bringing it back open the next time the person returns.
+    androidx.compose.runtime.LaunchedEffect(selected, adding) {
+        if (selected != Surface.HOME || adding) sharedFilter.sheetOpen = false
+    }
     // A file chosen in the form is for that entry only, not for the next one of another kind.
     androidx.compose.runtime.LaunchedEffect(adding) { if (!adding) saveTargets?.onSelect(null) }
     androidx.compose.runtime.LaunchedEffect(addRequest) {
@@ -567,10 +573,10 @@ internal fun LedgerApp(
                 editing = adding && editSession != null,
                 help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
                 onAddEntry = if (menuAdd) addEntryAction else null,
-                onOpenReportsFilters = if (selected == Surface.REPORTS && !adding) {
-                    ({ reportsSidebar.toggleFilters() })
-                } else {
-                    null
+                onOpenFilters = when {
+                    selected == Surface.REPORTS && !adding -> ({ reportsSidebar.toggleFilters() })
+                    selected == Surface.HOME && !adding -> ({ sharedFilter.sheetOpen = true })
+                    else -> null
                 },
                 onOpenReportsMenu = if (selected == Surface.REPORTS && !adding) {
                     ({ reportsSidebar.toggle() })

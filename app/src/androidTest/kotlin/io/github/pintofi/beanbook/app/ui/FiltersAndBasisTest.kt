@@ -29,7 +29,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Home, Journal and Balances offer the same Filters button and the same choice of basis. */
+/** Home, Journal and Balances share the same filters and the same choice of basis. */
 @RunWith(AndroidJUnit4::class)
 class FiltersAndBasisTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -109,8 +109,29 @@ class FiltersAndBasisTest {
         compose.onNodeWithContentDescription("Filter by account").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun homeHasTheFiltersButtonToo() {
-        compose.setContent { MaterialTheme { HomeScreen(ledger = ledger, hideAmounts = false) } }
+    @Test fun homeOpensTheFiltersSheetFromTheTopBar() {
+        val shared = LedgerFilterState()
+        compose.setContent {
+            CompositionLocalProvider(LocalLedgerFilter provides shared) {
+                MaterialTheme {
+                    androidx.compose.foundation.layout.Column {
+                        io.github.pintofi.beanbook.app.LedgerTopBar(
+                            projectName = "Brokerage",
+                            health = null,
+                            sectionTitle = null,
+                            onBack = {},
+                            onSwitchProject = {},
+                            onOpenFilters = { shared.sheetOpen = true },
+                        )
+                        HomeScreen(
+                            ledger = ledger,
+                            hideAmounts = false,
+                            modifier = androidx.compose.ui.Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
         compose.onNodeWithContentDescription(filtersButton).performClick()
         compose.onNodeWithText("Period").assertIsDisplayed()
     }
