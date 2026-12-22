@@ -155,6 +155,8 @@ internal fun LedgerTopBar(
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi? = null,
     /** Opens the GitHub Sync settings page from the ledger sync row. */
     onOpenGitHubSync: (() -> Unit)? = null,
+    /** Opens the About page from the bottom row of the + menu. */
+    onOpenAbout: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -315,8 +317,8 @@ internal fun LedgerTopBar(
                     Icon(Icons.Filled.FilterList, contentDescription = null)
                 }
             }
-            if (help != null || onAddEntry != null || githubSync?.state?.isConfigured == true) {
-                TopBarMenuAction(help, onAddEntry, githubSync, onOpenGitHubSync)
+            if (help != null || onAddEntry != null || githubSync?.state?.isConfigured == true || onOpenAbout != null) {
+                TopBarMenuAction(help, onAddEntry, githubSync, onOpenGitHubSync, onOpenAbout)
             }
         },
     )
@@ -409,12 +411,28 @@ private fun TopBarMenuAction(
     onAddEntry: (() -> Unit)?,
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi?,
     onOpenGitHubSync: (() -> Unit)?,
+    onOpenAbout: (() -> Unit)?,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val moreDescription = stringResource(R.string.nav_more_options_cd)
     val newEntryLabel = stringResource(R.string.new_entry)
     val syncLabel = stringResource(R.string.gh_sync_menu_title)
     val syncDatePattern = stringResource(R.string.gh_sync_menu_date_pattern)
+    val aboutLabel = stringResource(R.string.more_section_about)
+    val aboutVersionWithBuild = stringResource(
+        R.string.about_version_with_build,
+        BuildConfig.VERSION_NAME,
+        BuildConfig.VERSION_CODE,
+    )
+    val aboutBuildKind = stringResource(
+        if (BuildConfig.DEBUG) R.string.about_build_debug else R.string.about_build_release,
+    )
+    val aboutVersion = stringResource(
+        R.string.about_version_line,
+        aboutVersionWithBuild,
+        io.github.pintofi.beanbook.app.about.EditionFacts.NAME,
+        aboutBuildKind,
+    )
     val helpLabel = stringResource(R.string.help)
     val helpDescription = help?.let { stringResource(R.string.help_for, it.topic) }
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -563,6 +581,20 @@ private fun TopBarMenuAction(
                                 ),
                             )
                         }
+                    },
+                ),
+            )
+        }
+        if (onOpenAbout != null) {
+            add(
+                TopBarMenuItem(
+                    title = aboutLabel,
+                    icon = Icons.Filled.Info,
+                    subtitle = aboutVersion,
+                    showChevron = true,
+                    onClick = {
+                        open = false
+                        onOpenAbout()
                     },
                 ),
             )

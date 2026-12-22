@@ -1030,6 +1030,7 @@
     <string name="about_beancount_fava_detail">What they are and how Beanbook uses them</string>
     <string name="about_source_detail">The code on GitHub, in your browser</string>
     <string name="about_tagline">Plain-text double-entry accounting, running Beancount and Fava on this device. Your ledger is a folder of text files you own.</string>
+    <string name="about_version_with_build">%1$s (build %2$d)</string>
     <string name="about_version_line">%1$s  ·  %2$s edition  ·  %3$s</string>
     <string name="about_build_debug">Debug</string>
     <string name="about_build_release">Release</string>

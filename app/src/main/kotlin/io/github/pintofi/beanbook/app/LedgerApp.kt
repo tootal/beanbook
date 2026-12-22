@@ -409,6 +409,13 @@ internal fun LedgerApp(
             openSection(null)
         }
     }
+    // A settings detour from the current tab; Back brings the user back to that tab.
+    fun openMoreDetour(section: MoreSection) {
+        val from = selected
+        goTo(Surface.MORE)
+        openSection(section)
+        if (from != Surface.MORE) switchReturn = from
+    }
     // Back walks out the way the user came in, rather than leaving the app from wherever
     // they happen to be standing. One handler over one stack: this was four handlers
     // whose `enabled` conditions each repeated every condition above them, so opening a
@@ -563,9 +570,10 @@ internal fun LedgerApp(
         snackbarHost = { if (!adding) UndoBar() },
         topBar = {
             val barHelp = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding)
-            // The sync row lives inside the existing + menu, so only hand it the controller
-            // on screens that already show that menu (never on the entry form or More subpages).
-            val barSync = githubSync.takeIf { !adding && (menuAdd || barHelp != null) }
+            // The sync and About rows live inside the existing + menu, so only hand them
+            // callbacks on screens that already show that menu (never the form or More subpages).
+            val barMenu = !adding && (menuAdd || barHelp != null)
+            val barSync = githubSync.takeIf { barMenu }
             LedgerTopBar(
                 projectName = projects.firstOrNull { it.id == activeProjectId }?.title
                     ?: ledger?.title
@@ -578,12 +586,12 @@ internal fun LedgerApp(
                 help = barHelp,
                 githubSync = barSync,
                 onOpenGitHubSync = if (barSync != null) {
-                    {
-                        val from = selected
-                        goTo(Surface.MORE)
-                        openSection(MoreSection.GITHUB_SYNC)
-                        if (from != Surface.MORE) switchReturn = from
-                    }
+                    ({ openMoreDetour(MoreSection.GITHUB_SYNC) })
+                } else {
+                    null
+                },
+                onOpenAbout = if (barMenu) {
+                    ({ openMoreDetour(MoreSection.ABOUT) })
                 } else {
                     null
                 },
@@ -599,12 +607,7 @@ internal fun LedgerApp(
                     null
                 },
                 onBack = { if (adding) leavingAdd { adding = false } else leaveMoreSection() },
-                onSwitchProject = {
-                    val from = selected
-                    goTo(Surface.MORE)
-                    openSection(MoreSection.PROJECTS)
-                    if (from != Surface.MORE) switchReturn = from
-                },
+                onSwitchProject = { openMoreDetour(MoreSection.PROJECTS) },
             )
         },
         floatingActionButton = {
