@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.24] - 2026-12-22
+
+### Changed
+
+- Tapping the Ledger sync row in the + menu now opens GitHub Sync settings to show full details, even when the ledger is already up to date; the Sync, Retry and Check pill remains a one-tap action.
+
 ## [1.0.23] - 2026-12-22
 
 ### Added

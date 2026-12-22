@@ -577,6 +577,16 @@ internal fun LedgerApp(
                 editing = adding && editSession != null,
                 help = barHelp,
                 githubSync = barSync,
+                onOpenGitHubSync = if (barSync != null) {
+                    {
+                        val from = selected
+                        goTo(Surface.MORE)
+                        openSection(MoreSection.GITHUB_SYNC)
+                        if (from != Surface.MORE) switchReturn = from
+                    }
+                } else {
+                    null
+                },
                 onAddEntry = if (menuAdd) addEntryAction else null,
                 onOpenFilters = when {
                     selected == Surface.REPORTS && !adding -> ({ reportsSidebar.toggleFilters() })

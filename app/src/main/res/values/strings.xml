@@ -998,7 +998,7 @@
     <string name="gh_sync_now">Sync now</string>
     <string name="gh_sync_syncing">Syncing…</string>
     <string name="gh_sync_menu_title">Ledger sync</string>
-    <string name="gh_sync_menu_description">Ledger sync, %1$s</string>
+    <string name="gh_sync_menu_description">Ledger sync, %1$s; opens sync settings</string>
     <string name="gh_sync_menu_failed">Sync failed: %1$s</string>
     <string name="gh_sync_menu_checking">Checking the cloud…</string>
     <string name="gh_sync_menu_not_synced">Not synced yet</string>

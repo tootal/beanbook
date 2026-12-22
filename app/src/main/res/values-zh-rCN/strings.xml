@@ -938,7 +938,7 @@
     <string name="gh_sync_now">立即同步</string>
     <string name="gh_sync_syncing">同步中…</string>
     <string name="gh_sync_menu_title">账单同步</string>
-    <string name="gh_sync_menu_description">账单同步，%1$s</string>
+    <string name="gh_sync_menu_description">账单同步，%1$s；点击查看同步设置</string>
     <string name="gh_sync_menu_failed">同步失败：%1$s</string>
     <string name="gh_sync_menu_checking">正在检查云端…</string>
     <string name="gh_sync_menu_not_synced">尚未同步</string>

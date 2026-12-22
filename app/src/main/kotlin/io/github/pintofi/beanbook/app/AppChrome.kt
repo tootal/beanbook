@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -152,6 +153,8 @@ internal fun LedgerTopBar(
     onOpenFilters: (() -> Unit)? = null,
     /** Adds the ledger sync row to the + menu when GitHub sync is configured. */
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi? = null,
+    /** Opens the GitHub Sync settings page from the ledger sync row. */
+    onOpenGitHubSync: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -313,7 +316,7 @@ internal fun LedgerTopBar(
                 }
             }
             if (help != null || onAddEntry != null || githubSync?.state?.isConfigured == true) {
-                TopBarMenuAction(help, onAddEntry, githubSync)
+                TopBarMenuAction(help, onAddEntry, githubSync, onOpenGitHubSync)
             }
         },
     )
@@ -385,8 +388,12 @@ private data class TopBarMenuItem(
     /** Optional compact pill at the end of the row, such as Sync or Retry. */
     val trailingLabel: String? = null,
     val trailing: TopBarMenuTrailing = TopBarMenuTrailing.NONE,
+    /** Shows a small chevron when tapping the row opens a detail page. */
+    val showChevron: Boolean = false,
     val enabled: Boolean = true,
     val onClick: () -> Unit,
+    /** When set, the trailing label becomes its own button instead of joining the row's tap. */
+    val onTrailingClick: (() -> Unit)? = null,
 )
 
 /**
@@ -401,6 +408,7 @@ private fun TopBarMenuAction(
     help: io.github.pintofi.beanbook.app.about.HelpLink?,
     onAddEntry: (() -> Unit)?,
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi?,
+    onOpenGitHubSync: (() -> Unit)?,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val moreDescription = stringResource(R.string.nav_more_options_cd)
@@ -480,6 +488,14 @@ private fun TopBarMenuAction(
             )
         }
         if (githubSync != null && syncState != null && syncSubtitle != null) {
+            val trailingClick: (() -> Unit)? = when (syncAction) {
+                TopBarSyncAction.SYNC -> ({
+                    syncStartedWhileOpen = true
+                    githubSync.onSyncNow(syncState.config)
+                })
+                TopBarSyncAction.REFRESH -> ({ githubSync.onRefreshStatus() })
+                TopBarSyncAction.NONE -> null
+            }
             add(
                 TopBarMenuItem(
                     title = syncLabel,
@@ -488,17 +504,19 @@ private fun TopBarMenuAction(
                     subtitle = syncSubtitle,
                     trailingLabel = syncActionLabel,
                     trailing = syncTrailing,
-                    enabled = syncAction != TopBarSyncAction.NONE,
+                    showChevron = onOpenGitHubSync != null,
+                    enabled = onOpenGitHubSync != null || trailingClick != null,
                     onClick = {
-                        when (syncAction) {
-                            TopBarSyncAction.SYNC -> {
-                                syncStartedWhileOpen = true
-                                githubSync.onSyncNow(syncState.config)
-                            }
-                            TopBarSyncAction.REFRESH -> githubSync.onRefreshStatus()
-                            TopBarSyncAction.NONE -> Unit
+                        // The row opens the sync page for details; the trailing pill stays the
+                        // one-tap action, falling back to it when no detail page is wired.
+                        if (onOpenGitHubSync != null) {
+                            open = false
+                            onOpenGitHubSync()
+                        } else {
+                            trailingClick?.invoke()
                         }
                     },
+                    onTrailingClick = trailingClick,
                 ),
             )
         }
@@ -619,71 +637,101 @@ private fun TopBarMenu(
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = if (item.subtitle != null) 64.dp else 48.dp)
-                            .clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
-                            .padding(horizontal = 18.dp, vertical = if (item.subtitle != null) 9.dp else 10.dp)
-                            .semantics(mergeDescendants = true) {
-                                item.description?.let { contentDescription = it }
-                            },
+                            .heightIn(min = if (item.subtitle != null) 64.dp else 48.dp),
                     ) {
-                        Icon(
-                            item.icon,
-                            contentDescription = null,
-                            tint = content,
-                            modifier = Modifier.width(22.dp).height(22.dp),
-                        )
-                        androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
-                        androidx.compose.foundation.layout.Column(
-                            modifier = Modifier.weight(1f),
+                        val hasTrailingButton = item.trailingLabel != null && item.onTrailingClick != null
+                        val rowVertical = if (item.subtitle != null) 9.dp else 10.dp
+                        Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
+                                .padding(
+                                    start = 18.dp,
+                                    end = if (hasTrailingButton) 8.dp else 18.dp,
+                                    top = rowVertical,
+                                    bottom = rowVertical,
+                                )
+                                .semantics(mergeDescendants = true) {
+                                    item.description?.let { contentDescription = it }
+                                },
                         ) {
-                            Text(
-                                item.title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = content,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            Icon(
+                                item.icon,
+                                contentDescription = null,
+                                tint = content,
+                                modifier = Modifier.width(22.dp).height(22.dp),
                             )
-                            item.subtitle?.let { subtitle ->
+                            androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+                            androidx.compose.foundation.layout.Column(
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Text(
-                                    subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = content.copy(alpha = 0.68f),
-                                    maxLines = 2,
+                                    item.title,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = content,
+                                    maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                                item.subtitle?.let { subtitle ->
+                                    Text(
+                                        subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = content.copy(alpha = 0.68f),
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                    )
+                                }
+                            }
+                            when (item.trailing) {
+                                TopBarMenuTrailing.PROGRESS -> {
+                                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.width(16.dp).height(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = content,
+                                    )
+                                }
+                                TopBarMenuTrailing.DONE -> {
+                                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                                    Icon(
+                                        Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = content.copy(alpha = 0.72f),
+                                        modifier = Modifier.width(18.dp).height(18.dp),
+                                    )
+                                }
+                                TopBarMenuTrailing.NONE -> Unit
+                            }
+                            if (item.showChevron) {
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = content.copy(alpha = 0.6f),
+                                    modifier = Modifier.width(16.dp).height(16.dp),
                                 )
                             }
                         }
-                        when (item.trailing) {
-                            TopBarMenuTrailing.PROGRESS -> {
-                                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                                CircularProgressIndicator(
-                                    modifier = Modifier.width(16.dp).height(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = content,
-                                )
-                            }
-                            TopBarMenuTrailing.DONE -> {
-                                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                                Icon(
-                                    Icons.Filled.CheckCircle,
-                                    contentDescription = null,
-                                    tint = content.copy(alpha = 0.72f),
-                                    modifier = Modifier.width(18.dp).height(18.dp),
-                                )
-                            }
-                            TopBarMenuTrailing.NONE -> item.trailingLabel?.let { label ->
-                                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                                Surface(
-                                    color = content,
-                                    contentColor = container,
-                                    shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
+                        if (hasTrailingButton) {
+                            Surface(
+                                onClick = item.onTrailingClick!!,
+                                shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
+                                color = content,
+                                contentColor = container,
+                                modifier = Modifier
+                                    .padding(end = 10.dp)
+                                    .height(40.dp),
+                            ) {
+                                androidx.compose.foundation.layout.Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = androidx.compose.ui.Alignment.Center,
                                 ) {
                                     Text(
-                                        label,
+                                        item.trailingLabel!!,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         maxLines = 1,
                                     )
                                 }
