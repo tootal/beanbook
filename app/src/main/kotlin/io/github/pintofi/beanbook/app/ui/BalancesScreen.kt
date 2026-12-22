@@ -84,17 +84,6 @@ fun BalancesScreen(
         // The period, account, text, tags and amount filters are in the sheet opened
         // from the top-bar filter button. Active chips remain visible above the balances.
         LedgerFilterBar()
-        val basisLabels = mapOf(
-            Valuation.UNITS to stringResource(R.string.valuation_units),
-            Valuation.COST to stringResource(R.string.valuation_at_cost),
-            Valuation.VALUE to stringResource(R.string.valuation_market_value),
-        )
-        val balanceBasisCd = mapOf(
-            Valuation.UNITS to stringResource(R.string.show_balances_cd, basisLabels[Valuation.UNITS]!!),
-            Valuation.COST to stringResource(R.string.show_balances_cd, basisLabels[Valuation.COST]!!),
-            Valuation.VALUE to stringResource(R.string.show_balances_cd, basisLabels[Valuation.VALUE]!!),
-        )
-        BasisChoice(describe = { balanceBasisCd[it] ?: Strings.get(R.string.balances_show_basis_cd, it.label) })
 
         if (shared.sheetOpen) {
             FiltersSheet(

@@ -802,6 +802,8 @@
     <string name="filters_cd_none">筛选：时间、文本、标签、金额与账户</string>
     <string name="filters_cd_active">筛选：已启用 %1$d 项</string>
     <string name="filters_shared_note">总览、流水和余额共享以下筛选条件。</string>
+    <string name="filters_basis_heading">金额口径</string>
+    <string name="filters_basis_note">总览、流水和余额的金额都按此口径显示。</string>
     <string name="filters_period_heading">时间范围</string>
     <string name="filters_period_note">支持 Fava 时间语法：2020、2020-03、2020-Q1、FY2020、month-1 或 2020-01-15 to 2020-03-10。结果会保留期初结转并显示期末余额。</string>
     <string name="filters_text_heading">文本、标签与链接</string>

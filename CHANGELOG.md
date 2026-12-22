@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.28] - 2026-12-22
+
+### Changed
+
+- The Units / At cost / Market value switch now sits at the top of the shared filter sheet instead of on Home, Journal and Balances.
+
 ## [1.0.27] - 2026-12-22
 
 ### Changed

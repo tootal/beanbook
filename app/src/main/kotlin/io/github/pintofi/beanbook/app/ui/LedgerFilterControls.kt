@@ -147,6 +147,9 @@ internal fun FiltersSheet(
                 modifier = Modifier.semantics { heading() },
             )
             FolioNote(stringResource(R.string.filters_shared_note))
+            FolioHeading(stringResource(R.string.filters_basis_heading))
+            BasisChoice()
+            FolioNote(stringResource(R.string.filters_basis_note))
             FolioHeading(stringResource(R.string.filters_period_heading))
             FilterField(
                 value = draft.time,

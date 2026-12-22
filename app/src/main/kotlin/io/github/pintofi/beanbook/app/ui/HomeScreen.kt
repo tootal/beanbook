@@ -132,9 +132,7 @@ fun HomeScreen(
     @Composable
     fun Card(card: HomeCard, snapshot: LedgerSnapshot) {
         when (card) {
-            HomeCard.FIGURES -> FiguresCard(snapshot, hideAmounts, valuation, onOpenBalances) {
-                valuationStore.write(it)
-            }
+            HomeCard.FIGURES -> FiguresCard(snapshot, hideAmounts, valuation, onOpenBalances)
             HomeCard.SPENDING -> SpendingCard(snapshot, current, hideAmounts, today, valuation, onOpenJournal)
             HomeCard.ATTENTION -> AttentionCard(
                 stamped = stamped,
@@ -237,7 +235,6 @@ private fun FiguresCard(
     hideAmounts: Boolean,
     valuation: Valuation,
     onOpenBalances: () -> Unit,
-    onValuation: (Valuation) -> Unit,
 ) {
     val summary = remember(ledger, valuation) { LedgerSummary.of(ledger, valuation) }
     val totals = remember(ledger, valuation) { LedgerSummary.totals(ledger, valuation) }
@@ -284,27 +281,6 @@ private fun FiguresCard(
                 )
             }
         }
-        Spacer(Modifier.height(Measure.snug))
-        // The same three bases as Fava's top-right switch, and the same one Balances uses:
-        // a figure on this page and its account on that one are always on the same basis.
-        val basisLabels = mapOf(
-            Valuation.UNITS to stringResource(R.string.valuation_units),
-            Valuation.COST to stringResource(R.string.valuation_at_cost),
-            Valuation.VALUE to stringResource(R.string.valuation_market_value),
-        )
-        val basisCd = mapOf(
-            Valuation.UNITS to stringResource(R.string.show_figures_cd, basisLabels[Valuation.UNITS]!!),
-            Valuation.COST to stringResource(R.string.show_figures_cd, basisLabels[Valuation.COST]!!),
-            Valuation.VALUE to stringResource(R.string.show_figures_cd, basisLabels[Valuation.VALUE]!!),
-        )
-        ConnectedChoiceRow(
-            options = Valuation.entries,
-            selected = valuation,
-            onSelect = onValuation,
-            label = { basisLabels[it] ?: it.label },
-            describe = { basisCd[it] ?: Strings.get(R.string.show_figures_cd, it.label) },
-            modifier = Modifier.fillMaxWidth(),
-        )
         Spacer(Modifier.height(Measure.gap))
         // Labelled with this ledger's own names for the two trees, because the
         // figures beneath them are the totals of exactly those trees. One description per

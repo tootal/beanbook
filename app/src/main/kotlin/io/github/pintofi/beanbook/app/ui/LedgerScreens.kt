@@ -331,17 +331,6 @@ fun JournalScreen(
         }
     } else {
     EntryFilterBar()
-    val basisLabels = mapOf(
-        Valuation.UNITS to stringResource(R.string.valuation_units),
-        Valuation.COST to stringResource(R.string.valuation_at_cost),
-        Valuation.VALUE to stringResource(R.string.valuation_market_value),
-    )
-    val amountBasisCd = mapOf(
-        Valuation.UNITS to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.UNITS]!!),
-        Valuation.COST to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.COST]!!),
-        Valuation.VALUE to stringResource(R.string.show_amounts_cd, basisLabels[Valuation.VALUE]!!),
-    )
-    BasisChoice(describe = { amountBasisCd[it] ?: Strings.get(R.string.ledger_show_amounts_cd, it.label) })
     }
     // Kept outside the selection branch so the top-bar filter icon still opens the sheet
     // while rows are picked.

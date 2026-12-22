@@ -859,6 +859,8 @@
     <string name="filters_cd_none">Filters: period, text, tags, amount and account</string>
     <string name="filters_cd_active">Filters, %1$d on</string>
     <string name="filters_shared_note">Home, Journal and Balances share these filters.</string>
+    <string name="filters_basis_heading">Amount basis</string>
+    <string name="filters_basis_note">Home, Journal and Balances all show amounts this way.</string>
     <string name="filters_period_heading">Period</string>
     <string name="filters_period_note">Fava\'s time filter: 2020, 2020-03, 2020-Q1, FY2020, month-1 or 2020-01-15 to 2020-03-10. A period shows what each account held at its end, with earlier history carried in.</string>
     <string name="filters_text_heading">Text, tags and links</string>

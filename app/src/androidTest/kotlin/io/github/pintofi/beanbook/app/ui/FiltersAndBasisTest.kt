@@ -70,18 +70,21 @@ class FiltersAndBasisTest {
     }
 
     @Test fun theJournalShowsItsAmountsOnTheChosenBasis() {
-        compose.setContent { MaterialTheme { JournalScreen(ledger) } }
+        renderWithTopBar(LedgerFilterState()) { modifier -> JournalScreen(ledger, modifier) }
 
-        compose.onNodeWithContentDescription("Show amounts Units").performClick()
-        compose.waitForIdle()
+        openFilters()
+        compose.onNodeWithContentDescription("Show figures Units").performScrollTo().performClick()
+        done()
         compose.onNodeWithText("10 AAPL", substring = true).assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Show amounts At cost").performClick()
-        compose.waitForIdle()
+        openFilters()
+        compose.onNodeWithContentDescription("Show figures At cost").performScrollTo().performClick()
+        done()
         compose.onNodeWithText("1000", substring = true).assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Show amounts Market value").performClick()
-        compose.waitForIdle()
+        openFilters()
+        compose.onNodeWithContentDescription("Show figures Market value").performScrollTo().performClick()
+        done()
         // 10 AAPL at 150 USD; the units stay beneath it.
         compose.onNodeWithText("1500", substring = true).assertIsDisplayed()
         compose.onNodeWithText("10 AAPL", substring = true).assertIsDisplayed()
@@ -89,19 +92,31 @@ class FiltersAndBasisTest {
 
     @Test fun theChoiceIsTheSameOneHomeAndBalancesUse() {
         chooseBasis(Valuation.COST)
-        compose.setContent { MaterialTheme { JournalScreen(ledger) } }
+        renderWithTopBar(LedgerFilterState()) { modifier -> JournalScreen(ledger, modifier) }
         compose.onNodeWithText("1000", substring = true).assertIsDisplayed()
         // Changing it here is changing it for the app.
-        compose.onNodeWithContentDescription("Show amounts Units").performClick()
+        openFilters()
+        compose.onNodeWithContentDescription("Show figures Units").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(
             Valuation.UNITS,
             ValuationPreference(InstrumentationRegistry.getInstrumentation().targetContext).read(),
         )
+        done()
         chooseBasis(Valuation.VALUE)
     }
 
     private val filtersButton = "Filters: period, text, tags, amount and account"
+
+    private fun openFilters() {
+        compose.onNodeWithContentDescription(filtersButton).performClick()
+        compose.waitForIdle()
+    }
+
+    private fun done() {
+        compose.onNodeWithText("Done").performScrollTo().performClick()
+        compose.waitForIdle()
+    }
 
     private fun renderWithTopBar(
         shared: LedgerFilterState,
@@ -129,8 +144,10 @@ class FiltersAndBasisTest {
     @Test fun theJournalOpensTheFiltersSheetFromTheTopBar() {
         renderWithTopBar(LedgerFilterState()) { modifier -> JournalScreen(ledger, modifier) }
         compose.onAllNodesWithContentDescription(filtersButton).assertCountEquals(1)
-        compose.onNodeWithContentDescription(filtersButton).performClick()
+        compose.onAllNodesWithContentDescription("Show figures Units").assertCountEquals(0)
+        openFilters()
         compose.onNodeWithText("Period").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show figures Units").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter by period").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter by text").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter by tags or links").performScrollTo().assertIsDisplayed()
@@ -141,8 +158,10 @@ class FiltersAndBasisTest {
     @Test fun balancesOpensTheFiltersSheetFromTheTopBar() {
         renderWithTopBar(LedgerFilterState()) { modifier -> BalancesScreen(ledger, modifier) }
         compose.onAllNodesWithContentDescription(filtersButton).assertCountEquals(1)
-        compose.onNodeWithContentDescription(filtersButton).performClick()
+        compose.onAllNodesWithContentDescription("Show figures Units").assertCountEquals(0)
+        openFilters()
         compose.onNodeWithText("Period").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show figures Units").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter by account").performScrollTo().assertIsDisplayed()
     }
 
@@ -154,8 +173,10 @@ class FiltersAndBasisTest {
                 modifier = modifier,
             )
         }
-        compose.onNodeWithContentDescription(filtersButton).performClick()
+        compose.onAllNodesWithContentDescription("Show figures Units").assertCountEquals(0)
+        openFilters()
         compose.onNodeWithText("Period").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show figures Units").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun aPeriodIsSaidAndCanBeCleared() {
