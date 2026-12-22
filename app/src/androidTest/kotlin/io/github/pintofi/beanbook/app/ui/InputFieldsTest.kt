@@ -1,8 +1,10 @@
 package io.github.pintofi.beanbook.app.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -163,7 +165,21 @@ class InputFieldsTest {
         // would give each its own, and typing in one would filter nothing in the other.
         val shared = LedgerFilterState()
         compose.setContent {
-            CompositionLocalProvider(LocalLedgerFilter provides shared) { MaterialTheme { JournalScreen(snapshot) } }
+            CompositionLocalProvider(LocalLedgerFilter provides shared) {
+                MaterialTheme {
+                    Column {
+                        io.github.pintofi.beanbook.app.LedgerTopBar(
+                            projectName = "Test",
+                            health = null,
+                            sectionTitle = null,
+                            onBack = {},
+                            onSwitchProject = {},
+                            onOpenFilters = { shared.sheetOpen = true },
+                        )
+                        JournalScreen(snapshot, Modifier.weight(1f))
+                    }
+                }
+            }
         }
 
         compose.onNodeWithText("Corner Coffee · Corner Coffee visit").assertIsDisplayed()
@@ -176,9 +192,26 @@ class InputFieldsTest {
     }
 
     @Test fun balancesHasEveryFilterInTheSheet() {
-        compose.setContent { MaterialTheme { BalancesScreen(snapshot = snapshot) } }
+        val shared = LedgerFilterState()
+        compose.setContent {
+            CompositionLocalProvider(LocalLedgerFilter provides shared) {
+                MaterialTheme {
+                    Column {
+                        io.github.pintofi.beanbook.app.LedgerTopBar(
+                            projectName = "Test",
+                            health = null,
+                            sectionTitle = null,
+                            onBack = {},
+                            onSwitchProject = {},
+                            onOpenFilters = { shared.sheetOpen = true },
+                        )
+                        BalancesScreen(snapshot = snapshot, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
 
-        // The period, text, tags, amount and account are in the filter sheet, one tap from the summary control.
+        // The period, text, tags, amount and account are in the filter sheet, one tap from the top-bar filter icon.
         compose.onNodeWithContentDescription("Filters: period, text, tags, amount and account").performClick()
         compose.onNodeWithContentDescription("Filter by period").assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter by account").performScrollTo().assertIsDisplayed()

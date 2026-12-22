@@ -1,7 +1,10 @@
 package io.github.pintofi.beanbook.app.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -50,7 +53,24 @@ class BalancesTreeTest {
     )
 
     private fun render() {
-        compose.setContent { MaterialTheme { BalancesScreen(snapshot) } }
+        val shared = LedgerFilterState()
+        compose.setContent {
+            CompositionLocalProvider(LocalLedgerFilter provides shared) {
+                MaterialTheme {
+                    Column {
+                        io.github.pintofi.beanbook.app.LedgerTopBar(
+                            projectName = "Test",
+                            health = null,
+                            sectionTitle = null,
+                            onBack = {},
+                            onSwitchProject = {},
+                            onOpenFilters = { shared.sheetOpen = true },
+                        )
+                        BalancesScreen(snapshot, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
         compose.waitForIdle()
     }
 

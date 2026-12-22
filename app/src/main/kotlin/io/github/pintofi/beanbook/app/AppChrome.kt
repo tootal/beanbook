@@ -148,7 +148,8 @@ internal fun LedgerTopBar(
     onOpenReportsMenu: (() -> Unit)? = null,
     /**
      * The filter button sits left of +: on Reports it opens Fava's half-screen filter panel,
-     * and on Home it opens the shared ledger filters sheet. Null on every other surface.
+     * and on Home, Journal and Balances it opens the shared ledger filters sheet. Null on
+     * every other surface.
      */
     onOpenFilters: (() -> Unit)? = null,
     /** Adds the ledger sync row to the + menu when GitHub sync is configured. */
@@ -308,7 +309,12 @@ internal fun LedgerTopBar(
                 val filtersCd = if (onOpenReportsMenu != null) {
                     stringResource(R.string.nav_reports_filters_cd)
                 } else {
-                    stringResource(R.string.filters_cd_none)
+                    val active = io.github.pintofi.beanbook.app.ui.activeFilterCount()
+                    if (active == 0) {
+                        stringResource(R.string.filters_cd_none)
+                    } else {
+                        stringResource(R.string.filters_cd_active, active)
+                    }
                 }
                 IconButton(
                     onClick = openFilters,

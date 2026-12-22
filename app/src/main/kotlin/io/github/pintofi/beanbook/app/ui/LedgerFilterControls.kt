@@ -11,18 +11,10 @@ import androidx.compose.foundation.layout.Row
 import io.github.pintofi.beanbook.core.domain.ViewRequest
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,22 +23,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.AccountSuggestions
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 
 /*
- * The filters Home, Journal and Balances share, written once: the Filters button, the sheet it
- * opens (period, text, tags and links, amount and account), and the search box beside it. Period, text, tags and
- * amounts are asked of Fava in the engine; the search and the account name narrow what is listed.
+ * The filters Home, Journal and Balances share, written once: the sheet the top-bar filter
+ * button opens (period, text, tags and links, amount and account), and the active filter chips
+ * shown on the page. Period, text, tags and amounts are asked of Fava in the engine; the search
+ * and the account name narrow what is listed.
  */
 
 /** How many of the filters are on: period, text, tags, amounts (one), account and search. */
@@ -70,97 +60,38 @@ internal fun offeredTags(snapshot: LedgerSnapshot?, given: List<String>? = null)
     }
 
 /**
- * The search box, the Filters button beside it, what is on, and the period: the top of Home and
- * Journal. Balances has its own box (it searches accounts) and uses the same button, line and sheet.
+ * What is on and the period: the top of Home and Journal. Balances has its own box (it searches
+ * accounts) and uses the same line and sheet. The trigger for all three lives in the top bar.
  */
 @Composable
 internal fun EntryFilterBar(
-    snapshot: LedgerSnapshot?,
     modifier: Modifier = Modifier,
     inset: Dp = Measure.gutter,
-    tagSuggestions: List<String>? = null,
-    /** Home puts the trigger in the top bar; Journal still shows the wide button in the page. */
-    showButton: Boolean = true,
 ) {
-    val shared = ledgerFilter()
-    val query = shared.filter.query
     Column(modifier = modifier) {
-        if (showButton) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = Measure.snug),
-                horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-                verticalAlignment = Alignment.Top,
-            ) {
-                FiltersButton(
-                    active = activeFilterCount(),
-                    onClick = { shared.sheetOpen = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
         LedgerFilterBar(inset = inset)
-    }
-    if (shared.sheetOpen) {
-        FiltersSheet(
-            view = shared.filter.view,
-            onView = shared::setView,
-            account = shared.filter.account,
-            onAccount = shared::setAccount,
-            query = query,
-            onQuery = shared::setQuery,
-            tagSuggestions = offeredTags(snapshot, tagSuggestions),
-            accountSuggestions = snapshot?.accounts.orEmpty().map { it.name },
-            onDismiss = { shared.sheetOpen = false },
-        )
     }
 }
 
-/**
- * The button that opens the period and tag filters, saying how many are on.
- *
- * Tonal while any is on, outlined while none is, and the count is in the words as well as on
- * the badge: "Filters, 2 on".
- */
+/** The sheet opened by the top-bar filter button on Home and Journal. */
 @Composable
-internal fun FiltersButton(active: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val describe = if (active == 0) {
-        stringResource(R.string.filters_cd_none)
-    } else {
-        stringResource(R.string.filters_cd_active, active)
-    }
-    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        androidx.compose.material3.Icon(
-            androidx.compose.material.icons.Icons.Filled.Tune,
-            contentDescription = null,
-            modifier = Modifier.padding(end = Measure.tight),
-        )
-        Text(
-            if (active == 0) {
-                stringResource(R.string.filters_label)
-            } else {
-                stringResource(R.string.filters_active, stringResource(R.string.filters_label), active)
-            },
-        )
-    }
-    if (active == 0) {
-        androidx.compose.material3.OutlinedButton(
-            onClick = onClick,
-            shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
-            modifier = modifier
-                .heightIn(min = 56.dp)
-                .semantics { contentDescription = describe },
-            content = content,
-        )
-    } else {
-        androidx.compose.material3.FilledTonalButton(
-            onClick = onClick,
-            shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
-            modifier = modifier
-                .heightIn(min = 56.dp)
-                .semantics { contentDescription = describe },
-            content = content,
-        )
-    }
+internal fun EntryFilterSheet(
+    snapshot: LedgerSnapshot?,
+    tagSuggestions: List<String>? = null,
+) {
+    val shared = ledgerFilter()
+    if (!shared.sheetOpen) return
+    FiltersSheet(
+        view = shared.filter.view,
+        onView = shared::setView,
+        account = shared.filter.account,
+        onAccount = shared::setAccount,
+        query = shared.filter.query,
+        onQuery = shared::setQuery,
+        tagSuggestions = offeredTags(snapshot, tagSuggestions),
+        accountSuggestions = snapshot?.accounts.orEmpty().map { it.name },
+        onDismiss = { shared.sheetOpen = false },
+    )
 }
 
 /**

@@ -168,7 +168,8 @@ fun HomeScreen(
             // The same search, filters and period as the Journal and Balances. Home shows what they
             // match too, so a figure here is never from a different slice of the books than the one
             // the other two screens are looking at. Its filter button lives in the top bar.
-            EntryFilterBar(ledger, inset = 0.dp, showButton = false)
+            EntryFilterBar(inset = 0.dp)
+            EntryFilterSheet(ledger)
             if (ledger == null) {
                 EmptyState(
                     title = stringResource(R.string.no_ledger_open),

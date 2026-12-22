@@ -1,14 +1,19 @@
 package io.github.pintofi.beanbook.app.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import io.github.pintofi.beanbook.core.domain.ViewRequest
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -98,8 +103,32 @@ class FiltersAndBasisTest {
 
     private val filtersButton = "Filters: period, text, tags, amount and account"
 
-    @Test fun theJournalOpensTheFiltersSheet() {
-        compose.setContent { MaterialTheme { JournalScreen(ledger) } }
+    private fun renderWithTopBar(
+        shared: LedgerFilterState,
+        screen: @Composable (Modifier) -> Unit,
+    ) {
+        compose.setContent {
+            CompositionLocalProvider(LocalLedgerFilter provides shared) {
+                MaterialTheme {
+                    Column {
+                        io.github.pintofi.beanbook.app.LedgerTopBar(
+                            projectName = "Brokerage",
+                            health = null,
+                            sectionTitle = null,
+                            onBack = {},
+                            onSwitchProject = {},
+                            onOpenFilters = { shared.sheetOpen = true },
+                        )
+                        screen(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun theJournalOpensTheFiltersSheetFromTheTopBar() {
+        renderWithTopBar(LedgerFilterState()) { modifier -> JournalScreen(ledger, modifier) }
+        compose.onAllNodesWithContentDescription(filtersButton).assertCountEquals(1)
         compose.onNodeWithContentDescription(filtersButton).performClick()
         compose.onNodeWithText("Period").assertIsDisplayed()
         compose.onNodeWithContentDescription("Filter by period").performScrollTo().assertIsDisplayed()
@@ -109,28 +138,21 @@ class FiltersAndBasisTest {
         compose.onNodeWithContentDescription("Filter by account").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun balancesOpensTheFiltersSheetFromTheTopBar() {
+        renderWithTopBar(LedgerFilterState()) { modifier -> BalancesScreen(ledger, modifier) }
+        compose.onAllNodesWithContentDescription(filtersButton).assertCountEquals(1)
+        compose.onNodeWithContentDescription(filtersButton).performClick()
+        compose.onNodeWithText("Period").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filter by account").performScrollTo().assertIsDisplayed()
+    }
+
     @Test fun homeOpensTheFiltersSheetFromTheTopBar() {
-        val shared = LedgerFilterState()
-        compose.setContent {
-            CompositionLocalProvider(LocalLedgerFilter provides shared) {
-                MaterialTheme {
-                    androidx.compose.foundation.layout.Column {
-                        io.github.pintofi.beanbook.app.LedgerTopBar(
-                            projectName = "Brokerage",
-                            health = null,
-                            sectionTitle = null,
-                            onBack = {},
-                            onSwitchProject = {},
-                            onOpenFilters = { shared.sheetOpen = true },
-                        )
-                        HomeScreen(
-                            ledger = ledger,
-                            hideAmounts = false,
-                            modifier = androidx.compose.ui.Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
+        renderWithTopBar(LedgerFilterState()) { modifier ->
+            HomeScreen(
+                ledger = ledger,
+                hideAmounts = false,
+                modifier = modifier,
+            )
         }
         compose.onNodeWithContentDescription(filtersButton).performClick()
         compose.onNodeWithText("Period").assertIsDisplayed()

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,27 +79,10 @@ fun BalancesScreen(
     // Tags and links, as Fava's filter bar takes them: `#trip`, `^invoice-4411`, or
     // both. The totals below then come from the matching transactions only.
     val tagChoices = offeredTags(snapshot, tagSuggestions)
-    var filtering by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // The filters, folded: four stacked controls took 45% of the first
-        // screen before any balance was visible (device audit 2026-10-10). The account filter
-        // stays on the page -- it is the one typed while reading -- and the period and the tags
-        // move behind one button that says how many are on.
-        val extra = activeFilterCount()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Measure.gutter, vertical = Measure.snug),
-            horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-            verticalAlignment = Alignment.Top,
-        ) {
-            FiltersButton(
-                active = extra,
-                onClick = { filtering = true },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        // The period, account, text, tags and amount filters are in the sheet opened
+        // from the top-bar filter button. Active chips remain visible above the balances.
         LedgerFilterBar()
         val basisLabels = mapOf(
             Valuation.UNITS to stringResource(R.string.valuation_units),
@@ -115,7 +96,7 @@ fun BalancesScreen(
         )
         BasisChoice(describe = { balanceBasisCd[it] ?: Strings.get(R.string.balances_show_basis_cd, it.label) })
 
-        if (filtering) {
+        if (shared.sheetOpen) {
             FiltersSheet(
                 view = shared.filter.view,
                 onView = shared::setView,
@@ -125,7 +106,7 @@ fun BalancesScreen(
                 onQuery = shared::setQuery,
                 tagSuggestions = tagChoices,
                 accountSuggestions = snapshot.accounts.map { it.name },
-                onDismiss = { filtering = false },
+                onDismiss = { shared.sheetOpen = false },
             )
         }
 

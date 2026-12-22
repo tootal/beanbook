@@ -330,7 +330,7 @@ fun JournalScreen(
             ) { Text(stringResource(R.string.delete)) }
         }
     } else {
-    EntryFilterBar(snapshot)
+    EntryFilterBar()
     val basisLabels = mapOf(
         Valuation.UNITS to stringResource(R.string.valuation_units),
         Valuation.COST to stringResource(R.string.valuation_at_cost),
@@ -343,6 +343,9 @@ fun JournalScreen(
     )
     BasisChoice(describe = { amountBasisCd[it] ?: Strings.get(R.string.ledger_show_amounts_cd, it.label) })
     }
+    // Kept outside the selection branch so the top-bar filter icon still opens the sheet
+    // while rows are picked.
+    EntryFilterSheet(snapshot)
 
     if (confirmingDelete) {
         val chosen = snapshot.journal.filter { keyOf(it) in picked }

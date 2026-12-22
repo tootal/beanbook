@@ -287,10 +287,11 @@ internal fun LedgerApp(
     androidx.compose.runtime.LaunchedEffect(openOn) { adding = false }
     val reportsSidebar = remember { io.github.pintofi.beanbook.app.web.ReportsSidebarHandle() }
     val sharedFilter = io.github.pintofi.beanbook.app.ui.ledgerFilter()
-    // The top-bar filter button raises Home's sheet; leaving Home closes it rather than
-    // bringing it back open the next time the person returns.
+    // The top-bar filter button raises the shared sheet on Home, Journal and Balances.
+    // Changing surfaces or opening the form closes it rather than bringing it back open
+    // the next time the person returns.
     androidx.compose.runtime.LaunchedEffect(selected, adding) {
-        if (selected != Surface.HOME || adding) sharedFilter.sheetOpen = false
+        sharedFilter.sheetOpen = false
     }
     // A file chosen in the form is for that entry only, not for the next one of another kind.
     androidx.compose.runtime.LaunchedEffect(adding) { if (!adding) saveTargets?.onSelect(null) }
@@ -598,7 +599,10 @@ internal fun LedgerApp(
                 onAddEntry = if (menuAdd) addEntryAction else null,
                 onOpenFilters = when {
                     selected == Surface.REPORTS && !adding -> ({ reportsSidebar.toggleFilters() })
-                    selected == Surface.HOME && !adding -> ({ sharedFilter.sheetOpen = true })
+                    (selected == Surface.HOME ||
+                        selected == Surface.JOURNAL ||
+                        selected == Surface.BALANCES) && !adding ->
+                        ({ sharedFilter.sheetOpen = true })
                     else -> null
                 },
                 onOpenReportsMenu = if (selected == Surface.REPORTS && !adding) {
