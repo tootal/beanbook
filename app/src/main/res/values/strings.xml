@@ -1004,6 +1004,11 @@
     <string name="gh_sync_menu_not_synced">Not synced yet</string>
     <string name="gh_sync_menu_update_available">Update available</string>
     <string name="gh_sync_menu_up_to_date">Up to date</string>
+    <string name="gh_sync_menu_up_to_date_just_now">Up to date · just now</string>
+    <string name="gh_sync_menu_up_to_date_minutes">Up to date · %1$dm ago</string>
+    <string name="gh_sync_menu_up_to_date_hours">Up to date · %1$dh ago</string>
+    <string name="gh_sync_menu_up_to_date_date">Up to date · updated %1$s</string>
+    <string name="gh_sync_menu_date_pattern">MMM d</string>
     <string name="gh_sync_menu_check_failed">Cloud check failed: %1$s</string>
     <string name="gh_sync_menu_status_unknown">Cloud status unavailable</string>
     <string name="gh_sync_menu_sync_action">Sync</string>

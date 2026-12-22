@@ -944,6 +944,11 @@
     <string name="gh_sync_menu_not_synced">尚未同步</string>
     <string name="gh_sync_menu_update_available">云端有更新</string>
     <string name="gh_sync_menu_up_to_date">已是最新</string>
+    <string name="gh_sync_menu_up_to_date_just_now">已是最新 · 刚刚更新</string>
+    <string name="gh_sync_menu_up_to_date_minutes">已是最新 · %1$d分钟前更新</string>
+    <string name="gh_sync_menu_up_to_date_hours">已是最新 · %1$d小时前更新</string>
+    <string name="gh_sync_menu_up_to_date_date">已是最新 · %1$s更新</string>
+    <string name="gh_sync_menu_date_pattern">M月d日</string>
     <string name="gh_sync_menu_check_failed">检查云端失败：%1$s</string>
     <string name="gh_sync_menu_status_unknown">无法检查云端</string>
     <string name="gh_sync_menu_sync_action">同步</string>

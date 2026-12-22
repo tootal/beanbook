@@ -49,3 +49,26 @@ internal fun topBarSyncAction(state: GitHubSyncUiState): TopBarSyncAction = when
     TopBarSyncStatus.CHECKING,
     TopBarSyncStatus.UP_TO_DATE -> TopBarSyncAction.NONE
 }
+
+/** Timestamp of the newest cloud commit fetched for the status check, if any. */
+internal fun topBarCloudUpdatedAtMs(state: GitHubSyncUiState): Long? =
+    state.recentCommits.maxOfOrNull { it.committedAtEpochMs }
+
+/** How recent the newest cloud commit is, bucketed for the compact + menu subtitle. */
+internal sealed interface TopBarSyncAge {
+    data object JustNow : TopBarSyncAge
+    data class Minutes(val value: Long) : TopBarSyncAge
+    data class Hours(val value: Long) : TopBarSyncAge
+    data class Date(val epochMs: Long) : TopBarSyncAge
+}
+
+internal fun topBarSyncAge(updatedAtMs: Long?, nowMs: Long): TopBarSyncAge? {
+    if (updatedAtMs == null) return null
+    val elapsed = (nowMs - updatedAtMs).coerceAtLeast(0L)
+    return when {
+        elapsed < 60_000L -> TopBarSyncAge.JustNow
+        elapsed < 3_600_000L -> TopBarSyncAge.Minutes(elapsed / 60_000L)
+        elapsed < 86_400_000L -> TopBarSyncAge.Hours(elapsed / 3_600_000L)
+        else -> TopBarSyncAge.Date(updatedAtMs)
+    }
+}

@@ -414,6 +414,7 @@ private fun TopBarMenuAction(
     val moreDescription = stringResource(R.string.nav_more_options_cd)
     val newEntryLabel = stringResource(R.string.new_entry)
     val syncLabel = stringResource(R.string.gh_sync_menu_title)
+    val syncDatePattern = stringResource(R.string.gh_sync_menu_date_pattern)
     val helpLabel = stringResource(R.string.help)
     val helpDescription = help?.let { stringResource(R.string.help_for, it.topic) }
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -424,6 +425,17 @@ private fun TopBarMenuAction(
     val syncConfigured = syncState != null
     val syncStatus = if (syncState != null) topBarSyncStatus(syncState) else null
     val syncAction = if (syncState != null) topBarSyncAction(syncState) else TopBarSyncAction.NONE
+    // Refresh the relative "minutes ago" subtitle while the menu stays open.
+    var nowMs by remember { androidx.compose.runtime.mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(open) {
+        if (open) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                kotlinx.coroutines.delay(30_000L)
+            }
+        }
+    }
+    val cloudUpdatedAtMs = if (syncState != null) topBarCloudUpdatedAtMs(syncState) else null
     val syncSubtitle: String? = when (syncStatus) {
         null -> null
         TopBarSyncStatus.SYNCING -> syncState?.progressText ?: stringResource(R.string.gh_sync_syncing)
@@ -431,7 +443,21 @@ private fun TopBarMenuAction(
         TopBarSyncStatus.CHECKING -> stringResource(R.string.gh_sync_menu_checking)
         TopBarSyncStatus.NOT_SYNCED -> stringResource(R.string.gh_sync_menu_not_synced)
         TopBarSyncStatus.BEHIND -> stringResource(R.string.gh_sync_menu_update_available)
-        TopBarSyncStatus.UP_TO_DATE -> stringResource(R.string.gh_sync_menu_up_to_date)
+        TopBarSyncStatus.UP_TO_DATE -> when (val age = topBarSyncAge(cloudUpdatedAtMs, nowMs)) {
+            null -> stringResource(R.string.gh_sync_menu_up_to_date)
+            TopBarSyncAge.JustNow -> stringResource(R.string.gh_sync_menu_up_to_date_just_now)
+            is TopBarSyncAge.Minutes ->
+                stringResource(R.string.gh_sync_menu_up_to_date_minutes, age.value)
+            is TopBarSyncAge.Hours ->
+                stringResource(R.string.gh_sync_menu_up_to_date_hours, age.value)
+            is TopBarSyncAge.Date -> {
+                val dateText = java.time.format.DateTimeFormatter
+                    .ofPattern(syncDatePattern, java.util.Locale.getDefault())
+                    .withZone(java.time.ZoneId.systemDefault())
+                    .format(java.time.Instant.ofEpochMilli(age.epochMs))
+                stringResource(R.string.gh_sync_menu_up_to_date_date, dateText)
+            }
+        }
         TopBarSyncStatus.CHECK_FAILED ->
             stringResource(R.string.gh_sync_menu_check_failed, syncState?.statusError.orEmpty())
         TopBarSyncStatus.UNKNOWN -> stringResource(R.string.gh_sync_menu_status_unknown)

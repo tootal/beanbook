@@ -1,7 +1,9 @@
 package io.github.pintofi.beanbook.app
 
 import io.github.pintofi.beanbook.app.github.GitHubSyncUiState
+import io.github.pintofi.beanbook.core.data.github.GitHubCommitSummary
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TopBarSyncTest {
@@ -73,5 +75,31 @@ class TopBarSyncTest {
         val state = GitHubSyncUiState(lastSyncedTree = "a", cloudHeadTreeSha = "a")
         assertEquals(TopBarSyncStatus.UP_TO_DATE, topBarSyncStatus(state))
         assertEquals(TopBarSyncAction.NONE, topBarSyncAction(state))
+    }
+
+    @Test fun newestCloudCommitProvidesUpdatedTime() {
+        fun commit(at: Long) = GitHubCommitSummary(
+            sha = "sha",
+            title = "title",
+            author = "author",
+            committedAtEpochMs = at,
+            treeSha = "tree",
+        )
+        val state = GitHubSyncUiState(recentCommits = listOf(commit(100), commit(300), commit(200)))
+        assertEquals(300L, topBarCloudUpdatedAtMs(state))
+        assertNull(topBarCloudUpdatedAtMs(GitHubSyncUiState()))
+    }
+
+    @Test fun syncAgeBucketsFromSecondsToDate() {
+        assertNull(topBarSyncAge(null, 1_000_000L))
+        assertEquals(TopBarSyncAge.JustNow, topBarSyncAge(1_000_000L, 1_000_000L))
+        assertEquals(TopBarSyncAge.JustNow, topBarSyncAge(1_000_000L, 1_059_999L))
+        assertEquals(TopBarSyncAge.Minutes(1), topBarSyncAge(1_000_000L, 1_060_000L))
+        assertEquals(TopBarSyncAge.Minutes(59), topBarSyncAge(1_000_000L, 1_000_000L + 3_599_999L))
+        assertEquals(TopBarSyncAge.Hours(1), topBarSyncAge(1_000_000L, 1_000_000L + 3_600_000L))
+        assertEquals(TopBarSyncAge.Hours(23), topBarSyncAge(1_000_000L, 1_000_000L + 86_399_999L))
+        assertEquals(TopBarSyncAge.Date(1_000_000L), topBarSyncAge(1_000_000L, 1_000_000L + 86_400_000L))
+        // A clock behind the commit timestamp still reads as just now, never negative.
+        assertEquals(TopBarSyncAge.JustNow, topBarSyncAge(2_000_000L, 1_000_000L))
     }
 }
