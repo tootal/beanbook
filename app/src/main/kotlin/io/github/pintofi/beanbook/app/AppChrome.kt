@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -142,6 +143,11 @@ internal fun LedgerTopBar(
      * switcher as before.
      */
     onOpenReportsMenu: (() -> Unit)? = null,
+    /**
+     * On Reports the filter button sits left of + and opens the half-screen panel holding
+     * Fava's time, account and filter inputs. Null on every other surface.
+     */
+    onOpenReportsFilters: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -288,6 +294,16 @@ internal fun LedgerTopBar(
             }
         },
         actions = {
+            val reportsFilters = onOpenReportsFilters
+            if (reportsFilters != null) {
+                val filtersCd = stringResource(R.string.nav_reports_filters_cd)
+                IconButton(
+                    onClick = reportsFilters,
+                    modifier = Modifier.semantics { contentDescription = filtersCd },
+                ) {
+                    Icon(Icons.Filled.FilterList, contentDescription = null)
+                }
+            }
             if (help != null || onAddEntry != null) TopBarMenuAction(help, onAddEntry)
         },
     )

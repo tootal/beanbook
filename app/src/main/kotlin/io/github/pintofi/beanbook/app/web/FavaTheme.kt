@@ -23,8 +23,10 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerColours
  * button and its floating hamburger/+ buttons either duplicate the native bar above or put a
  * second control in front of it. They are hidden here: the two rules at the left of the app's
  * top bar open Fava's sidebar through [TOGGLE_SIDEBAR] (a one-way script into the page, still
- * no JavaScript bridge), New entry lives in the app's + menu, and Fava's filter row keeps the
- * top of its page.
+ * no JavaScript bridge), the app's filter button opens a half-screen panel built here that
+ * holds Fava's own time/account/filter fields (moving the live `.flex-row`, not recreating it,
+ * so suggestions and clear buttons keep working), and New entry in the app opens Fava's own
+ * add-transaction view through [OPEN_ADD_TRANSACTION].
  *
  * **The few rules that are not variables** are scoped to selectors Fava's own stylesheet uses
  * (`header`, `aside`, `article table`), and only change spacing, radius, wrapping and
@@ -48,11 +50,19 @@ object FavaTheme {
      * `addJavascriptInterface` anywhere in this file or its caller, and the rule that forbids
      * one is about the other direction (the project's security rules).
      *
-     * Every value interpolated below is a `#rrggbb` string this file generates from a
-     * [ColorScheme]. None of it comes from a ledger, a filename, or anything a user typed, so
-     * there is nothing here that could close the string and start executing.
+     * Colours come from a [ColorScheme]; the optional filter-panel labels are localized
+     * Android string resources. Every interpolated string goes through [jsString], so none of
+     * them can close the literal; no ledger text, filename or user input is interpolated here.
      */
-    fun script(scheme: ColorScheme, dark: Boolean, ledger: LedgerColours): String {
+    fun script(
+        scheme: ColorScheme,
+        dark: Boolean,
+        ledger: LedgerColours,
+        filterTitle: String = "筛选",
+        filterClose: String = "关闭筛选",
+        filterReset: String = "重置",
+        filterApply: String = "确认",
+    ): String {
         // Every value comes from the scheme in use, so AMOLED's black paper and raised blacks
         // reach Fava without a case of their own.
         val css = buildString {
@@ -142,37 +152,56 @@ object FavaTheme {
 
             // Reports already has a native top bar. Fava's logo, "ledger › report" breadcrumb,
             // reload button and its floating hamburger/+ row all repeat or compete with that
-            // bar, so hide them and leave Fava's header as the filter row alone. The hamburger
-            // still exists in the DOM (hidden) because the app's two-rule mark clicks it via
-            // TOGGLE_SIDEBAR to slide the sidebar in; hiding it does not disable its click.
+            // bar, so hide them. The filter row itself moves into the app's half-screen
+            // filter panel (below); hiding the whole header only happens after that panel's
+            // helper script is installed, so a script failure leaves Fava's own filter row
+            // usable instead of hiding it with no replacement.
             append(
-                "header>svg,header>h1,header>button.reload-page,header>.spacer," +
+                "html.bca-reports-chrome header," +
                     ".aside-buttons{display:none!important;}",
             )
-            append("header>.flex-row{flex:1 1 100%;min-width:0;}")
 
             // Phone width: Fava's own breakpoint.
             append("@media (width<=767px){")
-            append("header{padding:8px 12px;}")
             append("aside{box-shadow:4px 0 16px ${scheme.scrim.css()}40;}")
             append("article table{display:block;max-width:100%;overflow-x:auto;}")
             append("article td:not(.num){white-space:normal;word-break:break-word;}")
             append("article pre{white-space:pre-wrap;word-break:break-word;}")
-            // The filter boxes' suggestion lists are anchored to their own box and sized by
-            // their longest entry, so on a phone they ran off the right edge of the screen
-            // (measured: a 462px list hanging off a box that starts at x=142, the account names
-            // cut off with no way to reach them). Making the box static hands the list to the
-            // page, `left/right:8px` makes it the width of the screen, and `top:auto` leaves it
-            // exactly where it would have been: under its own input. Long entries wrap instead
-            // of being clipped, and a long list scrolls inside itself rather than running off
-            // the bottom (the keyboard is up while one of these is open).
-            append("header span:has(>input[role=\"combobox\"]){position:static;}")
-            append(
-                "header ul[role=\"listbox\"]{left:8px;right:8px;width:auto;max-width:none;" +
-                    "top:auto;bottom:auto;overflow:auto;max-height:50vh;}",
-            )
-            append("header ul[role=\"listbox\"] li{white-space:normal;word-break:break-word;}")
             append("}")
+
+            // Half-screen filter panel: the native Reports bar opens it; Fava's own
+            // `.flex-row` (time / account / filter inputs, with its suggestion lists and
+            // clear buttons) is moved into the panel while open and moved back on close.
+            // Keeping the original fields means Fava's query syntax, suggestions and
+            // router updates stay exactly the same as before.
+            append(
+                """
+                #bca-filter-overlay{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-end;justify-content:center;}
+                #bca-filter-overlay[hidden]{display:none!important;}
+                #bca-filter-overlay .bca-filter-scrim{position:absolute;inset:0;background:rgba(0,0,0,.38);opacity:0;transition:opacity .2s ease;touch-action:none;overscroll-behavior:contain;}
+                #bca-filter-overlay .bca-filter-sheet{position:relative;width:100%;max-width:560px;max-height:84vh;box-sizing:border-box;display:flex;flex-direction:column;background:var(--background,#fff);color:var(--text-color,#111);border:1px solid var(--border,rgba(0,0,0,.12));border-bottom:0;border-radius:22px 22px 0 0;box-shadow:0 -8px 32px rgba(0,0,0,.2);transform:translateY(100%);transition:transform .22s cubic-bezier(.2,0,0,1);overflow:hidden;overscroll-behavior:contain;}
+                #bca-filter-overlay.is-open .bca-filter-scrim{opacity:1;}
+                #bca-filter-overlay.is-open .bca-filter-sheet{transform:translateY(0);}
+                #bca-filter-overlay .bca-filter-grip{width:36px;height:4px;border-radius:999px;background:var(--border-darker,rgba(0,0,0,.22));margin:8px auto 2px;flex:none;}
+                #bca-filter-overlay .bca-filter-head{display:flex;align-items:center;justify-content:space-between;padding:4px 10px 4px 16px;flex:none;}
+                #bca-filter-overlay .bca-filter-title{font-size:17px;font-weight:600;line-height:1.3;}
+                #bca-filter-overlay .bca-filter-close{width:40px;height:40px;border:0;border-radius:999px;background:transparent;color:var(--text-color-lightest,#667085);font-size:24px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;}
+                #bca-filter-overlay .bca-filter-host{flex:1 1 auto;min-height:0;overflow-y:auto;padding:6px 16px 10px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}
+                #bca-filter-overlay .bca-filter-host > .flex-row{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:14px!important;width:100%!important;height:auto!important;margin:0!important;padding:0!important;flex:none!important;}
+                #bca-filter-overlay .bca-filter-host > .flex-row > span{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;position:relative!important;width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;margin:0!important;padding:0!important;flex:none!important;}
+                #bca-filter-overlay .bca-filter-host > .flex-row > span::before{content:attr(data-bca-label);display:block;font-size:12px;line-height:1.3;font-weight:500;color:var(--text-color-lightest,#667085);}
+                #bca-filter-overlay .bca-filter-host input[role="combobox"]{box-sizing:border-box!important;width:100%!important;height:48px!important;padding:0 42px 0 14px!important;margin:0!important;font-size:16px!important;line-height:1.4!important;color:var(--text-color,#111)!important;background:var(--header-placeholder-background,var(--background-button,#eee))!important;border:1px solid var(--border,rgba(0,0,0,.12))!important;border-radius:12px!important;outline:none!important;box-shadow:none!important;appearance:none!important;}
+                #bca-filter-overlay .bca-filter-host input[role="combobox"]:focus{border-color:var(--link-color,#3282b3)!important;box-shadow:0 0 0 2px var(--link-color,#3282b3)!important;}
+                #bca-filter-overlay .bca-filter-host span > button.muted.round{position:absolute!important;right:6px!important;bottom:6px!important;width:36px!important;height:36px!important;min-width:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:999px!important;background:transparent!important;color:var(--text-color-lightest,#667085)!important;font-size:20px!important;line-height:1!important;display:flex!important;align-items:center!important;justify-content:center!important;cursor:pointer!important;box-shadow:none!important;}
+                #bca-filter-overlay .bca-filter-host ul[role="listbox"]{position:absolute!important;left:0!important;right:0!important;top:calc(100% + 6px)!important;bottom:auto!important;width:auto!important;max-width:none!important;max-height:36vh!important;overflow:auto!important;margin:0!important;padding:4px 0!important;z-index:20!important;background:var(--background,#fff)!important;color:var(--text-color,#111)!important;border:1px solid var(--border,rgba(0,0,0,.12))!important;border-radius:12px!important;box-shadow:0 10px 28px rgba(0,0,0,.22)!important;}
+                #bca-filter-overlay .bca-filter-host ul[role="listbox"][hidden]{display:none!important;}
+                #bca-filter-overlay .bca-filter-host ul[role="listbox"] li{padding:10px 14px!important;font-size:15px!important;line-height:1.4!important;white-space:normal!important;word-break:break-word!important;}
+                #bca-filter-overlay .bca-filter-actions{display:flex;gap:10px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--border,rgba(0,0,0,.08));flex:none;background:var(--background,#fff);}
+                #bca-filter-overlay .bca-filter-actions button{flex:1 1 0;min-height:46px;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;margin:0;}
+                #bca-filter-overlay .bca-filter-reset{background:var(--button-muted-background,#eee);color:var(--button-muted-color,#111);border:1px solid var(--border,rgba(0,0,0,.12));}
+                #bca-filter-overlay .bca-filter-apply{background:var(--button-background,#3282b3);color:var(--button-color,#fff);border:1px solid transparent;}
+                """.trimIndent(),
+            )
         }
 
         return """
@@ -187,6 +216,153 @@ object FavaTheme {
                   document.head.appendChild(style);
                 }
                 style.textContent = ${css.jsString()};
+                if (!window.$FILTERS_FLAG) {
+                  // The half-screen filter panel. It keeps Fava's own three filter fields
+                  // (including suggestions and clear buttons) by moving the existing
+                  // `.flex-row` into the panel and moving it back on close. No JS bridge:
+                  // the app reaches this only through evaluateJavascript.
+                  window.$FILTERS_FLAG = (function () {
+                    var home = null;
+                    function overlay() { return document.getElementById('bca-filter-overlay'); }
+                    function headerForm() {
+                      var header = document.querySelector('header');
+                      return header ? header.querySelector('.flex-row') : null;
+                    }
+                    function labelFields(host) {
+                      var spans = host.querySelectorAll('.flex-row > span');
+                      for (var i = 0; i < spans.length; i++) {
+                        var span = spans[i];
+                        var input = span.querySelector('input[role="combobox"]');
+                        if (!input) continue;
+                        var placeholder = input.getAttribute('placeholder') || '';
+                        var short = placeholder.split(/[（(]/)[0].trim() || placeholder;
+                        if (short) span.setAttribute('data-bca-label', short);
+                      }
+                    }
+                    function ensure() {
+                      var el = overlay();
+                      if (el) return el;
+                      el = document.createElement('div');
+                      el.id = 'bca-filter-overlay';
+                      el.hidden = true;
+                      el.innerHTML = '<div class="bca-filter-scrim"></div>' +
+                        '<section class="bca-filter-sheet" role="dialog" aria-modal="true">' +
+                        '<div class="bca-filter-grip"></div>' +
+                        '<div class="bca-filter-head"><span class="bca-filter-title"></span>' +
+                        '<button type="button" class="bca-filter-close">\u00d7</button></div>' +
+                        '<div class="bca-filter-host"></div>' +
+                        '<div class="bca-filter-actions">' +
+                        '<button type="button" class="bca-filter-reset"></button>' +
+                        '<button type="button" class="bca-filter-apply"></button>' +
+                        '</div></section>';
+                      (document.body || document.documentElement).appendChild(el);
+                      el.querySelector('.bca-filter-scrim').addEventListener('click', function () { close(); });
+                      el.querySelector('.bca-filter-close').addEventListener('click', function () { close(); });
+                      var resetButton = el.querySelector('.bca-filter-reset');
+                      // Tapping Reset must not blur the input first: Fava applies on blur, so
+                      // focusing Reset would submit the old value right before clearing it.
+                      resetButton.addEventListener('mousedown', function (event) { event.preventDefault(); });
+                      resetButton.addEventListener('click', function () { reset(); });
+                      el.querySelector('.bca-filter-apply').addEventListener('click', function () {
+                        blurForm();
+                        close();
+                      });
+                      return el;
+                    }
+                    function activeForm() {
+                      var el = overlay();
+                      var host = el ? el.querySelector('.bca-filter-host') : null;
+                      var form = host ? host.querySelector('.flex-row') : null;
+                      return form || headerForm();
+                    }
+                    function blurForm() {
+                      var form = activeForm();
+                      var active = document.activeElement;
+                      if (form && active && form.contains(active) && typeof active.blur === 'function') active.blur();
+                    }
+                    function open() {
+                      var el = ensure();
+                      if (!el.hidden) return true;
+                      var form = headerForm();
+                      if (!form) return false;
+                      var host = el.querySelector('.bca-filter-host');
+                      if (!home || home.parent !== form.parentNode) {
+                        home = { parent: form.parentNode, next: form.nextSibling };
+                      }
+                      host.appendChild(form);
+                      labelFields(host);
+                      el.hidden = false;
+                      if (typeof requestAnimationFrame === 'function') {
+                        requestAnimationFrame(function () { el.classList.add('is-open'); });
+                      } else {
+                        el.classList.add('is-open');
+                      }
+                      return true;
+                    }
+                    function close() {
+                      var el = overlay();
+                      if (!el) return false;
+                      var host = el.querySelector('.bca-filter-host');
+                      var form = host ? host.querySelector('.flex-row') : null;
+                      if (form) {
+                        blurForm();
+                        if (home && home.parent && home.parent.isConnected) {
+                          var next = home.next && home.next.parentNode === home.parent ? home.next : null;
+                          home.parent.insertBefore(form, next);
+                        } else {
+                          var header = document.querySelector('header');
+                          if (header) header.insertBefore(form, header.firstChild);
+                        }
+                      }
+                      home = null;
+                      el.classList.remove('is-open');
+                      el.hidden = true;
+                      return true;
+                    }
+                    function setInputValue(input, value) {
+                      var descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+                      if (descriptor && descriptor.set) descriptor.set.call(input, value);
+                      else input.value = value;
+                      input.dispatchEvent(new Event('input', { bubbles: true }));
+                      input.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    function reset() {
+                      var form = activeForm();
+                      if (!form) return false;
+                      var cleared = false;
+                      var buttons = form.querySelectorAll('button.muted.round');
+                      for (var i = 0; i < buttons.length; i++) { buttons[i].click(); cleared = true; }
+                      var inputs = form.querySelectorAll('input[role="combobox"]');
+                      for (var j = 0; j < inputs.length; j++) {
+                        if (inputs[j].value) { setInputValue(inputs[j], ''); cleared = true; }
+                      }
+                      return cleared;
+                    }
+                    function toggle() {
+                      var el = overlay();
+                      if (el && !el.hidden) return close();
+                      return open();
+                    }
+                    function labels(config) {
+                      var el = ensure();
+                      el.querySelector('.bca-filter-title').textContent = config.title;
+                      el.querySelector('.bca-filter-close').setAttribute('aria-label', config.close);
+                      el.querySelector('.bca-filter-reset').textContent = config.reset;
+                      el.querySelector('.bca-filter-apply').textContent = config.apply;
+                      return true;
+                    }
+                    return { open: open, close: close, toggle: toggle, reset: reset, labels: labels };
+                  })();
+                }
+                window.$FILTERS_FLAG.labels({
+                  title: ${filterTitle.jsString()},
+                  close: ${filterClose.jsString()},
+                  reset: ${filterReset.jsString()},
+                  apply: ${filterApply.jsString()}
+                });
+                window.__bcaToggleFilters = function () { return window.$FILTERS_FLAG.toggle(); };
+                window.__bcaCloseFilters = function () { return window.$FILTERS_FLAG.close(); };
+                root.classList.add('bca-reports-chrome');
                 if (!window.$ASIDE_FLAG) {
                   window.$ASIDE_FLAG = true;
                   document.addEventListener('click', function (event) {
@@ -205,6 +381,9 @@ object FavaTheme {
 
     /** Set once per page, so the sidebar listener is added once however often the theme runs. */
     private const val ASIDE_FLAG = "__bcaAsideCloses"
+
+    /** Set once per page; the filter panel's overlay and listeners survive theme re-runs. */
+    private const val FILTERS_FLAG = "__bcaFilters"
 
     /**
      * Whether Fava is working on a page right now: its header mark carries `loading` while a
@@ -243,6 +422,34 @@ object FavaTheme {
             "if(!button)return false;" +
             "button.click();return true;}catch(e){return false;}})()"
 
+    /** Opens or closes the half-screen filter panel built by [script]. */
+    const val TOGGLE_FILTERS =
+        "(function(){try{" +
+            "return window.__bcaToggleFilters?window.__bcaToggleFilters():false;" +
+            "}catch(e){return false;}})()"
+
+    /** Closes the filter panel if it is open; used when leaving the Reports tab. */
+    const val CLOSE_FILTERS =
+        "(function(){try{" +
+            "return window.__bcaCloseFilters?window.__bcaCloseFilters():false;" +
+            "}catch(e){return false;}})()"
+
+    /**
+     * Opens Fava's own "Add transaction" view, the same one its + button used to open.
+     *
+     * Fava's `.aside-buttons` links are hidden by this theme but remain live in the DOM;
+     * clicking the `#add-transaction` link is exactly what the Fava + button does. Falls back
+     * to setting the hash if Fava ever removes the link. Runs through `evaluateJavascript`
+     * only -- no bridge.
+     */
+    const val OPEN_ADD_TRANSACTION =
+        "(function(){try{" +
+            "if(window.__bcaCloseFilters)window.__bcaCloseFilters();" +
+            "var link=document.querySelector('.aside-buttons a[href=\"#add-transaction\"]');" +
+            "if(link){link.click();return true;}" +
+            "location.hash='add-transaction';return true;" +
+            "}catch(e){return false;}})()"
+
     private fun StringBuilder.variable(name: String, colour: Color) {
         append("--").append(name).append(':').append(colour.css()).append(';')
     }
@@ -250,7 +457,7 @@ object FavaTheme {
     /** `#rrggbb`, dropping alpha: CSS custom properties here are opaque colours. */
     private fun Color.css(): String = "#%06x".format(toArgb() and 0xFFFFFF)
 
-    /** A JavaScript string literal. Only ever applied to CSS this file built. */
+    /** A JavaScript string literal for trusted app-generated CSS or a localized label. */
     private fun String.jsString(): String =
         "'" + replace("\\", "\\\\").replace("'", "\\'").replace("\n", "") + "'"
 }

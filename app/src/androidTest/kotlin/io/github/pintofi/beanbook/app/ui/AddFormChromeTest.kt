@@ -236,6 +236,7 @@ class AddFormChromeTest {
     @Test fun onReportsTheRuleOpensTheReportsMenuWhileTheNameStillSwitchesLedgers() {
         var switched = 0
         var opened = 0
+        var filters = 0
         compose.setContent {
             MaterialTheme {
                 LedgerTopBar(
@@ -245,9 +246,16 @@ class AddFormChromeTest {
                     onBack = {},
                     onSwitchProject = { switched++ },
                     onOpenReportsMenu = { opened++ },
+                    onOpenReportsFilters = { filters++ },
                 )
             }
         }
+
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.nav_reports_filters_cd))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, filters)
+        assertEquals("filtering must not open the reports menu", 0, opened)
 
         compose.onNodeWithContentDescription(compose.activity.getString(R.string.nav_reports_menu_cd))
             .assertIsDisplayed()

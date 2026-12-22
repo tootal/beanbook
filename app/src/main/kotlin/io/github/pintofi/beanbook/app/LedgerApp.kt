@@ -285,9 +285,14 @@ internal fun LedgerApp(
     var adding by remember { mutableStateOf(addRequest > 0) }
     // Asking for another page still closes the form, as it did; asking for the form never closes or resets it.
     androidx.compose.runtime.LaunchedEffect(openOn) { adding = false }
+    val reportsSidebar = remember { io.github.pintofi.beanbook.app.web.ReportsSidebarHandle() }
     // A file chosen in the form is for that entry only, not for the next one of another kind.
     androidx.compose.runtime.LaunchedEffect(adding) { if (!adding) saveTargets?.onSelect(null) }
-    androidx.compose.runtime.LaunchedEffect(addRequest) { if (addRequest > 0) adding = true }
+    androidx.compose.runtime.LaunchedEffect(addRequest) {
+        if (addRequest > 0) {
+            if (selected != Surface.REPORTS || !reportsSidebar.openAddEntry()) adding = true
+        }
+    }
 
     // Whether anything has been typed into the open form, and what to do once the user has
     // decided. Leaving a half-written entry by tapping a destination is one tap away
@@ -464,6 +469,11 @@ internal fun LedgerApp(
     // there the corner button and the rail's add action step aside, so there is one way in.
     val cornerAdd = addable && !addEntryInMenu
     val menuAdd = addable && addEntryInMenu
+    // On Reports, every Add entry point opens Fava's own add-transaction page, the same
+    // flow Fava's + button used to provide, instead of the app's native quick-add form.
+    val addEntryAction: () -> Unit = {
+        if (selected != Surface.REPORTS || !reportsSidebar.openAddEntry()) adding = true
+    }
     // What the form's save bar says: only what happened since this form opened. The
     // message is shared with deletes and document filing, and a refused delete from the
     // Journal used to greet the next new entry in red on its sticky bar.
@@ -484,7 +494,7 @@ internal fun LedgerApp(
                 selected = selected,
                 adding = adding,
                 showAdd = cornerAdd && railHoldsAdd(),
-                onAdd = { adding = true },
+                onAdd = addEntryAction,
                 onSelect = { leavingAdd { goTo(it) } },
             )
         }
@@ -526,7 +536,6 @@ internal fun LedgerApp(
         }
         if (!onHome || (errorCount ?: 0) > 0) stampShowing = false
     }
-    val reportsSidebar = remember { io.github.pintofi.beanbook.app.web.ReportsSidebarHandle() }
     Scaffold(
         // The keyboard is handled once, here, for every screen inside. Each form used
         // to apply `imePadding()` itself while the Scaffold went on reserving space for a
@@ -557,7 +566,12 @@ internal fun LedgerApp(
                 adding = adding,
                 editing = adding && editSession != null,
                 help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
-                onAddEntry = if (menuAdd) ({ adding = true }) else null,
+                onAddEntry = if (menuAdd) addEntryAction else null,
+                onOpenReportsFilters = if (selected == Surface.REPORTS && !adding) {
+                    ({ reportsSidebar.toggleFilters() })
+                } else {
+                    null
+                },
                 onOpenReportsMenu = if (selected == Surface.REPORTS && !adding) {
                     ({ reportsSidebar.toggle() })
                 } else {
@@ -587,7 +601,7 @@ internal fun LedgerApp(
                     !actionScroll.readingOn &&
                     !keyboard,
             ) {
-                AddEntryButton(onClick = { adding = true })
+                AddEntryButton(onClick = addEntryAction)
             }
         },
         bottomBar = {

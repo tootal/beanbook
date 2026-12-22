@@ -372,9 +372,21 @@ val LocalReportsPage = androidx.compose.runtime.staticCompositionLocalOf<Retaine
  */
 class ReportsSidebarHandle {
     internal var onToggle: (() -> Unit)? = null
+    internal var onToggleFilters: (() -> Unit)? = null
+    internal var onOpenAddEntry: (() -> Unit)? = null
 
     fun toggle() {
         onToggle?.invoke()
+    }
+
+    fun toggleFilters() {
+        onToggleFilters?.invoke()
+    }
+
+    fun openAddEntry(): Boolean {
+        val action = onOpenAddEntry ?: return false
+        action()
+        return true
     }
 }
 
@@ -408,8 +420,20 @@ fun FavaWebView(
     // The same green and amber the journal draws movements in, so a figure keeps its colour
     // across the boundary between the app's own screens and Fava's.
     val ledger = io.github.pintofi.beanbook.app.ui.theme.BeancountTheme.ledger
-    val themeScript = androidx.compose.runtime.remember(scheme, dark, ledger) {
-        FavaTheme.script(scheme, dark, ledger)
+    val filterTitle = stringResource(R.string.reports_filters_title)
+    val filterClose = stringResource(R.string.reports_filters_close_cd)
+    val filterReset = stringResource(R.string.reports_filters_reset)
+    val filterApply = stringResource(R.string.reports_filters_apply)
+    val themeScript = androidx.compose.runtime.remember(
+        scheme,
+        dark,
+        ledger,
+        filterTitle,
+        filterClose,
+        filterReset,
+        filterApply,
+    ) {
+        FavaTheme.script(scheme, dark, ledger, filterTitle, filterClose, filterReset, filterApply)
     }
     val currentTheme = androidx.compose.runtime.rememberUpdatedState(themeScript)
 
@@ -432,17 +456,26 @@ fun FavaWebView(
     // Bumped when the page's renderer dies, which discards the WebView and builds a new one.
     val rebuilds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
-    // The top bar's Reports mark drives Fava's hidden sidebar button through this one-way
-    // script. Registered with the live WebView and cleared when that same page leaves, so a
-    // tap can never aim at a destroyed view or the previous screen's page.
+    // The native Reports bar drives Fava's hidden sidebar button and its filter panel through
+    // one-way scripts. Registered with the live WebView and cleared when that same page
+    // leaves, so a tap can never aim at a destroyed view or the previous screen's page.
     androidx.compose.runtime.DisposableEffect(webRef.value, sidebarHandle) {
         val web = webRef.value
         val handle = sidebarHandle
         if (web != null && handle != null) {
-            val action = { web.evaluateJavascript(FavaTheme.TOGGLE_SIDEBAR, null) }
-            handle.onToggle = action
+            val sidebarAction = { web.evaluateJavascript(FavaTheme.TOGGLE_SIDEBAR, null) }
+            val filtersAction = { web.evaluateJavascript(FavaTheme.TOGGLE_FILTERS, null) }
+            val addAction = { web.evaluateJavascript(FavaTheme.OPEN_ADD_TRANSACTION, null) }
+            handle.onToggle = sidebarAction
+            handle.onToggleFilters = filtersAction
+            handle.onOpenAddEntry = addAction
             onDispose {
-                if (handle.onToggle === action) handle.onToggle = null
+                if (handle.onToggle === sidebarAction) handle.onToggle = null
+                if (handle.onToggleFilters === filtersAction) handle.onToggleFilters = null
+                if (handle.onOpenAddEntry === addAction) handle.onOpenAddEntry = null
+                // The retained WebView outlives the Reports tab; close a panel it left open
+                // so returning to Reports does not land on a scrim.
+                runCatching { web.evaluateJavascript(FavaTheme.CLOSE_FILTERS, null) }
             }
         } else {
             onDispose {}
