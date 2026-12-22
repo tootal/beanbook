@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.21] - 2026-12-22
+
+### Fixed
+
+- Returning to the app around the five-minute background cutoff could let the local Fava engine stop after the app had already checked it, leaving Reports stuck on "TypeError: Failed to fetch" until the app was restarted. The engine now starts again automatically when the app comes back, and the retained report reloads for the new engine session, even if the new server reuses the same port.
+
 ## [1.0.20] - 2026-12-22
 
 ### Added

@@ -6,6 +6,7 @@ import androidx.lifecycle.LifecycleOwner
 import io.github.pintofi.beanbook.core.engine.EngineClient
 import io.github.pintofi.beanbook.core.engine.EngineStatus
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -30,10 +31,13 @@ class EngineManager(
     private val engine: EngineClient,
     private val scope: CoroutineScope,
     private val gracePeriodMillis: Long = DEFAULT_GRACE_MILLIS,
+    private val logInfo: (String, String) -> Unit = { tag, message -> Diagnostics.i(tag, message) },
+    private val logWarn: (String, String) -> Unit = { tag, message -> Diagnostics.w(tag, message) },
 ) : DefaultLifecycleObserver {
 
     val status: StateFlow<EngineStatus> = engine.status
 
+    private val stateLock = Any()
     private var shutdownJob: Job? = null
     private var currentProject: String? = null
 
@@ -50,6 +54,17 @@ class EngineManager(
     private var inForeground = false
 
     /**
+     * True from deciding to stop until [EngineClient.stop] has finished.
+     *
+     * A stop cannot be cancelled once it has begun: the port may already be closing, and
+     * cancelling the caller before it publishes Stopped leaves the app pointing the Reports
+     * WebView at a dead server while still believing it is Serving. Coming back during that
+     * window waits for the stop to finish and then starts a fresh engine.
+     */
+    @Volatile
+    private var stopping = false
+
+    /**
      * Whether something needs Reports running while the app is out of sight: sharing
      * on Wi-Fi, which other devices are reading from. While it holds, leaving the app does
      * not stop the engine, and an engine Android ends is started again.
@@ -62,7 +77,7 @@ class EngineManager(
         // was listening on ("Web page not available ... ERR_CONNECTION_REFUSED"). In front of
         // the user, a lost engine is started again; behind them, onStart does it on return.
         (engine as? io.github.pintofi.beanbook.engine.local.LocalEngineClient)?.onProcessLost = {
-            Diagnostics.w(TAG, "the engine process ended on its own")
+            logWarn(TAG, "the engine process ended on its own")
             if (inForeground || heldInBackground()) currentProject?.let { start(it) }
         }
     }
@@ -84,9 +99,9 @@ class EngineManager(
             }
             val result = engine.start(projectPath)
             if (result is EngineStatus.Failed) {
-                Diagnostics.w(TAG, "engine failed to start: ${result.message}")
+                logWarn(TAG, "engine failed to start: ${result.message}")
             } else {
-                Diagnostics.i(TAG, "engine started")
+                logInfo(TAG, "engine started")
             }
         }
     }
@@ -110,9 +125,9 @@ class EngineManager(
                 pluginDirectories()
             val result = engine.start(project)
             if (result is EngineStatus.Failed) {
-                Diagnostics.w(TAG, "engine failed to restart: ${result.message}")
+                logWarn(TAG, "engine failed to restart: ${result.message}")
             } else {
-                Diagnostics.i(TAG, "engine restarted in a new process")
+                logInfo(TAG, "engine restarted in a new process")
             }
         }
     }
@@ -129,29 +144,71 @@ class EngineManager(
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        inForeground = true
-        // Coming back to the foreground: cancel a pending shutdown, or restart if the
-        // grace period already elapsed.
-        val pending = shutdownJob
-        shutdownJob = null
-        pending?.cancel()
-        // A failure is retried too: the engine may have failed only because it was being
-        // reclaimed when it was asked for something.
-        if (status.value is EngineStatus.Stopped || status.value is EngineStatus.Failed) {
-            currentProject?.let { start(it) }
+        val restart: Boolean
+        synchronized(stateLock) {
+            inForeground = true
+            // Coming back to the foreground: cancel a pending shutdown, or restart if the
+            // grace period already elapsed. A stop that has already begun is left alone;
+            // its finally block starts a new engine after it finishes.
+            val pending = shutdownJob
+            shutdownJob = null
+            pending?.cancel()
+            // A failure is retried too: the engine may have failed only because it was being
+            // reclaimed when it was asked for something.
+            restart = !stopping && needsStart()
         }
+        if (restart) currentProject?.let { start(it) }
     }
 
     override fun onStop(owner: LifecycleOwner) {
-        inForeground = false
-        shutdownJob?.cancel()
-        if (heldInBackground()) return
-        shutdownJob = scope.launch {
-            delay(gracePeriodMillis)
-            Diagnostics.i(TAG, "grace period elapsed in the background; stopping the engine")
-            engine.stop()
+        val held = synchronized(stateLock) {
+            inForeground = false
+            shutdownJob?.cancel()
+            shutdownJob = null
+            heldInBackground()
         }
+        if (held) return
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            delay(gracePeriodMillis)
+            val shouldStop = synchronized(stateLock) {
+                if (inForeground) {
+                    false
+                } else {
+                    // From here on this is the engine's actual shutdown, not a deferral: do
+                    // not let onStart cancel it and strand the engine between states.
+                    shutdownJob = null
+                    stopping = true
+                    true
+                }
+            }
+            if (!shouldStop) return@launch
+            logInfo(TAG, "grace period elapsed in the background; stopping the engine")
+            try {
+                engine.stop()
+            } finally {
+                val restart = synchronized(stateLock) {
+                    stopping = false
+                    // onStart may have read Serving while this stop was closing the port.
+                    // Now that Stopped is published, bring the engine back without waiting
+                    // for the person to switch away and back again.
+                    inForeground && needsStart()
+                }
+                if (restart) {
+                    logInfo(TAG, "foreground returned while stopping the engine; starting it again")
+                    currentProject?.let { start(it) }
+                }
+            }
+        }
+        synchronized(stateLock) { shutdownJob = job }
+        job.start()
     }
+
+    /** Stopped and Failed are the states a foreground app can start again from. */
+    private fun needsStart(): Boolean =
+        when (status.value) {
+            is EngineStatus.Stopped, is EngineStatus.Failed -> true
+            else -> false
+        }
 
     companion object {
         private const val TAG = "EngineManager"

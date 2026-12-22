@@ -9,6 +9,7 @@ import io.github.pintofi.beanbook.core.engine.ReportPath
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -196,14 +197,19 @@ class LocalEngineClient(
     }
 
     override suspend fun stop() = lifecycleLock.withLock {
-        withContext(io) {
-            connection.withEngine { it.stopEngine() }
-                .onSuccess { Log.i(TAG, it) }
-                .onFailure { Log.w(TAG, "engine stop failed", it) }
+        withContext(NonCancellable) {
+            withContext(io) {
+                connection.withEngine { it.stopEngine() }
+                    .onSuccess { Log.i(TAG, it) }
+                    .onFailure { Log.w(TAG, "engine stop failed", it) }
+            }
+            // Publishing Stopped must not be skipped by a caller being cancelled while the
+            // server is already going down: that left the app showing a dead Reports page
+            // as if it were still Serving.
+            token = null
+            servingPath = null
+            _status.value = EngineStatus.Stopped
         }
-        token = null
-        servingPath = null
-        _status.value = EngineStatus.Stopped
     }
 
     /**

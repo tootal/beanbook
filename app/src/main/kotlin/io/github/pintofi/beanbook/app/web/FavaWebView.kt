@@ -332,6 +332,15 @@ fun clearSessionToken(origin: String) {
 class RetainedWebView {
     internal var view: WebView? = null
     internal var requested: String? = null
+
+    /**
+     * Which local engine session [requested] was loaded from.
+     *
+     * The replacement server can land on the same ephemeral port with a new session token;
+     * comparing only the URL would keep showing the old page, whose next request answers with
+     * a connection error or 401 instead of the rebuilt report.
+     */
+    internal var requestedKey: Any? = null
     internal var loaded: Boolean = false
 
     /** Where the page is now, including in-page moves. */
@@ -402,6 +411,11 @@ fun FavaWebView(
     onLoadProblem: (String) -> Unit = {},
     /** Keeps the page across leaving and returning; null for a page of its own. */
     retained: RetainedWebView? = null,
+    /**
+     * Changes whenever the server identity changes (for the local engine, its session token).
+     * A retained page reloads when this changes even if the URL, including its port, is the same.
+     */
+    reloadKey: Any? = null,
     /** Lets the native Reports bar toggle Fava's sidebar; null where the bar is absent. */
     sidebarHandle: ReportsSidebarHandle? = null,
 ) {
@@ -410,8 +424,12 @@ fun FavaWebView(
     // until it does, which read as the app having lost the screen. Nothing is injected into
     // the page and nothing about the WebView's security changes: this is a native cover over
     // a native slot, removed when Fava says it is ready.
-    var loaded by androidx.compose.runtime.saveable.rememberSaveable(url) {
-        androidx.compose.runtime.mutableStateOf(retained?.loaded == true && retained.requested == url)
+    var loaded by androidx.compose.runtime.saveable.rememberSaveable(url, reloadKey) {
+        androidx.compose.runtime.mutableStateOf(
+            retained?.loaded == true &&
+                retained.requested == url &&
+                retained.requestedKey == reloadKey,
+        )
     }
     // Recomputed when the palette changes, so switching theme re-skins the reports on their
     // next load without restarting anything.
@@ -562,6 +580,7 @@ fun FavaWebView(
                             webRef.value = null
                             retained?.view = null
                             retained?.requested = null
+                            retained?.requestedKey = null
                             retained?.loaded = false
                             loaded = false
                             (parent as? android.view.ViewGroup)?.removeView(this)
@@ -589,13 +608,18 @@ fun FavaWebView(
         },
         update = { host ->
             val view = host.getChildAt(0) as? WebView ?: return@AndroidView
-            // A retained page loads only when the app asks for a different address, never
-            // because the person moved to another report inside it.
-            val reload = if (retained != null) retained.requested != url else view.url != url
+            // A retained page loads only when the app asks for a different address or a new
+            // engine session, never because the person moved to another report inside it.
+            val reload = if (retained != null) {
+                retained.requested != url || retained.requestedKey != reloadKey
+            } else {
+                view.url != url
+            }
             // Before the load, so the first request to a new origin is already allowed.
             (view.webViewClient as? AllowlistWebViewClient)?.allowlist = allowlist
             if (reload) {
                 retained?.requested = url
+                retained?.requestedKey = reloadKey
                 retained?.loaded = false
                 retained?.landing = null
                 view.loadUrl(url)

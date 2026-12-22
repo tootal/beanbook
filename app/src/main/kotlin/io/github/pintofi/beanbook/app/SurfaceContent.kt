@@ -704,6 +704,10 @@ QuickAddScreen(
                             // The local server stopped answering: its process is gone. A new
                             // one is started instead of leaving the browser's error page up.
                             onLoadProblem = { onEngineUnreachable() },
+                            // A restarted engine always gets a new session token, even if the OS
+                            // hands it the same port; reload the retained report for that new
+                            // session instead of leaving stale "Failed to fetch" content on screen.
+                            reloadKey = token,
                             sidebarHandle = reportsSidebar,
                         )
                     }
