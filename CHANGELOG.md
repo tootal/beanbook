@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.29] - 2026-12-22
+
+### Fixed
+
+- Fixed a cold-start race where starting the engine and reading the ledger at the same time could leave the ledger stuck on "Loading..." after an update. The first Beancount import is now serialised, and a failed ledger read retries automatically once the engine is serving.
+
 ## [1.0.28] - 2026-12-22
 
 ### Changed

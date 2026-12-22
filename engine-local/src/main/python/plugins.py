@@ -24,10 +24,34 @@ import importlib.util
 import io
 import os
 import sys
+import threading
 import time
 import traceback
 from contextlib import contextmanager, redirect_stderr, redirect_stdout, suppress
 from pathlib import Path
+
+# Starting Fava and reading the ledger both import Beancount, and on a cold engine their
+# Binder calls arrive together (`MainActivity.openProject` fires `engineManager.start` and
+# `ledgerState.load` without waiting for one another). Beancount's core modules import in a
+# cycle, which one thread resolves but two first imports can see half-built — observed on
+# device as `cannot import name 'Currency' from partially initialized module
+# 'beancount.core.data'`. Import `beancount.loader` once under this lock before either path
+# continues; the loads after it still run in parallel.
+_BEANCOUNT_IMPORT_LOCK = threading.RLock()
+_BEANCOUNT_PRELOADED = False
+
+
+def preload_beancount() -> None:
+    """Imports Beancount's module graph once, safely against a concurrent first import."""
+    global _BEANCOUNT_PRELOADED
+    if _BEANCOUNT_PRELOADED:
+        return
+    with _BEANCOUNT_IMPORT_LOCK:
+        if _BEANCOUNT_PRELOADED:
+            return
+        import beancount.loader  # noqa: F401 - imported for its side effect on sys.modules
+        _BEANCOUNT_PRELOADED = True
+
 
 # Top-level packages that are the bridge, or a way to it.
 BRIDGE_MODULES = ("java", "javax", "jnius", "android", "com.chaquo.python", "chaquopy")

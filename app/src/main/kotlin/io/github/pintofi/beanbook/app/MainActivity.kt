@@ -513,6 +513,7 @@ class MainActivity : ComponentActivity() {
                     val engineStatus by app.engineManager.status.collectAsStateWithLifecycle()
                     val ledger by app.ledgerState.snapshot.collectAsStateWithLifecycle()
                     val ledgerLoading by app.ledgerState.loading.collectAsStateWithLifecycle()
+                    val ledgerFailure by app.ledgerState.failure.collectAsStateWithLifecycle()
                     val projects by app.projectsState.projects.collectAsStateWithLifecycle()
                     val trashedProjects by app.projectsState.trash.collectAsStateWithLifecycle()
                     val addingLedger by app.projectsState.onboarding.collectAsStateWithLifecycle()
@@ -559,6 +560,29 @@ class MainActivity : ComponentActivity() {
                     // It used to wait behind a "Restart needed" card.
                     androidx.compose.runtime.LaunchedEffect(restartNeeded, activeId) {
                         if (restartNeeded && activeId != null) restartEngine(app, activeId)
+                    }
+                    // A cold start can fail the very first read while the engine is still
+                    // coming up, and the engine then retries itself on lifecycle. Without this
+                    // the failed read stayed failed and the top bar said "Loading..." forever.
+                    // Try once more for each distinct failure as soon as the engine is serving.
+                    var retriedLedgerFailure by androidx.compose.runtime.remember(activeId) {
+                        androidx.compose.runtime.mutableStateOf<String?>(null)
+                    }
+                    androidx.compose.runtime.LaunchedEffect(
+                        engineStatus, ledger, ledgerLoading, ledgerFailure, activeId,
+                    ) {
+                        val failure = ledgerFailure
+                        if (
+                            activeId != null &&
+                            ledger == null &&
+                            !ledgerLoading &&
+                            engineStatus is io.github.pintofi.beanbook.core.engine.EngineStatus.Serving &&
+                            failure != null &&
+                            failure != retriedLedgerFailure
+                        ) {
+                            retriedLedgerFailure = failure
+                            app.ledgerState.reload()
+                        }
                     }
                     FollowDiskChanges(app, activeId)
                     FollowReminders(app, activeId)

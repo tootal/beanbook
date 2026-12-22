@@ -19,6 +19,13 @@ import time as time_module
 from pathlib import Path
 from typing import Any
 
+import plugins
+
+# The engine can start Fava on one Binder thread while this module is first imported on
+# another. Both paths import Beancount, so serialise that first import before either one
+# continues (see plugins.preload_beancount).
+plugins.preload_beancount()
+
 
 def _decimal_str(value: Any) -> str | None:
     """Amounts cross the boundary as strings, never as floats (invariant 1)."""

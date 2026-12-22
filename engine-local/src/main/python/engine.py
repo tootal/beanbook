@@ -23,6 +23,12 @@ import time
 from http.cookies import SimpleCookie
 from pathlib import Path
 
+import plugins
+
+# Fava imports Beancount when this module starts serving. Preload it through the shared lock
+# so a simultaneous ledger read cannot race the same first import in its own thread.
+plugins.preload_beancount()
+
 TOKEN_COOKIE = "bca_token"
 
 _server = None
