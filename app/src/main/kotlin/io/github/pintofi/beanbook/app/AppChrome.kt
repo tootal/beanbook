@@ -39,11 +39,13 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -148,6 +150,8 @@ internal fun LedgerTopBar(
      * and on Home it opens the shared ledger filters sheet. Null on every other surface.
      */
     onOpenFilters: (() -> Unit)? = null,
+    /** Adds the ledger sync row to the + menu when GitHub sync is configured. */
+    githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi? = null,
 ) {
     androidx.compose.material3.TopAppBar(
         // The band: a tint one step off the paper, so the chrome reads as a strip laid over
@@ -308,7 +312,9 @@ internal fun LedgerTopBar(
                     Icon(Icons.Filled.FilterList, contentDescription = null)
                 }
             }
-            if (help != null || onAddEntry != null) TopBarMenuAction(help, onAddEntry)
+            if (help != null || onAddEntry != null || githubSync?.state?.isConfigured == true) {
+                TopBarMenuAction(help, onAddEntry, githubSync)
+            }
         },
     )
 }
@@ -366,12 +372,20 @@ private fun LedgerTitleBlock(
     }
 }
 
+private enum class TopBarMenuTrailing { NONE, PROGRESS, DONE }
+
 /** One row in the + menu: white glyph and label on the dark card. */
 private data class TopBarMenuItem(
     val title: String,
     val icon: ImageVector,
     /** Spoken label that adds context the visible title alone lacks; null reads the title. */
     val description: String? = null,
+    /** Optional second line, used by the sync row to show its current status. */
+    val subtitle: String? = null,
+    /** Optional compact pill at the end of the row, such as Sync or Retry. */
+    val trailingLabel: String? = null,
+    val trailing: TopBarMenuTrailing = TopBarMenuTrailing.NONE,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -386,15 +400,72 @@ private data class TopBarMenuItem(
 private fun TopBarMenuAction(
     help: io.github.pintofi.beanbook.app.about.HelpLink?,
     onAddEntry: (() -> Unit)?,
+    githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi?,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val moreDescription = stringResource(R.string.nav_more_options_cd)
     val newEntryLabel = stringResource(R.string.new_entry)
+    val syncLabel = stringResource(R.string.gh_sync_menu_title)
     val helpLabel = stringResource(R.string.help)
     val helpDescription = help?.let { stringResource(R.string.help_for, it.topic) }
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.roundToPx() }
+
+    val syncState = githubSync?.state?.takeIf { it.isConfigured }
+    val syncConfigured = syncState != null
+    val syncStatus = if (syncState != null) topBarSyncStatus(syncState) else null
+    val syncAction = if (syncState != null) topBarSyncAction(syncState) else TopBarSyncAction.NONE
+    val syncSubtitle: String? = when (syncStatus) {
+        null -> null
+        TopBarSyncStatus.SYNCING -> syncState?.progressText ?: stringResource(R.string.gh_sync_syncing)
+        TopBarSyncStatus.FAILED -> stringResource(R.string.gh_sync_menu_failed, syncState?.error.orEmpty())
+        TopBarSyncStatus.CHECKING -> stringResource(R.string.gh_sync_menu_checking)
+        TopBarSyncStatus.NOT_SYNCED -> stringResource(R.string.gh_sync_menu_not_synced)
+        TopBarSyncStatus.BEHIND -> stringResource(R.string.gh_sync_menu_update_available)
+        TopBarSyncStatus.UP_TO_DATE -> stringResource(R.string.gh_sync_menu_up_to_date)
+        TopBarSyncStatus.CHECK_FAILED ->
+            stringResource(R.string.gh_sync_menu_check_failed, syncState?.statusError.orEmpty())
+        TopBarSyncStatus.UNKNOWN -> stringResource(R.string.gh_sync_menu_status_unknown)
+    }
+    val syncActionLabel: String? = when {
+        syncAction == TopBarSyncAction.SYNC -> stringResource(R.string.gh_sync_menu_sync_action)
+        syncAction == TopBarSyncAction.REFRESH && syncStatus == TopBarSyncStatus.UNKNOWN ->
+            stringResource(R.string.gh_sync_menu_check_action)
+        syncAction == TopBarSyncAction.REFRESH -> stringResource(R.string.gh_sync_menu_retry_action)
+        else -> null
+    }
+    val syncDescription = if (syncSubtitle != null) {
+        stringResource(R.string.gh_sync_menu_description, syncSubtitle)
+    } else {
+        null
+    }
+    val syncTrailing = when (syncStatus) {
+        TopBarSyncStatus.SYNCING, TopBarSyncStatus.CHECKING -> TopBarMenuTrailing.PROGRESS
+        TopBarSyncStatus.UP_TO_DATE -> TopBarMenuTrailing.DONE
+        else -> TopBarMenuTrailing.NONE
+    }
+
+    // Opening the menu asks GitHub for the branch head so the row can say whether the cloud
+    // moved; the controller ignores this while a sync or another check is already running.
+    androidx.compose.runtime.LaunchedEffect(open, syncConfigured) {
+        if (open && syncConfigured && githubSync != null) githubSync.onRefreshStatus()
+    }
+    // Keep the menu open while a sync runs so progress stays visible, and close it once the
+    // sync succeeds. A failure keeps the row on screen with its retry action.
+    var syncStartedWhileOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(open, syncState?.running, syncState?.error) {
+        val running = syncState?.running == true
+        when {
+            !open -> syncStartedWhileOpen = false
+            running -> syncStartedWhileOpen = true
+            syncStartedWhileOpen && syncState?.error == null -> {
+                syncStartedWhileOpen = false
+                open = false
+            }
+        }
+    }
+
     val items = buildList {
         onAddEntry?.let { action ->
             add(
@@ -404,6 +475,29 @@ private fun TopBarMenuAction(
                     onClick = {
                         open = false
                         action()
+                    },
+                ),
+            )
+        }
+        if (githubSync != null && syncState != null && syncSubtitle != null) {
+            add(
+                TopBarMenuItem(
+                    title = syncLabel,
+                    icon = Icons.Filled.Sync,
+                    description = syncDescription,
+                    subtitle = syncSubtitle,
+                    trailingLabel = syncActionLabel,
+                    trailing = syncTrailing,
+                    enabled = syncAction != TopBarSyncAction.NONE,
+                    onClick = {
+                        when (syncAction) {
+                            TopBarSyncAction.SYNC -> {
+                                syncStartedWhileOpen = true
+                                githubSync.onSyncNow(syncState.config)
+                            }
+                            TopBarSyncAction.REFRESH -> githubSync.onRefreshStatus()
+                            TopBarSyncAction.NONE -> Unit
+                        }
                     },
                 ),
             )
@@ -483,6 +577,7 @@ private fun TopBarMenu(
     val container = MaterialTheme.colorScheme.inverseSurface
     val content = MaterialTheme.colorScheme.inverseOnSurface
     val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+    val menuWidth = if (items.any { it.subtitle != null }) 236.dp else 136.dp
     androidx.compose.foundation.layout.Column(
         horizontalAlignment = if (ltr) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start,
     ) {
@@ -509,12 +604,10 @@ private fun TopBarMenu(
             shadowElevation = 6.dp,
         ) {
             androidx.compose.foundation.layout.Column(
-                // Size the card to the widest row instead of letting the dividers fill the
-                // popup window. A fillMaxWidth divider inside a wrap-content Column took the
-                // whole screen width and turned the menu into a full-width sheet.
-                modifier = Modifier.width(androidx.compose.foundation.layout.IntrinsicSize.Max),
+                // A fixed card width keeps the menu compact while giving the sync row room
+                // for its two-line status; without a sync row the menu stays its old width.
+                modifier = Modifier.width(menuWidth),
             ) {
-                androidx.compose.foundation.layout.Spacer(Modifier.width(136.dp))
                 items.forEachIndexed { index, item ->
                     if (index > 0) {
                         androidx.compose.material3.HorizontalDivider(
@@ -526,9 +619,9 @@ private fun TopBarMenu(
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable(role = Role.Button, onClick = item.onClick)
-                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .heightIn(min = if (item.subtitle != null) 64.dp else 48.dp)
+                            .clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
+                            .padding(horizontal = 18.dp, vertical = if (item.subtitle != null) 9.dp else 10.dp)
                             .semantics(mergeDescendants = true) {
                                 item.description?.let { contentDescription = it }
                             },
@@ -540,12 +633,62 @@ private fun TopBarMenu(
                             modifier = Modifier.width(22.dp).height(22.dp),
                         )
                         androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
-                        Text(
-                            item.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = content,
-                            maxLines = 1,
-                        )
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                item.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = content,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            item.subtitle?.let { subtitle ->
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = content.copy(alpha = 0.68f),
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                        when (item.trailing) {
+                            TopBarMenuTrailing.PROGRESS -> {
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.width(16.dp).height(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = content,
+                                )
+                            }
+                            TopBarMenuTrailing.DONE -> {
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = content.copy(alpha = 0.72f),
+                                    modifier = Modifier.width(18.dp).height(18.dp),
+                                )
+                            }
+                            TopBarMenuTrailing.NONE -> item.trailingLabel?.let { label ->
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    color = content,
+                                    contentColor = container,
+                                    shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
+                                ) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

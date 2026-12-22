@@ -562,6 +562,10 @@ internal fun LedgerApp(
         // twice. The offer waits in the controller and shows when the form closes.
         snackbarHost = { if (!adding) UndoBar() },
         topBar = {
+            val barHelp = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding)
+            // The sync row lives inside the existing + menu, so only hand it the controller
+            // on screens that already show that menu (never on the entry form or More subpages).
+            val barSync = githubSync.takeIf { !adding && (menuAdd || barHelp != null) }
             LedgerTopBar(
                 projectName = projects.firstOrNull { it.id == activeProjectId }?.title
                     ?: ledger?.title
@@ -571,7 +575,8 @@ internal fun LedgerApp(
                 sectionTitle = if (selected == Surface.MORE) moreSection?.let { stringResource(it.labelRes) } else null,
                 adding = adding,
                 editing = adding && editSession != null,
-                help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
+                help = barHelp,
+                githubSync = barSync,
                 onAddEntry = if (menuAdd) addEntryAction else null,
                 onOpenFilters = when {
                     selected == Surface.REPORTS && !adding -> ({ reportsSidebar.toggleFilters() })
