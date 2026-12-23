@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.30] - 2026-12-23
+
+### Changed
+
+- The personal-edition APK no longer bundles OpenCV's native library, saving about 11.58 MB. Document scanning still supports plain camera capture, manual crop and PDF export; automatic edge detection, auto-crop and scan styles are hidden until OpenCV is restored with the `beanbook.openCv=true` build switch.
+
 ## [1.0.29] - 2026-12-22
 
 ### Fixed

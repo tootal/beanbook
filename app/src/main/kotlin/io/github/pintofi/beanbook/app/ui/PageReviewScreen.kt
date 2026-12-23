@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.documents.PageReviewActions
+import io.github.pintofi.beanbook.scanner.Scanner
 import io.github.pintofi.beanbook.core.domain.CapturedPages
 import io.github.pintofi.beanbook.core.domain.PageEdit
 import io.github.pintofi.beanbook.core.domain.UndoOffer
@@ -314,15 +315,17 @@ private fun ReviewBody(
     onAddPage: (() -> Unit)?,
 ) {
     val controls: @Composable () -> Unit = {
-        StyleSection(
-            shown = shown,
-            pages = pages,
-            onRestyle = { onEdit(PageEdit.Restyle(shown, it), null) },
-            onRestyleAll = {
-                val style = pages.pages[shown].style
-                onEdit(PageEdit.RestyleAll(style), Strings.get(R.string.review_every_page_style, style.label()))
-            },
-        )
+        if (Scanner.available) {
+            StyleSection(
+                shown = shown,
+                pages = pages,
+                onRestyle = { onEdit(PageEdit.Restyle(shown, it), null) },
+                onRestyleAll = {
+                    val style = pages.pages[shown].style
+                    onEdit(PageEdit.RestyleAll(style), Strings.get(R.string.review_every_page_style, style.label()))
+                },
+            )
+        }
         PageTools(
             shown = shown,
             onTurn = { onEdit(PageEdit.Rotate(shown, it), null) },

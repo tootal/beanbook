@@ -12,6 +12,11 @@ plugins {
 // the normal three-APK matrix back (docs/personal-builds.md).
 val arm64Only = providers.gradleProperty("beanbook.arm64Only").orNull?.toBoolean() ?: false
 
+// Personal branch: leave the OpenCV native library out of the package. Its Java wrapper stays
+// on the classpath, so the scanner's existing "OpenCV unavailable" fallback takes over (plain
+// camera, manual crop, original-photo pages) and turning this back to true only needs a rebuild.
+val openCv = providers.gradleProperty("beanbook.openCv").orNull?.toBoolean() ?: true
+
 // Stage the golden corpus so it lands at assets/corpus/... in the test APK.
 val copyCorpusToAssets = tasks.register<Copy>("copyCorpusToAssets") {
     from(rootProject.layout.projectDirectory.dir("corpus"))
@@ -121,8 +126,8 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 30
-        versionName = "1.0.29"
+        versionCode = 31
+        versionName = "1.0.30"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // AGP rejects ndk abiFilters alongside per-ABI splits that have no universal APK, and
@@ -180,6 +185,12 @@ android {
             // them at install time costs nothing at runtime and removes ~28 MB from the
             // download. App Bundles keep the default (Play does its own optimisation).
             useLegacyPackaging = !bundling
+            if (!openCv) {
+                // OpenCV's arm64 library is 31.19 MB raw / 11.58 MB compressed. The scanner
+                // handles a missing native library at runtime, so excluding just the .so keeps
+                // the whole feature code in place for an easy restore (docs/personal-builds.md).
+                excludes += "**/libopencv_java*.so"
+            }
         }
     }
 

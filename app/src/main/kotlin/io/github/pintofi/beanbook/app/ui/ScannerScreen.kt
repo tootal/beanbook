@@ -716,21 +716,23 @@ fun ScannerScreen(
                     tint = if (aimed) Color(0xFF80D5D4) else Color.White,
                 )
                 }
-                IconButton(
-                    onClick = { autoCrop = !autoCrop },
-                    modifier = Modifier.semantics {
-                        contentDescription = if (autoCrop) {
-                            Strings.get(R.string.scanner_crop_auto_on_cd)
-                        } else {
-                            Strings.get(R.string.scanner_keep_whole_on_cd)
-                        }
-                    },
-                ) {
-                    Icon(
-                        if (autoCrop) Icons.Filled.Crop else Icons.Filled.CropFree,
-                        contentDescription = null,
-                        tint = if (autoCrop) Color(0xFF80D5D4) else Color.White,
-                    )
+                if (Scanner.available) {
+                    IconButton(
+                        onClick = { autoCrop = !autoCrop },
+                        modifier = Modifier.semantics {
+                            contentDescription = if (autoCrop) {
+                                Strings.get(R.string.scanner_crop_auto_on_cd)
+                            } else {
+                                Strings.get(R.string.scanner_keep_whole_on_cd)
+                            }
+                        },
+                    ) {
+                        Icon(
+                            if (autoCrop) Icons.Filled.Crop else Icons.Filled.CropFree,
+                            contentDescription = null,
+                            tint = if (autoCrop) Color(0xFF80D5D4) else Color.White,
+                        )
+                    }
                 }
                 if (photoSizes.isNotEmpty()) Box {
                     IconButton(
@@ -765,7 +767,7 @@ fun ScannerScreen(
 
             // What a new page is turned into: the scanner's own choice from the page (the default), or
             // one of the four. Hidden while retaking, where the page keeps its style.
-            if (target is ScanTarget.Append) {
+            if (target is ScanTarget.Append && Scanner.available) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
