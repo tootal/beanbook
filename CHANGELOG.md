@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.44] - 2026-12-23
+
+### Fixed
+
+- Dashboard switches made while a full page load is still in flight are now queued instead of evaluating `navigateInPage` against the outgoing document, preventing failed fetches, stray root reloads, and pages whose header and body disagree.
+- Custom bottom tab lists no longer fall back to the bare ledger root when the selected tab's report path is briefly empty during recomposition.
+- Dashboard subpages such as 支出 → 旅游 now render the split breadcrumb title immediately instead of showing the combined raw name ("支出旅游") while the sub-tab navigation panel is still loading.
+
+### Added
+
+- Engine startup now logs the Python `fava_app_ms` and `total_ms` breakdown so cold-start time can be attributed further.
+
 ## [1.0.43] - 2026-12-23
 
 ### Fixed

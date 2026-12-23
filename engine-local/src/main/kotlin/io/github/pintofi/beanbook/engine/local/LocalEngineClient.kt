@@ -286,6 +286,11 @@ class LocalEngineClient(
             .toMap()
         val port = fields["port"]?.toIntOrNull()
             ?: return EngineStatus.Failed("engine did not report a port", recoverable = true)
+        Log.i(
+            TAG,
+            "engine start fava_app_ms=${fields["fava_app_ms"] ?: "?"} " +
+                "total_ms=${fields["total_ms"] ?: "?"} wall_ms=$wallMillis",
+        )
         val slug = fields["slug"]
             ?: return EngineStatus.Failed("engine did not report a ledger slug", recoverable = true)
         return EngineStatus.Serving(

@@ -673,7 +673,21 @@ QuickAddScreen(
                                 extensionHealth,
                             ),
                         ).path
-                    var reportPath by remember(openingPath) { mutableStateOf(openingPath) }
+                    // A custom tab list has no ledger-default report to fall back to. If a
+                    // transient recomposition drops the selected tab's path, keep the last
+                    // dashboard instead of requesting the bare ledger root (which would load
+                    // a second document and race the next dashboard switch).
+                    val hasBuiltInReports = navigation.tabs.any {
+                        it.builtin == io.github.pintofi.beanbook.app.Surface.REPORTS
+                    }
+                    var lastReportPath by remember { mutableStateOf(openingPath) }
+                    if (openingPath.isNotBlank()) lastReportPath = openingPath
+                    val stableOpeningPath = if (!openingPath.isNotBlank() && !hasBuiltInReports) {
+                        lastReportPath
+                    } else {
+                        openingPath
+                    }
+                    var reportPath by remember(stableOpeningPath) { mutableStateOf(stableOpeningPath) }
                     val catalogue = plugins.packages.catalogue
                     val pluginCatalogue = io.github.pintofi.beanbook.core.data.PluginCatalogue(catalogue.entries)
                     val targetPage = reportPath.trim().ifBlank { ledger?.defaultPage.orEmpty().trim() }

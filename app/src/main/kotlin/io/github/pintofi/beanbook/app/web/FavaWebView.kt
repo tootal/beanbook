@@ -607,9 +607,35 @@ fun FavaWebView(
         val page = retained
         // A dashboard switch made while an earlier document was still finishing must not be
         // overwritten by the older document's landing URL.
-        val pendingSwitch = page?.requested?.takeIf {
-            it != at && DashboardNavigation.canSwitchInPage(at, it)
+        val pending = page?.requested?.takeIf {
+            it != at && page.requestedKey == reloadKey
         }
+        val pendingSwitch = pending?.takeIf {
+            DashboardNavigation.canSwitchInPage(at, it)
+        }
+        val pendingFull = pending?.takeIf {
+            pendingSwitch == null && page?.view != null
+        }
+        if (pendingFull != null) {
+            // The previous document finished after the user already asked for another one
+            // that cannot be reached from it (for example a dashboard requested while the
+            // bare ledger root was loading). Start that document now instead of leaving the
+            // old page marked as the new one.
+            navigationEpoch.incrementAndGet()
+            traceStartedAt.set(SystemClock.elapsedRealtime())
+            tracePage.set(timingPageLabel(pendingFull))
+            traceLoadedAt.set(0L)
+            documentLoading = true
+            page?.loaded = false
+            page?.landing = null
+            loaded = false
+            pageUrl = pendingFull
+            Diagnostics.i(
+                TIMING_TAG,
+                "request full ${timingPageLabel(pendingFull)} reason=superseded from=${timingPageLabel(at)}",
+            )
+            page?.view?.loadUrl(pendingFull)
+        } else {
         val shown = pendingSwitch ?: at
         // An extension page is only its empty mount node until Fava's module has built it.
         // Keep the full cover over it until the probe below has seen its content, instead of
@@ -628,6 +654,36 @@ fun FavaWebView(
             if (!it.loaded || it.landing == null) it.landing = shown
             it.loaded = !extension
             it.currentUrl = shown
+        }
+        if (pendingSwitch != null) {
+            val view = page?.view
+            if (view != null) {
+                Diagnostics.i(
+                    TIMING_TAG,
+                    "pending in-page ${timingPageLabel(pendingSwitch)}",
+                )
+                view.evaluateJavascript(FavaTheme.navigateInPage(pendingSwitch)) { answer ->
+                    if (answer != "true" && page.requested == pendingSwitch &&
+                        page.requestedKey == reloadKey && page.view === view
+                    ) {
+                        navigationEpoch.incrementAndGet()
+                        traceStartedAt.set(SystemClock.elapsedRealtime())
+                        tracePage.set(timingPageLabel(pendingSwitch))
+                        traceLoadedAt.set(0L)
+                        documentLoading = true
+                        page.loaded = false
+                        page.landing = null
+                        loaded = false
+                        pageUrl = pendingSwitch
+                        Diagnostics.w(
+                            TIMING_TAG,
+                            "pending in-page failed, full load ${timingPageLabel(pendingSwitch)}",
+                        )
+                        view.loadUrl(pendingSwitch)
+                    }
+                }
+            }
+        }
         }
     }.value
 
@@ -760,8 +816,20 @@ fun FavaWebView(
                     ?: page?.currentUrl ?: page?.requested ?: view.url
                 val inPage = page != null &&
                     !sessionChanged &&
+                    !documentLoading &&
                     DashboardNavigation.canSwitchInPage(currentPage, url)
-                if (inPage) {
+                if (page != null && !sessionChanged && documentLoading) {
+                    // A full document load is still in flight. Evaluating navigateInPage now
+                    // would run against the outgoing document and get wiped when the load
+                    // commits; queue the target and let onLoaded continue from the new page.
+                    page.requested = url
+                    page.requestedKey = reloadKey
+                    pageUrl = url
+                    Diagnostics.i(
+                        TIMING_TAG,
+                        "request queued ${timingPageLabel(url)} while loading ${timingPageLabel(currentPage)}",
+                    )
+                } else if (inPage) {
                     // Same fava-dashboards document: update its router in the page instead of
                     // reloading the WebView, so the compiled dashboard config is kept.
                     page.requested = url
