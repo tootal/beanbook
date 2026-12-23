@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.58] - 2026-12-24
+
+### Fixed
+
+- Restored Chaquopy's required native libraries (`libcrypto_*`, `libssl_*` and `libsqlite3_*`) and Python's `_sqlite3` extension: `AndroidPlatform.loadNativeLibs()` always loads those libraries before Python starts, so removing them made the engine die with `UnsatisfiedLinkError` before a ledger could open.
+- Kept Python's bundled OpenSSL/CA bundle and removed the unsafe Python-SSL pruning switch so builds cannot drop those mandatory libraries again.
+
 ## [1.0.57] - 2026-12-24
 
 ### Changed

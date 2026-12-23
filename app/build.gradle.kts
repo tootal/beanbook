@@ -25,10 +25,6 @@ val arm64Only = providers.gradleProperty("beanbook.arm64Only").orNull?.toBoolean
 // camera, manual crop, original-photo pages) and turning this back to true only needs a rebuild.
 val openCv = providers.gradleProperty("beanbook.openCv").orNull?.toBoolean() ?: true
 
-// Personal branch: leave Python's bundled OpenSSL and CA bundle out of the APK (~2.2 MB).
-// Kotlin/Android networking uses system BoringSSL; set to true to restore Python HTTPS.
-val pythonSsl = providers.gradleProperty("beanbook.pythonSsl").orNull?.toBoolean() ?: true
-
 // Personal branch: swap the built-in CameraX scanner for system camera/gallery pickers.
 // Original CameraX sources stay intact under app/src/cameraX/.
 val cameraX = providers.gradleProperty("beanbook.cameraX").orNull?.toBoolean() ?: true
@@ -142,8 +138,8 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 58
-        versionName = "1.0.57"
+        versionCode = 59
+        versionName = "1.0.58"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // AGP rejects ndk abiFilters alongside per-ABI splits that have no universal APK, and
@@ -212,17 +208,10 @@ android {
                 // the whole feature code in place for an easy restore (docs/personal-builds.md).
                 excludes += "**/libopencv_java*.so"
             }
-            if (arm64Only) {
-                // Neither engine-local nor Fava/beancount/beanquery uses Python's sqlite3 module.
-                excludes += "**/libsqlite3_python.so"
-                excludes += "**/libsqlite3_chaquopy.so"
-            }
-            if (!pythonSsl) {
-                excludes += "**/libcrypto_python.so"
-                excludes += "**/libcrypto_chaquopy.so"
-                excludes += "**/libssl_python.so"
-                excludes += "**/libssl_chaquopy.so"
-            }
+            // Chaquopy's AndroidPlatform.loadNativeLibs() unconditionally loads
+            // libcrypto_chaquopy/python, libssl_chaquopy/python and
+            // libsqlite3_chaquopy/python before Python starts. Never exclude them: the engine
+            // process dies with UnsatisfiedLinkError (e.g. libcrypto_chaquopy.so) otherwise.
         }
     }
 
@@ -476,11 +465,9 @@ val keptStdlibEncodings = setOf(
     "zlib_codec.pyc", "bz2_codec.pyc",
 )
 val prunedStdlibArm64Prefixes = listOf(
-    "_codecs_jp", "_codecs_kr", "_codecs_hk", "_sqlite3",
+    "_codecs_jp", "_codecs_kr", "_codecs_hk",
 )
-val prunedStdlibArm64SslPrefixes = listOf("_ssl", "_hashlib")
-
-fun shouldKeepImyEntry(imyName: String, entryName: String, keepPythonSsl: Boolean): Boolean = when (imyName) {
+fun shouldKeepImyEntry(imyName: String, entryName: String): Boolean = when (imyName) {
     "stdlib-common.imy" -> when {
         prunedStdlibCommonPrefixes.any { entryName.startsWith(it) } -> false
         entryName in prunedStdlibCommonExact -> false
@@ -490,9 +477,7 @@ fun shouldKeepImyEntry(imyName: String, entryName: String, keepPythonSsl: Boolea
         }
         else -> true
     }
-    "stdlib-arm64-v8a.imy" ->
-        prunedStdlibArm64Prefixes.none { entryName.startsWith(it) } &&
-            (keepPythonSsl || prunedStdlibArm64SslPrefixes.none { entryName.startsWith(it) })
+    "stdlib-arm64-v8a.imy" -> prunedStdlibArm64Prefixes.none { entryName.startsWith(it) }
     else -> true
 }
 
@@ -509,7 +494,7 @@ fun sha1Hex(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-fun recompressAndPruneImy(imyFile: File, keepPythonSsl: Boolean) {
+fun recompressAndPruneImy(imyFile: File) {
     val tmpFile = File.createTempFile(imyFile.name, ".tmp", imyFile.parentFile)
     try {
         ZipFile(imyFile).use { src ->
@@ -517,7 +502,7 @@ fun recompressAndPruneImy(imyFile: File, keepPythonSsl: Boolean) {
             ZipOutputStream(tmpFile.outputStream().buffered()).use { dst ->
                 dst.setLevel(Deflater.BEST_COMPRESSION)
                 entries.forEach { entry ->
-                    if (!shouldKeepImyEntry(imyFile.name, entry.name, keepPythonSsl)) return@forEach
+                    if (!shouldKeepImyEntry(imyFile.name, entry.name)) return@forEach
                     val newEntry = ZipEntry(entry.name)
                     newEntry.time = 0L
                     dst.putNextEntry(newEntry)
@@ -549,8 +534,7 @@ fun recompressAndPruneImy(imyFile: File, keepPythonSsl: Boolean) {
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    inputs.property("personalImyTrimVersion", if (arm64Only) "4" else "0")
-    inputs.property("personalPythonSsl", pythonSsl.toString())
+    inputs.property("personalImyTrimVersion", if (arm64Only) "6" else "0")
     doLast {
         fileTree(layout.buildDirectory.dir("intermediates/assets"))
             .matching { include("**/chaquopy/build.json") }
@@ -566,16 +550,11 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
                     chaquopyDir.listFiles { f -> f.isFile && f.extension == "imy" }
                         ?.sortedBy { it.name }
                         ?.forEach { imyFile ->
-                            recompressAndPruneImy(imyFile, pythonSsl)
+                            recompressAndPruneImy(imyFile)
                             if (assetsMap != null && assetsMap.containsKey(imyFile.name)) {
                                 assetsMap[imyFile.name] = sha1Hex(imyFile)
                             }
                         }
-                }
-                if (!pythonSsl) {
-                    val cacert = File(chaquopyDir, "cacert.pem")
-                    if (cacert.isFile) cacert.delete()
-                    assetsMap?.remove("cacert.pem")
                 }
                 if (assetsMap != null) {
                     parsed["assets"] = assetsMap

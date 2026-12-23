@@ -2,6 +2,13 @@
 
 本文件是 `CHANGELOG.md` 的中文翻译，章节标题保留英文以便应用识别；版本号、日期、分组和条目数与英文版保持一一对应。
 
+## [1.0.58] - 2026-12-24
+
+### Fixed
+
+- 恢复 Chaquopy 必需的原生库（`libcrypto_*`、`libssl_*` 和 `libsqlite3_*`）以及 Python 的 `_sqlite3` 扩展：`AndroidPlatform.loadNativeLibs()` 会在 Python 启动前无条件加载这些原生库，裁掉后引擎进程直接以 `UnsatisfiedLinkError` 退出，账本无法打开。
+- 保留 Python 随附的 OpenSSL/CA 证书包，并移除不安全的 Python SSL 裁剪开关，避免后续构建再次误删这些必需库。
+
 ## [1.0.57] - 2026-12-24
 
 ### Changed
