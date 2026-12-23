@@ -2,11 +2,12 @@ package io.github.pintofi.beanbook.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,10 +23,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,25 +40,40 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.Surface as AppSurface
+import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
+import kotlin.math.roundToInt
 
 /**
  * Configures the ledger's bottom navigation.
@@ -84,41 +104,125 @@ fun BottomTabsScreen(
     var pickingDefaultReport by remember { mutableStateOf(false) }
     var confirmingReset by remember { mutableStateOf(false) }
 
+    // The dragged order is kept locally until drop, so a half-finished gesture never reaches
+    // storage (and a cancelled gesture snaps straight back to what was saved).
+    val haptics = LocalHapticFeedback.current
+    val rowHeights = remember { mutableMapOf<String, Float>() }
+    var dragPreview by remember { mutableStateOf<List<BottomTab>?>(null) }
+    var dragTabId by remember { mutableStateOf<String?>(null) }
+    var dragStartIndex by remember { mutableIntStateOf(-1) }
+    var dragTargetIndex by remember { mutableIntStateOf(-1) }
+    var dragTotalY by remember { mutableFloatStateOf(0f) }
+    var dragRowHeight by remember { mutableFloatStateOf(0f) }
+    val displayed = dragPreview ?: current
+
+    fun beginDrag(tab: BottomTab) {
+        if (dragTabId != null || tab.builtin == AppSurface.MORE) return
+        val start = current.indexOfFirst { it.id == tab.id }
+        if (start < 0) return
+        dragTabId = tab.id
+        dragStartIndex = start
+        dragTargetIndex = start
+        dragTotalY = 0f
+        dragRowHeight = rowHeights[tab.id]?.takeIf { it > 0f } ?: 1f
+        dragPreview = current
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    fun dragBy(tabId: String, deltaY: Float) {
+        if (dragTabId != tabId) return
+        val lastMovable = current.indexOfLast { it.builtin != AppSurface.MORE }
+        val minY = -dragStartIndex * dragRowHeight
+        val maxY = (lastMovable - dragStartIndex) * dragRowHeight
+        dragTotalY = (dragTotalY + deltaY).coerceIn(minY, maxY)
+        val shift = if (dragRowHeight > 0f) (dragTotalY / dragRowHeight).roundToInt() else 0
+        val target = (dragStartIndex + shift).coerceIn(0, lastMovable)
+        if (target != dragTargetIndex) {
+            dragTargetIndex = target
+            dragPreview = BottomTabs.moveTo(current, tabId, target)
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    fun finishDrag(commit: Boolean) {
+        val preview = dragPreview
+        if (commit && preview != null && preview != current) onTabsChange(preview)
+        dragTabId = null
+        dragPreview = null
+        dragStartIndex = -1
+        dragTargetIndex = -1
+        dragTotalY = 0f
+        dragRowHeight = 0f
+    }
+
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
         FolioPage(modifier = Modifier.readableMeasureCentred()) {
             FolioHeading(stringResource(R.string.bottom_tabs_shown))
-            FolioGroup {
-                current.forEachIndexed { index, tab ->
-                    item {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(Measure.seam),
+            ) {
+                displayed.forEachIndexed { index, tab ->
+                    key(tab.id) {
                         val movable = tab.builtin != AppSurface.MORE
-                        val lastMovable = current.indexOfLast { it.builtin != AppSurface.MORE }
+                        val lastMovable = displayed.indexOfLast { it.builtin != AppSurface.MORE }
+                        val dragging = dragTabId == tab.id
+                        val translation = if (dragging) {
+                            dragTotalY - (dragTargetIndex - dragStartIndex) * dragRowHeight
+                        } else {
+                            0f
+                        }
                         val title = if (tab.builtin != null) {
                             stringResource(tab.builtin.labelRes)
                         } else {
                             tab.label
                         }
-                        TabConfigRow(
-                            tab = tab,
-                            title = title,
-                            detail = tabDetail(tab, defaultReportLabel),
-                            canMoveUp = movable && index > 0,
-                            canMoveDown = movable && index < lastMovable,
-                            onMoveUp = { onTabsChange(BottomTabs.move(current, tab.id, -1)) },
-                            onMoveDown = { onTabsChange(BottomTabs.move(current, tab.id, 1)) },
-                            onRemove = { onTabsChange(BottomTabs.remove(current, tab.id)) },
-                            onEdit = when {
-                                tab.isCustom -> ({ editingExisting = true; editing = tab })
-                                tab.builtin == AppSurface.REPORTS -> ({ pickingDefaultReport = true })
-                                else -> null
-                            },
-                            editLabel = when {
-                                tab.isCustom -> stringResource(R.string.bottom_tabs_editor_title)
-                                tab.builtin == AppSurface.REPORTS -> stringResource(R.string.bottom_tabs_default_report_title)
-                                else -> null
-                            },
-                        )
+                        Surface(
+                            shape = BeanbookShape.Folio.at(index, displayed.size),
+                            color = folioContainer(),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shadowElevation = if (dragging) 8.dp else 0.dp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (dragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = translation
+                                    val scale = if (dragging) 1.015f else 1f
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                        ) {
+                            TabConfigRow(
+                                tab = tab,
+                                title = title,
+                                detail = tabDetail(tab, defaultReportLabel),
+                                canMoveUp = movable && index > 0,
+                                canMoveDown = movable && index < lastMovable,
+                                onMoveUp = { onTabsChange(BottomTabs.move(current, tab.id, -1)) },
+                                onMoveDown = { onTabsChange(BottomTabs.move(current, tab.id, 1)) },
+                                onRemove = { onTabsChange(BottomTabs.remove(current, tab.id)) },
+                                onEdit = when {
+                                    tab.isCustom -> ({ editingExisting = true; editing = tab })
+                                    tab.builtin == AppSurface.REPORTS -> ({ pickingDefaultReport = true })
+                                    else -> null
+                                },
+                                editLabel = when {
+                                    tab.isCustom -> stringResource(R.string.bottom_tabs_editor_title)
+                                    tab.builtin == AppSurface.REPORTS -> stringResource(R.string.bottom_tabs_default_report_title)
+                                    else -> null
+                                },
+                                onDragStart = if (movable) ({ beginDrag(tab) }) else null,
+                                onDrag = if (movable) ({ delta -> dragBy(tab.id, delta) }) else null,
+                                onDragEnd = { finishDrag(true) },
+                                onDragCancel = { finishDrag(false) },
+                                onHeightMeasured = { height -> rowHeights[tab.id] = height },
+                            )
+                        }
                     }
                 }
+            }
+            if (displayed.any { it.builtin != AppSurface.MORE }) {
+                FolioNote(stringResource(R.string.bottom_tabs_drag_hint))
             }
             if (full) {
                 FolioNote(stringResource(R.string.bottom_tabs_full))
@@ -241,6 +345,9 @@ fun BottomTabsScreen(
 
 @Composable
 private fun tabDetail(tab: BottomTab, defaultReportLabel: String): String {
+    if (tab.builtin == AppSurface.MORE) {
+        return stringResource(R.string.bottom_tabs_more_detail)
+    }
     if (tab.builtin == AppSurface.REPORTS) {
         return stringResource(R.string.bottom_tabs_opens, defaultReportLabel)
     }
@@ -266,21 +373,74 @@ private fun TabConfigRow(
     onRemove: () -> Unit,
     onEdit: (() -> Unit)?,
     editLabel: String?,
+    onDragStart: (() -> Unit)?,
+    onDrag: ((Float) -> Unit)?,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    onHeightMeasured: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
-        val editable = onEdit != null
-        val editModifier = if (onEdit != null) {
-            Modifier.clickable(role = Role.Button, onClick = onEdit)
-        } else {
-            Modifier
+    val movable = tab.builtin != AppSurface.MORE
+    val editable = onEdit != null
+    val startState = rememberUpdatedState(onDragStart)
+    val dragState = rememberUpdatedState(onDrag)
+    val endState = rememberUpdatedState(onDragEnd)
+    val cancelState = rememberUpdatedState(onDragCancel)
+    val contentDrag = if (movable) {
+        Modifier.pointerInput(tab.id) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { startState.value?.invoke() },
+                onDrag = { change, amount ->
+                    change.consume()
+                    dragState.value?.invoke(amount.y)
+                },
+                onDragEnd = { endState.value() },
+                onDragCancel = { cancelState.value() },
+            )
         }
+    } else {
+        Modifier
+    }
+    val handleDrag = if (movable) {
+        Modifier.pointerInput(tab.id) {
+            detectDragGestures(
+                onDragStart = { startState.value?.invoke() },
+                onDrag = { change, amount ->
+                    change.consume()
+                    dragState.value?.invoke(amount.y)
+                },
+                onDragEnd = { endState.value() },
+                onDragCancel = { cancelState.value() },
+            )
+        }
+    } else {
+        Modifier
+    }
+    val moveUpLabel = stringResource(R.string.bottom_tabs_move_up)
+    val moveDownLabel = stringResource(R.string.bottom_tabs_move_down)
+    val accessibilityActions = buildList {
+        if (canMoveUp) add(CustomAccessibilityAction(moveUpLabel) { onMoveUp(); true })
+        if (canMoveDown) add(CustomAccessibilityAction(moveDownLabel) { onMoveDown(); true })
+    }
+    val dragLabel = stringResource(R.string.bottom_tabs_drag_handle_cd, title)
+    val removeLabel = stringResource(R.string.bottom_tabs_remove_cd, title)
+    val lockedLabel = stringResource(R.string.bottom_tabs_more_locked)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { onHeightMeasured(it.height.toFloat()) }
+            .heightIn(min = 72.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .then(editModifier)
-                .heightIn(min = 64.dp)
-                .padding(horizontal = Measure.indent, vertical = Measure.gap)
-                .semantics(mergeDescendants = true) {},
+                .weight(1f)
+                .heightIn(min = 72.dp)
+                .then(contentDrag)
+                .then(if (onEdit != null) Modifier.clickable(role = Role.Button, onClick = onEdit) else Modifier)
+                .semantics(mergeDescendants = true) {
+                    customActions = accessibilityActions
+                }
+                .padding(start = Measure.indent, end = Measure.snug, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FolioBadge(tab.iconVector())
@@ -289,11 +449,18 @@ private fun TabConfigRow(
                 Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     detail,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             if (editable) {
@@ -305,32 +472,33 @@ private fun TabConfigRow(
                 )
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Measure.indent, end = Measure.indent)
-                .padding(bottom = 2.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (tab.builtin == AppSurface.MORE) {
-                Text(
-                    stringResource(R.string.bottom_tabs_more_locked),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
+        if (tab.builtin == AppSurface.MORE) {
+            Icon(
+                Icons.Outlined.Lock,
+                contentDescription = lockedLabel,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, end = Measure.indent),
+            )
+        } else {
+            IconButton(onClick = onRemove) {
+                Icon(
+                    Icons.Outlined.DeleteOutline,
+                    contentDescription = removeLabel,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                val compact = PaddingValues(horizontal = 8.dp)
-                TextButton(onClick = onMoveUp, enabled = canMoveUp, contentPadding = compact) {
-                    Text(stringResource(R.string.bottom_tabs_move_up))
-                }
-                TextButton(onClick = onMoveDown, enabled = canMoveDown, contentPadding = compact) {
-                    Text(stringResource(R.string.bottom_tabs_move_down))
-                }
-                TextButton(onClick = onRemove, contentPadding = compact) {
-                    Text(stringResource(R.string.bottom_tabs_remove))
-                }
+            }
+            Box(
+                modifier = Modifier
+                    .size(width = 48.dp, height = 72.dp)
+                    .then(handleDrag)
+                    .semantics { contentDescription = dragLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.DragHandle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

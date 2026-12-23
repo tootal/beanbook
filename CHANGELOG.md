@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.33] - 2026-12-23
+
+### Changed
+
+- Bottom tabs are now reordered by dragging: press and hold anywhere on a tab or drag its right-hand handle, then release to save. The Move up / Move down buttons are gone and each tab row is a compact icon row.
+
 ## [1.0.32] - 2026-12-23
 
 ### Changed

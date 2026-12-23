@@ -96,6 +96,18 @@ class BottomTabsTest {
         assertNull(BottomTabs.decode(""))
     }
 
+    @Test fun moveToCanDragATabAcrossTheBarButNeverPastMore() {
+        val moved = BottomTabs.moveTo(BottomTabs.DEFAULT, BottomTabs.builtin(Surface.HOME).id, 3)
+        assertEquals(
+            listOf(Surface.JOURNAL, Surface.BALANCES, Surface.REPORTS, Surface.HOME, Surface.MORE),
+            moved.map { it.builtin },
+        )
+        val clamped = BottomTabs.moveTo(BottomTabs.DEFAULT, BottomTabs.builtin(Surface.HOME).id, 99)
+        assertEquals(moved, clamped)
+        val more = BottomTabs.builtin(Surface.MORE).id
+        assertEquals(BottomTabs.DEFAULT, BottomTabs.moveTo(BottomTabs.DEFAULT, more, 0))
+    }
+
     @Test fun replaceUpdatesCustomLabelAndPathButKeepsItsId() {
         val tabs = BottomTabs.add(
             BottomTabs.remove(BottomTabs.DEFAULT, BottomTabs.builtin(Surface.BALANCES).id),

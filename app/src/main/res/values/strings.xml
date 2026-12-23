@@ -1136,6 +1136,9 @@
     <string name="bottom_tabs_dashboard_opens">Opens dashboard: %1$s</string>
     <string name="bottom_tabs_move_up">Move up</string>
     <string name="bottom_tabs_move_down">Move down</string>
+    <string name="bottom_tabs_drag_hint">Press and hold a tab, or drag its handle, to reorder</string>
+    <string name="bottom_tabs_drag_handle_cd">Drag %1$s to reorder</string>
+    <string name="bottom_tabs_more_detail">Built-in page · always kept</string>
     <string name="bottom_tabs_remove">Remove tab</string>
     <string name="bottom_tabs_more_locked">More always stays</string>
     <string name="bottom_tabs_remove_cd">Remove %1$s</string>

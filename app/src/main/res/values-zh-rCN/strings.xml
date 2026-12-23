@@ -1070,6 +1070,9 @@
     <string name="bottom_tabs_dashboard_opens">打开看板：%1$s</string>
     <string name="bottom_tabs_move_up">上移</string>
     <string name="bottom_tabs_move_down">下移</string>
+    <string name="bottom_tabs_drag_hint">长按标签或拖动手柄即可调整顺序</string>
+    <string name="bottom_tabs_drag_handle_cd">拖动 %1$s 调整顺序</string>
+    <string name="bottom_tabs_more_detail">内置页面 · 始终保留</string>
     <string name="bottom_tabs_remove">移除标签</string>
     <string name="bottom_tabs_more_locked">“更多”始终保留</string>
     <string name="bottom_tabs_remove_cd">移除 %1$s</string>

@@ -171,9 +171,17 @@ object BottomTabs {
         val current = sanitize(tabs)
         val index = current.indexOfFirst { it.id == id }
         if (index < 0 || current[index].builtin == Surface.MORE) return current
+        return moveTo(current, id, index + delta)
+    }
+
+    /** Moves a non-More tab to [targetIndex] among the movable slots; More stays last. */
+    fun moveTo(tabs: List<BottomTab>, id: String, targetIndex: Int): List<BottomTab> {
+        val current = sanitize(tabs)
+        val index = current.indexOfFirst { it.id == id }
+        if (index < 0 || current[index].builtin == Surface.MORE) return current
         val lastMovable = current.indexOfLast { it.builtin != Surface.MORE }
-        val target = index + delta
-        if (target !in 0..lastMovable) return current
+        val target = targetIndex.coerceIn(0, lastMovable)
+        if (target == index) return current
         val mutable = current.toMutableList()
         val item = mutable.removeAt(index)
         mutable.add(target, item)
