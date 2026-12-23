@@ -38,30 +38,101 @@
       <aside class="sidebar" id="sidebar" aria-label="导航栏"></aside>
       <div class="content-area">
         <section class="splash hidden" id="splash" aria-live="polite">
-          <div class="splash-inner">
-            <div class="splash-header">
+          <div class="fava-skel-header">
+            <div class="fava-skel-brand">
               <div class="splash-spinner" aria-hidden="true"></div>
-              <div class="splash-text">
-                <div class="splash-title" id="splash-title">正在打开账本…</div>
-                <div class="splash-sub" id="splash-sub">正在启动 Fava 引擎并加载账本数据</div>
+              <div class="fava-skel-title-wrap">
+                <span class="splash-title" id="splash-title">正在打开账本…</span>
+                <span class="splash-sub" id="splash-sub">正在启动 Fava 引擎并加载账本数据</span>
               </div>
             </div>
-
-            <div class="splash-grid" aria-hidden="true">
-              <div class="skel-card"><div class="skel-line w-35"></div><div class="skel-val w-65"></div><div class="skel-line w-80"></div></div>
-              <div class="skel-card"><div class="skel-line w-35"></div><div class="skel-val w-50"></div><div class="skel-line w-90"></div></div>
-              <div class="skel-card"><div class="skel-line w-40"></div><div class="skel-val w-30"></div><div class="skel-line w-75"></div></div>
-              <div class="skel-card"><div class="skel-line w-35"></div><div class="skel-val w-60"></div><div class="skel-line w-85"></div></div>
-              <div class="skel-card"><div class="skel-line w-40"></div><div class="skel-val w-55"></div><div class="skel-line w-70"></div></div>
-              <div class="skel-card"><div class="skel-line w-45"></div><div class="skel-val w-55"></div><div class="skel-line w-80"></div></div>
+            <div class="fava-skel-filters" aria-hidden="true">
+              <div class="fava-filter-pill w-pill-sm"></div>
+              <div class="fava-filter-pill w-pill-sm"></div>
+              <div class="fava-filter-pill w-pill-lg"></div>
             </div>
+          </div>
 
-            <div class="skel-chart" aria-hidden="true">
-              <div class="skel-line w-40"></div>
-              <div class="skel-chart-area"></div>
+          <div class="fava-skel-body">
+            <aside class="fava-skel-sidebar" aria-hidden="true">
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-75"></div>
+                <div class="sk-nav-item w-80"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-50"></div>
+                <div class="sk-nav-item w-65"></div>
+                <div class="sk-nav-item w-50"></div>
+                <div class="sk-nav-item w-50"></div>
+                <div class="sk-nav-item w-40"></div>
+                <div class="sk-nav-item sub w-75"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-60"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-55"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-45"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item nav-active w-65"></div>
+                <div class="sk-nav-item sub nav-active-sub w-40"></div>
+                <div class="sk-nav-item sub w-40"></div>
+                <div class="sk-nav-item sub w-40"></div>
+                <div class="sk-nav-item sub w-40"></div>
+              </div>
+            </aside>
+
+            <div class="fava-skel-main" aria-hidden="true">
+              <div class="dash-top-row">
+                <div class="dash-heading">
+                  <div class="sk sk-heading"></div>
+                  <div class="sk sk-subhead"></div>
+                </div>
+                <div class="dash-ccy">
+                  <div class="sk sk-ccy-label"></div>
+                  <div class="sk sk-ccy-box"></div>
+                </div>
+              </div>
+
+              <div class="splash-grid">
+                <div class="skel-card"><div class="sk sk-k-title w-35"></div><div class="sk sk-k-val w-65"></div><div class="sk sk-k-meta w-80"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-35"></div><div class="sk sk-k-val w-45"></div><div class="sk sk-k-meta w-90"></div><div class="sk sk-k-meta w-65"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-40"></div><div class="sk sk-k-val w-20"></div><div class="sk sk-k-meta w-85"></div><div class="sk sk-k-meta w-55"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-30"></div><div class="sk sk-k-val w-55"></div><div class="sk sk-k-meta w-85"></div><div class="sk sk-k-meta w-50"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-40"></div><div class="sk sk-k-val w-60"></div><div class="sk sk-k-meta w-80"></div><div class="sk sk-k-meta w-60"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-45"></div><div class="sk sk-k-val w-60"></div><div class="sk sk-k-meta w-65"></div><div class="sk sk-k-meta w-55"></div></div>
+              </div>
+
+              <div class="skel-chart">
+                <div class="sk sk-chart-title"></div>
+                <div class="skel-legend">
+                  <div class="sk sk-leg"></div>
+                  <div class="sk sk-leg"></div>
+                  <div class="sk sk-leg"></div>
+                </div>
+                <div class="skel-chart-lines">
+                  <div class="grid-line"></div>
+                  <div class="grid-line"></div>
+                  <div class="grid-line"></div>
+                  <div class="grid-line"></div>
+                </div>
+              </div>
             </div>
-
-            <div class="splash-tip">提示：在「设置中心」中开启「开机自动静默启动到系统托盘」，日常打开可实现秒开。</div>
           </div>
         </section>
 

@@ -2,6 +2,13 @@
 
 本文件是 `CHANGELOG.md` 的中文翻译，章节标题保留英文以便应用识别；版本号、日期、分组和条目数与英文版保持一一对应。
 
+## [1.0.57] - 2026-12-24
+
+### Changed
+
+- 进一步精简 release APK：移除 Python 随附的 OpenSSL/CA 证书包（此构建不支持需要 HTTPS 的 Python 插件），并把 CameraX 扫描器替换为系统相机/相册选择器。
+- 在缺少 Python OpenSSL 时提供仅用于导入的 `ssl` 兼容桩，确保 Fava 的 watcher 依赖能正常导入和启动。
+
 ## [1.0.56] - 2026-12-24
 
 ### Changed

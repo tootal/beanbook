@@ -40,6 +40,10 @@ import time
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs
 
+import _nossl
+
+_nossl.install()
+
 # Names under these endings are the network's own: they are not delegated in the public DNS, so a
 # page on the internet cannot own one. ``.home.arpa`` is the home-network domain (RFC 8375), ``.local``
 # is multicast DNS (RFC 6762), ``.internal`` is reserved for private use, and the rest are what

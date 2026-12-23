@@ -25,10 +25,14 @@ function renderChrome() {
 async function showSplash(subtitle = t("正在启动 Fava 引擎并加载账本数据…", "Starting Fava engine…")) {
   const s = state.appState;
   const active = s?.config?.ledgers?.find((l) => l.path === s.config.active_ledger);
-  el("splash-title").textContent = active
-    ? t(`正在打开 ${active.name}`, `Opening ${active.name}`)
-    : t("正在打开账本…", "Opening ledger…");
+  el("splash-title").textContent = active ? active.name : t("正在打开账本…", "Opening ledger…");
   el("splash-sub").textContent = subtitle;
+  const b = el("engine-badge");
+  if (b) {
+    b.className = "badge badge-loading";
+    b.textContent = t("启动中…", "Starting…");
+    b.title = b.textContent;
+  }
   el("overlay").classList.add("hidden");
   el("splash").classList.remove("hidden");
   await invoke("set_overlay_open", { open: true });

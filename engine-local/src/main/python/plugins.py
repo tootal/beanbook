@@ -30,6 +30,13 @@ import traceback
 from contextlib import contextmanager, redirect_stderr, redirect_stdout, suppress
 from pathlib import Path
 
+# Fava imports watchfiles -> anyio at startup, and anyio's sockets module imports ssl even
+# when only local polling is used. Install the import-only ssl shim before anything can
+# trigger that import in a build without Python OpenSSL (see _nossl.py).
+import _nossl
+
+_nossl.install()
+
 # Starting Fava and reading the ledger both import Beancount, and on a cold engine their
 # Binder calls arrive together (`MainActivity.openProject` fires `engineManager.start` and
 # `ledgerState.load` without waiting for one another). Beancount's core modules import in a
