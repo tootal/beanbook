@@ -171,7 +171,7 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     # `ledger.inspect` has been waiting for exactly this and would otherwise load them again.
     _share_loaded_ledger(flask_app, path, plugin_dirs, fava_app_ms)
     _record_extension_errors(flask_app)
-    _install_dashboard_query_cache()
+    _install_dashboard_query_cache(flask_app)
 
     gate = TokenGate(flask_app, token)
 
@@ -305,7 +305,324 @@ def _use_content_hashed_load_cache(loader) -> None:
     loader.needs_refresh = needs_refresh
     loader._load = load_with_content_hash
     loader._beanbook_content_cache_installed = True  # type: ignore[attr-defined]
-def _install_dashboard_query_cache() -> None:
+def _parse_expense_bql(query):
+    """Recognise the expense dashboard's BQL shapes so their shared aggregation can run.
+
+    Returns a small descriptor for the query kinds that only inspect postings of the
+    expense accounts (total, monthly/category rollups, structure, diagnostics), otherwise
+    None so the caller falls back to beanquery unchanged. Fast paths are restricted to
+    CNY because the shared snapshot converts once and reuses the result.
+    """
+    import re
+
+    text = query.strip()
+    m = re.match(r"(?is)^SELECT\s+(.*?)\s+WHERE\s+(.*)$", text)
+    if m is None:
+        return None
+    select = re.sub(r"\s+", " ", m.group(1).strip())
+    tail = m.group(2)
+    group_match = re.search(r"(?is)\bGROUP\s+BY\b(.*?)(?:\bORDER\s+BY\b(.*))?$", tail)
+    if group_match is not None:
+        where_part = tail[: group_match.start()]
+        group = re.sub(r"\s+", " ", group_match.group(1).strip()).lower()
+        order = (
+            re.sub(r"\s+", " ", group_match.group(2).strip()).lower()
+            if group_match.group(2)
+            else None
+        )
+    else:
+        order_match = re.search(r"(?is)\bORDER\s+BY\b(.*)$", tail)
+        if order_match is not None:
+            where_part = tail[: order_match.start()]
+            order = re.sub(r"\s+", " ", order_match.group(1).strip()).lower()
+        else:
+            where_part = tail
+            order = None
+        group = None
+    where = re.sub(r"\s+", " ", where_part.strip())
+    filter_match = re.fullmatch(
+        r"account ~ '([^']+)'(?:\s+AND\s+NOT\s+account ~ '([^']+)')?", where
+    )
+    if filter_match is None:
+        return None
+    base = {"include": filter_match.group(1), "exclude": filter_match.group(2)}
+
+    def kind(name, extra=None):
+        result = dict(base)
+        result["kind"] = name
+        if extra:
+            result.update(extra)
+        return result
+
+    if re.fullmatch(r"CONVERT\(SUM\(position\), 'CNY'\) AS value", select):
+        return kind("total") if group is None and order is None else None
+    if re.fullmatch(
+        r"root\(account, 2\) AS account, CONVERT\(SUM\(position\), 'CNY'\) AS value",
+        select,
+    ):
+        return kind("categoryL1") if group == "account" and order is None else None
+    if re.fullmatch(
+        r"year, month, root\(account, 2\) AS category, "
+        r"CONVERT\(SUM\(position\), 'CNY', LAST\(date\)\) AS value",
+        select,
+    ):
+        return (
+            kind("categoryMonth")
+            if group == "year, month, category" and order is None
+            else None
+        )
+    if re.fullmatch(
+        r"year, month, CONVERT\(SUM\(position\), 'CNY', LAST\(date\)\) AS value",
+        select,
+    ):
+        return (
+            kind("monthlyTotal")
+            if group == "year, month" and order is None
+            else None
+        )
+    if re.fullmatch(
+        r"year, root\(account, 2\) AS account, "
+        r"CONVERT\(SUM\(position\), 'CNY', LAST\(date\)\) AS value",
+        select,
+    ):
+        return (
+            kind("annual")
+            if group in ("account, year", "year, account") and order is None
+            else None
+        )
+    if re.fullmatch(
+        r"year, month, NUMBER\(COST\(position\)\) >= 0 AS is_pos, "
+        r"CONVERT\(SUM\(position\), 'CNY', LAST\(date\)\) AS amount",
+        select,
+    ):
+        return (
+            kind("monthlyPos")
+            if group == "year, month, is_pos" and order in (None, "year, month")
+            else None
+        )
+    if re.fullmatch(
+        r"year, month, root\(account, 2\) AS category, "
+        r"NUMBER\(COST\(position\)\) >= 0 AS is_pos, "
+        r"CONVERT\(SUM\(position\), 'CNY', LAST\(date\)\) AS amount",
+        select,
+    ):
+        return (
+            kind("structure")
+            if group == "year, month, category, is_pos"
+            and order in (None, "year, month")
+            else None
+        )
+    if re.fullmatch(
+        r"account ~ '([^']+)' AS is_unknown, NUMBER\(COST\(position\)\) < 0 AS is_neg, "
+        r"CURRENCY\(CONVERT\(position, 'CNY', date\)\) = 'CNY' AND "
+        r"NUMBER\(CONVERT\(position, 'CNY', date\)\) >= (\d+) AS is_major, "
+        r"CURRENCY\(CONVERT\(position, 'CNY', date\)\) = 'CNY' AS is_convertible, "
+        r"COUNT\(position\) AS count, SUM\(CONVERT\(position, 'CNY', date\)\) AS amount",
+        select,
+    ):
+        if group != "is_unknown, is_neg, is_major, is_convertible" or order is not None:
+            return None
+        diag = re.fullmatch(
+            r"account ~ '([^']+)' AS is_unknown, NUMBER\(COST\(position\)\) < 0 AS is_neg, "
+            r"CURRENCY\(CONVERT\(position, 'CNY', date\)\) = 'CNY' AND "
+            r"NUMBER\(CONVERT\(position, 'CNY', date\)\) >= (\d+) AS is_major, "
+            r"CURRENCY\(CONVERT\(position, 'CNY', date\)\) = 'CNY' AS is_convertible, "
+            r"COUNT\(position\) AS count, SUM\(CONVERT\(position, 'CNY', date\)\) AS amount",
+            select,
+        )
+        return kind("diagnostic", {"unknown": diag.group(1), "threshold": int(diag.group(2))})
+    return None
+
+
+def _build_expense_snapshot(entries, price_map, include_pattern, exclude_pattern):
+    """Aggregate expense postings once for all of the expense dashboard's rollups."""
+    import re
+
+    from beancount.core import convert, data, inventory, position
+
+    include = re.compile(include_pattern)
+    exclude = re.compile(exclude_pattern) if exclude_pattern else None
+    total = inventory.Inventory()
+    monthly = {}
+    cat_month = {}
+    cat_l1 = {}
+    annual = {}
+    monthly_pos = {}
+    structure = {}
+    diag_facts = []
+    posting_count = 0
+
+    def add(directory, key, pos, date):
+        record = directory.get(key)
+        if record is None:
+            record = [inventory.Inventory(), date]
+            directory[key] = record
+        record[0].add_position(pos)
+        if date > record[1]:
+            record[1] = date
+
+    for entry in entries:
+        if not isinstance(entry, data.Transaction):
+            continue
+        date = entry.date
+        year = date.year
+        month = date.month
+        for post in entry.postings:
+            account = post.account
+            if not include.match(account):
+                continue
+            if exclude is not None and exclude.match(account):
+                continue
+            posting_count += 1
+            pos = position.Position(post.units, post.cost)
+            total.add_position(pos)
+            cat_parts = account.split(":", 2)
+            category = cat_parts[0] + ":" + cat_parts[1]
+            add(monthly, (year, month), pos, date)
+            add(cat_month, (year, month, category), pos, date)
+            add(annual, (year, category), pos, date)
+            l1 = cat_l1.get(category)
+            if l1 is None:
+                l1 = inventory.Inventory()
+                cat_l1[category] = l1
+            l1.add_position(pos)
+            cost_number = convert.get_cost(pos).number
+            is_neg = cost_number < 0
+            is_pos = cost_number >= 0
+            add(monthly_pos, (year, month, is_pos), pos, date)
+            add(structure, (year, month, category, is_pos), pos, date)
+            converted = convert.convert_position(pos, "CNY", price_map, date)
+            diag_facts.append((account, is_neg, converted.currency, converted.number))
+    if posting_count == 0:
+        return None
+    return {
+        "price_map": price_map,
+        "total": total,
+        "monthly": monthly,
+        "cat_month": cat_month,
+        "cat_l1": cat_l1,
+        "annual": annual,
+        "monthly_pos": monthly_pos,
+        "structure": structure,
+        "diag_facts": diag_facts,
+    }
+
+
+def _expense_snapshot_result(snapshot, parsed, legacy):
+    """Turn the shared expense snapshot into the exact contract legacy.exec_query returns."""
+    import re
+    from collections import namedtuple
+    from types import SimpleNamespace
+
+    from beancount.core import amount, convert, inventory
+
+    price_map = snapshot["price_map"]
+
+    def converted(inv, date):
+        return inv.reduce(convert.convert_position, "CNY", price_map, date)
+
+    kind = parsed["kind"]
+    if kind == "total":
+        columns = [("value", inventory.Inventory)]
+        rows = [(converted(snapshot["total"], None),)]
+    elif kind == "categoryL1":
+        columns = [("account", str), ("value", inventory.Inventory)]
+        rows = [
+            (account, converted(inv, None))
+            for account, inv in snapshot["cat_l1"].items()
+        ]
+    elif kind == "categoryMonth":
+        columns = [
+            ("year", int),
+            ("month", int),
+            ("category", str),
+            ("value", inventory.Inventory),
+        ]
+        rows = [
+            (key[0], key[1], key[2], converted(record[0], record[1]))
+            for key, record in snapshot["cat_month"].items()
+        ]
+    elif kind == "monthlyTotal":
+        columns = [("year", int), ("month", int), ("value", inventory.Inventory)]
+        rows = [
+            (key[0], key[1], converted(record[0], record[1]))
+            for key, record in snapshot["monthly"].items()
+        ]
+    elif kind == "annual":
+        columns = [("year", int), ("account", str), ("value", inventory.Inventory)]
+        rows = [
+            (key[0], key[1], converted(record[0], record[1]))
+            for key, record in snapshot["annual"].items()
+        ]
+    elif kind in ("monthlyPos", "structure"):
+        if kind == "monthlyPos":
+            columns = [
+                ("year", int),
+                ("month", int),
+                ("is_pos", bool),
+                ("amount", inventory.Inventory),
+            ]
+            items = [
+                (key[0], key[1], key[2], converted(record[0], record[1]))
+                for key, record in snapshot["monthly_pos"].items()
+            ]
+        else:
+            columns = [
+                ("year", int),
+                ("month", int),
+                ("category", str),
+                ("is_pos", bool),
+                ("amount", inventory.Inventory),
+            ]
+            items = [
+                (key[0], key[1], key[2], key[3], converted(record[0], record[1]))
+                for key, record in snapshot["structure"].items()
+            ]
+        rows = sorted(items, key=lambda row: (row[0], row[1]))
+    elif kind == "diagnostic":
+        columns = [
+            ("is_unknown", bool),
+            ("is_neg", bool),
+            ("is_major", bool),
+            ("is_convertible", bool),
+            ("count", int),
+            ("amount", inventory.Inventory),
+        ]
+        unknown = re.compile(parsed["unknown"])
+        threshold = parsed["threshold"]
+        groups = {}
+        for account, is_neg, currency, number in snapshot["diag_facts"]:
+            is_unknown = bool(unknown.match(account))
+            is_convertible = currency == "CNY"
+            is_major = is_convertible and number >= threshold
+            key = (is_unknown, is_neg, is_major, is_convertible)
+            record = groups.get(key)
+            if record is None:
+                record = [0, {}]
+                groups[key] = record
+            record[0] += 1
+            amounts = record[1]
+            amounts[currency] = amounts.get(currency, 0) + number
+        rows = []
+        for key, record in groups.items():
+            inv = inventory.Inventory()
+            for currency, number in record[1].items():
+                inv.add_amount(amount.Amount(number, currency))
+            rows.append((key[0], key[1], key[2], key[3], record[0], inv))
+    else:
+        return None
+
+    columns = [SimpleNamespace(name=name, datatype=dtype) for name, dtype in columns]
+    querytable = legacy._serialise(columns, rows)
+    ResultRow = namedtuple("ResultRow", [col.name for col in columns])
+    return (
+        [(col.name, col.datatype) for col in columns],
+        [ResultRow(*row) for row in rows],
+        querytable,
+    )
+
+
+def _install_dashboard_query_cache(flask_app=None) -> None:
     """Keep fava-dashboards BQL answers for the loaded ledger and filter.
 
     Each dashboard tab runs its panels' BQL again every time it is opened. On the user's
@@ -314,8 +631,16 @@ def _install_dashboard_query_cache() -> None:
     exactly the same work. Fava caches the filtered entries object and clears it on reload,
     so its identity plus the query text is a safe key: a reload or a changed filter starts
     a fresh cache. Bound the cache so a long session does not keep every query result.
+
+    The expense dashboard fires five different beanquery polls against the same ~10k
+    expense postings. Every poll parses its BQL and scans all 81k entries again, and when
+    they run together they fight over the GIL for several seconds on the phone. Build one
+    shared snapshot of those postings per filter instead and answer all of its canonical
+    rollups from it; any query outside that exact shape falls back to beanquery untouched.
     """
     try:
+        from beancount.core import data as beancount_data
+        from beancount.core import prices as beancount_prices
         from fava.context import g
         from fava_dashboards import legacy
     except Exception:  # noqa: BLE001 - optional plugin; caching must never stop Fava starting
@@ -325,10 +650,68 @@ def _install_dashboard_query_cache() -> None:
 
     original = legacy.exec_query
     lock = threading.Lock()
+    snapshot_lock = threading.Lock()
     # A fresh dict/list on every ledger reload or filter change. Keeping the Filtered object
     # in state also keeps its id from being reused while the cache is still keyed by it.
-    state = {"filtered": None, "cache": {}, "order": []}
+    state = {
+        "filtered": None,
+        "cache": {},
+        "order": [],
+        "snapshots": {},
+        "price_map": None,
+        "source_ready": False,
+    }
     limit = 64
+
+    def price_map_for(ledger, entries):
+        if state["price_map"] is not None:
+            return state["price_map"]
+        # If fava-invest already prepared this filter's query source (normal when any
+        # dashboard query ran), reuse the price map it built instead of rebuilding it.
+        if state["source_ready"]:
+            try:
+                from fava_invest.dashboard_query import dashboard_query_connection
+
+                connection = dashboard_query_connection(ledger)
+                existing = connection.tables["prices"].price_map
+                if existing is not None:
+                    state["price_map"] = existing
+                    return existing
+            except Exception:  # noqa: BLE001 - optional accelerator; build our own below
+                pass
+        ledger_entries = getattr(ledger, "all_entries_by_type", None)
+        price_entries = None
+        if ledger_entries is not None:
+            price_entries = getattr(ledger_entries, "Price", None)
+        if price_entries is None:
+            price_entries = [
+                entry for entry in entries if isinstance(entry, beancount_data.Price)
+            ]
+        price_map = beancount_prices.build_price_map(price_entries)
+        state["price_map"] = price_map
+        return price_map
+
+    def fast_expense_query(ledger, query, filtered):
+        parsed = _parse_expense_bql(query)
+        if parsed is None or filtered is None:
+            return None
+        key = (parsed["include"], parsed["exclude"])
+        with snapshot_lock:
+            if state["filtered"] is not filtered:
+                return None
+            snapshot = state["snapshots"].get(key)
+            if snapshot is None:
+                entries = filtered.entries_with_all_prices
+                snapshot = _build_expense_snapshot(
+                    entries,
+                    price_map_for(ledger, entries),
+                    parsed["include"],
+                    parsed["exclude"],
+                )
+                if snapshot is None:
+                    return None
+                state["snapshots"][key] = snapshot
+        return _expense_snapshot_result(snapshot, parsed, legacy)
 
     def cached_exec_query(ledger, query):
         filtered = getattr(g, "filtered", None)
@@ -337,6 +720,9 @@ def _install_dashboard_query_cache() -> None:
                 state["filtered"] = filtered
                 state["cache"] = {}
                 state["order"] = []
+                state["snapshots"] = {}
+                state["price_map"] = None
+                state["source_ready"] = False
             cache = state["cache"]
             if query in cache:
                 try:
@@ -345,7 +731,15 @@ def _install_dashboard_query_cache() -> None:
                     pass
                 state["order"].append(query)
                 return cache[query]
-        result = original(ledger, query)
+        try:
+            result = fast_expense_query(ledger, query, filtered)
+        except Exception:  # noqa: BLE001 - an accelerator must never break a dashboard query
+            result = None
+        if result is None:
+            result = original(ledger, query)
+            with lock:
+                if state["filtered"] is filtered:
+                    state["source_ready"] = True
         with lock:
             if state["filtered"] is filtered:
                 cache = state["cache"]
@@ -358,6 +752,7 @@ def _install_dashboard_query_cache() -> None:
 
     legacy.exec_query = cached_exec_query
     legacy._beanbook_query_cache_installed = True  # type: ignore[attr-defined]
+
 def _use_cached_fava_loads() -> None:
     """Let Fava read Beancount's pickle cache, as `ledger.inspect` already does.
 

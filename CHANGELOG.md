@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.51] - 2026-12-23
+
+### Changed
+
+- The expense dashboard now builds one shared in-memory snapshot of expense postings per filter and answers total, category, monthly, structure, and diagnostic panels from it, instead of scanning all 80k entries and parsing/executing concurrent BQL queries for every panel.
 ## [1.0.50] - 2026-12-23
 
 ### Changed
