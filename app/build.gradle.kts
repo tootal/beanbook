@@ -1,6 +1,14 @@
+import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
 import java.util.TreeMap
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Properties
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -178,6 +186,11 @@ android {
     }
 
     packaging {
+        dex {
+            // Compress classes.dex in sideloaded APKs (saves ~3 MB); Android extracts it at
+            // install time. App Bundles keep the default so Play handles compression.
+            useLegacyPackaging = !bundling
+        }
         jniLibs {
             // The APKs are installed by hand from a file, not delivered by a store that
             // re-compresses them. Stored uncompressed the 16 arm64 libraries take 44.44 MB,
@@ -190,6 +203,11 @@ android {
                 // handles a missing native library at runtime, so excluding just the .so keeps
                 // the whole feature code in place for an easy restore (docs/personal-builds.md).
                 excludes += "**/libopencv_java*.so"
+            }
+            if (arm64Only) {
+                // Neither engine-local nor Fava/beancount/beanquery uses Python's sqlite3 module.
+                excludes += "**/libsqlite3_python.so"
+                excludes += "**/libsqlite3_chaquopy.so"
             }
         }
     }
@@ -417,12 +435,125 @@ fun sortedJsonKeys(value: Any?): Any? = when (value) {
     else -> value
 }
 
+val prunedStdlibCommonPrefixes = setOf(
+    "unittest/", "_pyrepl/", "pydoc_data/", "xmlrpc/", "tkinter/",
+    "idlelib/", "ensurepip/", "venv/", "dbm/", "turtledemo/",
+)
+val prunedStdlibCommonExact = setOf(
+    "pydoc.pyc", "pdb.pyc", "bdb.pyc", "doctest.pyc", "mailbox.pyc",
+    "imaplib.pyc", "smtplib.pyc", "ftplib.pyc", "poplib.pyc", "turtle.pyc",
+    "pickletools.pyc", "trace.pyc", "timeit.pyc", "tabnanny.pyc",
+    "compileall.pyc", "py_compile.pyc", "modulefinder.pyc", "zipapp.pyc",
+    "wave.pyc", "colorsys.pyc", "antigravity.pyc", "this.pyc", "codeop.pyc",
+    "netrc.pyc", "filecmp.pyc", "fileinput.pyc", "_pydecimal.pyc",
+    "_pydatetime.pyc", "_pyio.pyc", "profile.pyc", "pstats.pyc", "cProfile.pyc",
+    "_sysconfigdata__android_x86_64-linux-android.pyc",
+)
+val keptStdlibEncodings = setOf(
+    "__init__.pyc", "aliases.pyc", "ascii.pyc", "utf_8.pyc", "utf_8_sig.pyc",
+    "utf_16.pyc", "utf_16_le.pyc", "utf_16_be.pyc", "utf_32.pyc",
+    "utf_32_le.pyc", "utf_32_be.pyc", "latin_1.pyc", "raw_unicode_escape.pyc",
+    "unicode_escape.pyc", "idna.pyc", "punycode.pyc", "gbk.pyc", "gb2312.pyc",
+    "gb18030.pyc", "big5.pyc", "cp1252.pyc", "cp437.pyc", "charmap.pyc",
+    "mbcs.pyc", "base64_codec.pyc", "hex_codec.pyc", "quopri_codec.pyc",
+    "zlib_codec.pyc", "bz2_codec.pyc",
+)
+val prunedStdlibArm64Prefixes = listOf(
+    "_codecs_jp", "_codecs_kr", "_codecs_tw", "_codecs_hk", "_sqlite3",
+)
+
+fun shouldKeepImyEntry(imyName: String, entryName: String): Boolean = when (imyName) {
+    "stdlib-common.imy" -> when {
+        prunedStdlibCommonPrefixes.any { entryName.startsWith(it) } -> false
+        entryName in prunedStdlibCommonExact -> false
+        entryName.startsWith("encodings/") -> {
+            val fileName = entryName.substringAfterLast('/')
+            fileName.isEmpty() || fileName in keptStdlibEncodings
+        }
+        else -> true
+    }
+    "stdlib-arm64-v8a.imy" -> prunedStdlibArm64Prefixes.none { entryName.startsWith(it) }
+    else -> true
+}
+
+fun sha1Hex(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-1")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+}
+
+fun recompressAndPruneImy(imyFile: File) {
+    val tmpFile = File.createTempFile(imyFile.name, ".tmp", imyFile.parentFile)
+    try {
+        ZipFile(imyFile).use { src ->
+            val entries = src.entries().toList().sortedBy { it.name }
+            ZipOutputStream(tmpFile.outputStream().buffered()).use { dst ->
+                dst.setLevel(Deflater.BEST_COMPRESSION)
+                entries.forEach { entry ->
+                    if (!shouldKeepImyEntry(imyFile.name, entry.name)) return@forEach
+                    val newEntry = ZipEntry(entry.name)
+                    newEntry.time = 0L
+                    dst.putNextEntry(newEntry)
+                    if (!entry.isDirectory) {
+                        src.getInputStream(entry).use { input -> input.copyTo(dst) }
+                    }
+                    dst.closeEntry()
+                }
+            }
+        }
+        try {
+            Files.move(
+                tmpFile.toPath(),
+                imyFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(
+                tmpFile.toPath(),
+                imyFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+    } catch (e: Exception) {
+        tmpFile.delete()
+        throw e
+    }
+}
+
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    inputs.property("personalImyTrimVersion", if (arm64Only) "2" else "0")
     doLast {
         fileTree(layout.buildDirectory.dir("intermediates/assets"))
             .matching { include("**/chaquopy/build.json") }
             .forEach { file ->
-                val parsed = groovy.json.JsonSlurper().parse(file)
+                val parsed = sortedJsonKeys(groovy.json.JsonSlurper().parse(file)) as MutableMap<String, Any?>
+                if (arm64Only) {
+                    val chaquopyDir = file.parentFile
+                    val assetsMap = (parsed["assets"] as? Map<*, *>)?.let { raw ->
+                        TreeMap<String, Any?>().also { map ->
+                            raw.forEach { (k, v) -> map[k as String] = v }
+                        }
+                    }
+                    chaquopyDir.listFiles { f -> f.isFile && f.extension == "imy" }
+                        ?.sortedBy { it.name }
+                        ?.forEach { imyFile ->
+                            recompressAndPruneImy(imyFile)
+                            if (assetsMap != null && assetsMap.containsKey(imyFile.name)) {
+                                assetsMap[imyFile.name] = sha1Hex(imyFile)
+                            }
+                        }
+                    if (assetsMap != null) {
+                        parsed["assets"] = assetsMap
+                    }
+                }
                 val text = groovy.json.JsonOutput.prettyPrint(
                     groovy.json.JsonOutput.toJson(sortedJsonKeys(parsed)),
                 )

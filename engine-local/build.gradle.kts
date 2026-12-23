@@ -107,7 +107,7 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
     // chosen in Beanbook, and after marking them as inputs here, pruning the installed
     // packages before Chaquopy zips them keeps the normal reproducible .imy archive
     // instead of rewriting it after the fact.
-    val keptBabelLanguages = setOf("en", "zh")
+    val keptBabelLocales = setOf("root", "en", "en_US", "zh", "zh_Hans", "zh_Hans_CN", "zh_Hant", "zh_Hant_TW")
     val keptFavaTranslations = setOf("zh", "zh_Hant_TW")
     // Fava's front-end build ships source maps beside the minified bundles: 7 files, 3.77 MB
     // raw and 0.88 MB once zipped into requirements-common.imy. They are of use to someone
@@ -116,10 +116,11 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
     // before Chaquopy zips them, like the extra locales above.
     val prunedFavaSourceMaps = true
     val prunedRegexTests = true
-    inputs.property("keptBabelLanguages", keptBabelLanguages.joinToString(","))
+    inputs.property("keptBabelLocales", keptBabelLocales.joinToString(","))
     inputs.property("keptFavaTranslations", keptFavaTranslations.joinToString(","))
     inputs.property("prunedFavaSourceMaps", prunedFavaSourceMaps.toString())
     inputs.property("prunedRegexTests", prunedRegexTests.toString())
+    inputs.property("personalTrimVersion", "3")
     val variant = Regex("install(.*)PythonRequirements").matchEntire(name)!!.groupValues[1]
         .replaceFirstChar { it.lowercase() }
     val commonPackages = layout.buildDirectory.dir("python/pip/$variant/common")
@@ -130,7 +131,7 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
             babelLocales.listFiles()?.forEach { file ->
                 if (!file.isFile || !file.name.endsWith(".dat")) return@forEach
                 val locale = file.name.removeSuffix(".dat")
-                if (locale != "root" && locale.substringBefore('_') !in keptBabelLanguages) {
+                if (locale !in keptBabelLocales) {
                     file.delete()
                 }
             }
@@ -185,8 +186,87 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
                 if (file.isFile && file.name.endsWith(".woff2") &&
                     (file.name.contains("-cyrillic-") || file.name.contains("-cyrillic-ext-") ||
                         file.name.contains("-greek-") || file.name.contains("-greek-ext-") ||
-                        file.name.contains("-vietnamese-"))) {
+                        file.name.contains("-vietnamese-") || file.name.contains("-latin-ext-"))) {
                     file.delete()
+                }
+            }
+        }
+        // Personal branch size trim v2:
+        // 4. Drop unused transitive packages (chardet, bs4, soupsieve, beangulp examples).
+        //    keep anyio (imported by watchfiles) and pytz Python modules (imported by babel).
+        listOf("chardet", "bs4", "soupsieve", "examples").forEach { dirName ->
+            val dir = File(common, dirName)
+            if (dir.isDirectory) dir.deleteRecursively()
+        }
+        common.listFiles()?.forEach { entry ->
+            if (entry.isDirectory && entry.name.endsWith(".dist-info") &&
+                (entry.name.startsWith("chardet-") ||
+                    entry.name.startsWith("beautifulsoup4-") ||
+                    entry.name.startsWith("soupsieve-"))) {
+                entry.deleteRecursively()
+            }
+        }
+        // 5. Trim pytz/zoneinfo to metadata files, UTC/GMT/Etc/*, and common zones.
+        val pytzZoneinfo = File(common, "pytz/zoneinfo")
+        if (pytzZoneinfo.isDirectory) {
+            val keptTzFiles = setOf(
+                "zone.tab", "zone1970.tab", "zonenow.tab", "UTC", "GMT",
+                "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Chongqing",
+                "Asia/Singapore", "Asia/Tokyo", "America/New_York", "America/Los_Angeles",
+                "Europe/London", "Europe/Berlin", "Australia/Sydney",
+            )
+            pytzZoneinfo.walkTopDown().toList().asReversed().forEach { entry ->
+                if (entry == pytzZoneinfo) return@forEach
+                val rel = entry.relativeTo(pytzZoneinfo).invariantSeparatorsPath
+                if (entry.isFile) {
+                    if (rel !in keptTzFiles && !rel.startsWith("Etc/")) {
+                        entry.delete()
+                    }
+                } else if (entry.isDirectory && entry.listFiles().isNullOrEmpty()) {
+                    entry.delete()
+                }
+            }
+        }
+        // 6. Drop non-runtime tooling/debug/typing files.
+        val babelMessages = File(common, "babel/messages")
+        if (babelMessages.isDirectory) {
+            val prunedPrefixes = listOf(
+                "frontend.", "catalog.", "extract.", "pofile.",
+                "mofile.", "jslexer.", "plurals.", "checkers.",
+            )
+            babelMessages.listFiles()?.forEach { file ->
+                if (file.isFile && prunedPrefixes.any { file.name.startsWith(it) }) {
+                    file.delete()
+                }
+            }
+        }
+        File(common, "werkzeug/debug").takeIf { it.isDirectory }?.deleteRecursively()
+        listOf(
+            "werkzeug/test.py", "werkzeug/test.pyc",
+            "click/testing.py", "click/testing.pyc",
+            "click/shell_completion.py", "click/shell_completion.pyc",
+            "anyio/_backends/_trio.py", "anyio/_backends/_trio.pyc",
+        ).forEach { rel ->
+            File(common, rel).takeIf { it.isFile }?.delete()
+        }
+        File(common, "beancount/scripts").takeIf { it.isDirectory }?.deleteRecursively()
+        common.walkTopDown().forEach { file ->
+            if (file.isFile && (file.name.endsWith(".pyi") || file.name == "py.typed")) {
+                file.delete()
+            }
+        }
+        // 7. Keep only runtime metadata inside *.dist-info directories.
+        val keptDistInfoFiles = setOf(
+            "METADATA", "entry_points.txt", "top_level.txt", "namespace_packages.txt",
+        )
+        common.listFiles()?.forEach { distInfo ->
+            if (distInfo.isDirectory && distInfo.name.endsWith(".dist-info")) {
+                distInfo.listFiles()?.forEach { entry ->
+                    if (entry.isDirectory) {
+                        entry.deleteRecursively()
+                    } else if (entry.name !in keptDistInfoFiles) {
+                        entry.delete()
+                    }
                 }
             }
         }
