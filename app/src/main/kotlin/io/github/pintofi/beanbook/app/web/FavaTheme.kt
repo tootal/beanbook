@@ -450,6 +450,37 @@ object FavaTheme {
             "location.hash='add-transaction';return true;" +
             "}catch(e){return false;}})()"
 
+    /**
+     * Switches between dashboards of the already-loaded fava-dashboards extension without
+     * reloading the document.
+     *
+     * FavaDashboards is a single-page app (TanStack Router); changing its `dashboard` query
+     * through `history.pushState` plus a `popstate` event lets its router show another
+     * dashboard while keeping the already-parsed config in memory. A full `loadUrl` would
+     * send the WebView back through the multi-megabyte bundle and its runtime TypeScript
+     * compilation on every tab switch.
+     */
+    fun navigateInPage(targetUrl: String): String = """
+        (function () {
+          try {
+            var target = ${targetUrl.jsString()};
+            if (location.href === target) return true;
+            history.pushState(history.state, '', target);
+            var event;
+            try {
+              event = new PopStateEvent('popstate');
+            } catch (ignored) {
+              event = document.createEvent('Event');
+              event.initEvent('popstate', true, true);
+            }
+            window.dispatchEvent(event);
+            return true;
+          } catch (ignored) {
+            return false;
+          }
+        })()
+    """.trimIndent()
+
     private fun StringBuilder.variable(name: String, colour: Color) {
         append("--").append(name).append(':').append(colour.css()).append(';')
     }

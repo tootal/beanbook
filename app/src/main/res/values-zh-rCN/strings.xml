@@ -1122,6 +1122,7 @@
     <string name="report_dashboards">自定义看板</string>
     <string name="report_dashboards_detail">打开当前账本配置的 fava-dashboards 看板首页。</string>
     <string name="loading_dashboard">正在加载看板…</string>
+    <string name="loading_dashboard_slow">首次加载看板较慢，请先不要切换 Tab</string>
     <string name="report_working_seconds">%1$d 秒</string>
 
     <!-- 欢迎页与账本列表：原先直接写在代码里的文案 -->

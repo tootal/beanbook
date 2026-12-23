@@ -1188,6 +1188,7 @@
     <string name="report_dashboards">Dashboards</string>
     <string name="report_dashboards_detail">The fava-dashboards page added to this ledger.</string>
     <string name="loading_dashboard">Loading dashboard…</string>
+    <string name="loading_dashboard_slow">The first dashboard load can be slow. Please stay on this tab for now.</string>
     <string name="report_working_seconds">%1$d s</string>
 
     <!-- The welcome page and the ledger list: wording that used to be written into the code. -->

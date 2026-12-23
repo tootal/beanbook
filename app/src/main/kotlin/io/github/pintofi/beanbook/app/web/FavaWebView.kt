@@ -322,6 +322,47 @@ fun clearSessionToken(origin: String) {
 }
 
 /**
+ * Identifies pages hosted by the same fava-dashboards extension document.
+ *
+ * The extension is a single-page app: `/extension/FavaDashboards/?dashboard=…` is one
+ * document whose `dashboard` query selects the visible dashboard. Moving between two such
+ * URLs within an already-loaded document can be done in the page, without asking the WebView
+ * to reload the bundle and recompile its configuration.
+ */
+internal object DashboardNavigation {
+    private data class Target(val document: String, val dashboard: String)
+
+    private fun parse(url: String?): Target? {
+        val clean = url?.trim().orEmpty()
+        if (clean.isEmpty()) return null
+        val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return null
+        val scheme = uri.scheme?.lowercase() ?: return null
+        val authority = uri.authority?.lowercase() ?: return null
+        val path = (uri.rawPath ?: "").trimEnd('/')
+        if (!path.endsWith("/extension/FavaDashboards", ignoreCase = true)) return null
+        val dashboard = uri.rawQuery
+            ?.split('&')
+            ?.firstOrNull { it.substringBefore('=') == "dashboard" }
+            ?.substringAfter('=', "")
+            ?.takeIf { it.isNotBlank() }
+            .orEmpty()
+        return Target("$scheme://$authority$path", dashboard)
+    }
+
+    /** A stable key for the document hosting fava-dashboards, or null for other pages. */
+    fun documentKey(url: String?): String? = parse(url)?.document
+
+    /** True when [to] names another dashboard inside the same extension document as [from]. */
+    fun canSwitchInPage(from: String?, to: String?): Boolean {
+        val source = parse(from) ?: return false
+        val target = parse(to) ?: return false
+        return source.document == target.document &&
+            source.dashboard.isNotBlank() &&
+            target.dashboard.isNotBlank()
+    }
+}
+
+/**
  * A report WebView that outlives the Reports tab.
  *
  * Leaving Reports used to dispose of the WebView, so every visit started Fava again from its
@@ -424,7 +465,16 @@ fun FavaWebView(
     // until it does, which read as the app having lost the screen. Nothing is injected into
     // the page and nothing about the WebView's security changes: this is a native cover over
     // a native slot, removed when Fava says it is ready.
-    var loaded by androidx.compose.runtime.saveable.rememberSaveable(url, reloadKey) {
+    //
+    // Dashboard switches happen inside the same document, so they share one loading state:
+    // keying it by the full URL would drop the already-loaded page back behind the native
+    // cover each time the person moved between Overview, Investments and Expenses.
+    val dashboardDocument = DashboardNavigation.documentKey(url)
+    val currentDocument = retained?.currentUrl ?: retained?.requested
+    val sameDashboardDocument = dashboardDocument != null &&
+        dashboardDocument == DashboardNavigation.documentKey(currentDocument)
+    val loadedKey: Any = if (sameDashboardDocument) dashboardDocument else url
+    var loaded by androidx.compose.runtime.saveable.rememberSaveable(loadedKey, reloadKey) {
         androidx.compose.runtime.mutableStateOf(
             retained?.loaded == true &&
                 retained.requested == url &&
@@ -502,16 +552,23 @@ fun FavaWebView(
 
     val onLoaded = androidx.compose.runtime.rememberUpdatedState { at: String ->
         documentLoading = false
-        pageUrl = at
+        val page = retained
+        // A dashboard switch made while an earlier document was still finishing must not be
+        // overwritten by the older document's landing URL.
+        val pendingSwitch = page?.requested?.takeIf {
+            it != at && DashboardNavigation.canSwitchInPage(at, it)
+        }
+        val shown = pendingSwitch ?: at
         // An extension page is only its empty mount node until Fava's module has built it.
         // Keep the full cover over it until the probe below has seen its content, instead of
         // uncovering a blank shell (or a browser error page) before the dashboard appears.
         val extension = at.contains("/extension/")
+        pageUrl = shown
         if (!extension) loaded = true
-        retained?.let {
-            if (!it.loaded || it.landing == null) it.landing = at
+        page?.let {
+            if (!it.loaded || it.landing == null) it.landing = shown
             it.loaded = !extension
-            it.currentUrl = at
+            it.currentUrl = shown
         }
     }.value
 
@@ -565,8 +622,10 @@ fun FavaWebView(
                             pageUrl = it
                             retained?.currentUrl = it
                         },
-                        onPageBegan = {
+                        onPageBegan = { beganUrl ->
                             documentLoading = true
+                            pageUrl = beganUrl
+                            retained?.currentUrl = beganUrl
                             // A new document (a retry or another report) must stay behind the
                             // native cover until it succeeds; otherwise the previous page's
                             // loaded state exposes the browser's error page during retries.
@@ -608,21 +667,58 @@ fun FavaWebView(
         },
         update = { host ->
             val view = host.getChildAt(0) as? WebView ?: return@AndroidView
+            val page = retained
+            val sessionChanged = page != null && page.requestedKey != reloadKey
             // A retained page loads only when the app asks for a different address or a new
             // engine session, never because the person moved to another report inside it.
-            val reload = if (retained != null) {
-                retained.requested != url || retained.requestedKey != reloadKey
+            val requestChanged = if (page != null) {
+                page.requested != url
             } else {
                 view.url != url
             }
             // Before the load, so the first request to a new origin is already allowed.
             (view.webViewClient as? AllowlistWebViewClient)?.allowlist = allowlist
-            if (reload) {
-                retained?.requested = url
-                retained?.requestedKey = reloadKey
-                retained?.loaded = false
-                retained?.landing = null
-                view.loadUrl(url)
+            if (requestChanged || sessionChanged) {
+                val currentPage = page?.currentUrl ?: page?.requested ?: view.url
+                if (page != null &&
+                    !sessionChanged &&
+                    DashboardNavigation.canSwitchInPage(currentPage, url)
+                ) {
+                    // Same fava-dashboards document: update its router in the page instead of
+                    // reloading the WebView, so the compiled dashboard config is kept.
+                    page.requested = url
+                    page.requestedKey = reloadKey
+                    page.currentUrl = url
+                    pageUrl = url
+                    val fallbackToFullLoad = {
+                        if (page.requested == url &&
+                            page.requestedKey == reloadKey &&
+                            page.view === view
+                        ) {
+                            page.loaded = false
+                            page.landing = null
+                            loaded = false
+                            pageUrl = url
+                            view.loadUrl(url)
+                        }
+                    }
+                    val asked = runCatching {
+                        view.evaluateJavascript(FavaTheme.navigateInPage(url)) { answer ->
+                            if (answer != "true") fallbackToFullLoad()
+                        }
+                    }.isSuccess
+                    if (!asked) fallbackToFullLoad()
+                } else {
+                    page?.let {
+                        it.requested = url
+                        it.requestedKey = reloadKey
+                        it.loaded = false
+                        it.landing = null
+                    }
+                    pageUrl = url
+                    loaded = false
+                    view.loadUrl(url)
+                }
             } else {
                 // Same page, new palette: re-skin what is already on screen instead of
                 // waiting for the user to navigate somewhere.
@@ -655,7 +751,10 @@ fun FavaWebView(
         ),
         label = stringResource(R.string.report),
     ) {
-        ReportLoading(dashboard = pageUrl.contains("/extension/"))
+        ReportLoading(
+            dashboard = pageUrl.contains("/extension/"),
+            resetKey = url,
+        )
     }
 
     // Fava's own state, read while Reports is on screen. evaluateJavascript hands the result to
@@ -713,6 +812,7 @@ fun FavaWebView(
         ReportWorking(
             busy = documentLoading || favaBusy || rendererStalled,
             dashboard = pageUrl.contains("/extension/"),
+            resetKey = url,
         )
     }
     }
@@ -726,7 +826,7 @@ fun FavaWebView(
  * Fava is loading underneath the whole time and nothing is torn down when it finishes.
  */
 @Composable
-private fun ReportLoading(dashboard: Boolean = false) {
+private fun ReportLoading(dashboard: Boolean = false, resetKey: Any? = Unit) {
     androidx.compose.foundation.layout.Column(
         modifier = androidx.compose.ui.Modifier
             .fillMaxSize()
@@ -736,11 +836,14 @@ private fun ReportLoading(dashboard: Boolean = false) {
     ) {
         // Still when animations are off (LedgerProgressRule).
         io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
-        // The elapsed count tells a long first render apart from a stuck screen.
-        var waitedSeconds by androidx.compose.runtime.remember {
+        // The elapsed count tells a long first render apart from a stuck screen. It belongs
+        // to the page being opened, not to the screen: switching tabs while the first
+        // document was still compiling used to carry the old count onto the next tab.
+        var waitedSeconds by androidx.compose.runtime.remember(resetKey) {
             androidx.compose.runtime.mutableStateOf(0)
         }
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.LaunchedEffect(resetKey) {
+            waitedSeconds = 0
             val startedAt = android.os.SystemClock.elapsedRealtime()
             while (true) {
                 waitedSeconds = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt()
@@ -757,6 +860,13 @@ private fun ReportLoading(dashboard: Boolean = false) {
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (dashboard && waitedSeconds >= SLOW_DASHBOARD_HINT_SECONDS) {
+            androidx.compose.material3.Text(
+                stringResource(R.string.loading_dashboard_slow),
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -783,6 +893,9 @@ private const val BUSY_SHOW_AFTER_MS = 250L
 /** How long it may work before the words appear as well. */
 private const val BUSY_WORDS_AFTER_MS = 3_000L
 
+/** After this long on a dashboard page, say that the first render is slow. */
+private const val SLOW_DASHBOARD_HINT_SECONDS = 10
+
 /**
  * The native sign that a report is on its way, over a page that is already showing
  *: the ledger's rule filling across the top as soon as a wait is
@@ -790,11 +903,17 @@ private const val BUSY_WORDS_AFTER_MS = 3_000L
  * Fava is done.
  */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(busy: Boolean, dashboard: Boolean = false) {
+private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(
+    busy: Boolean,
+    dashboard: Boolean = false,
+    resetKey: Any? = Unit,
+) {
     var showRule by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showWords by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    var waitedSeconds by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
-    androidx.compose.runtime.LaunchedEffect(busy) {
+    var waitedSeconds by androidx.compose.runtime.remember(resetKey) {
+        androidx.compose.runtime.mutableStateOf(0)
+    }
+    androidx.compose.runtime.LaunchedEffect(busy, resetKey) {
         waitedSeconds = 0
         if (busy) {
             val startedAt = android.os.SystemClock.elapsedRealtime()

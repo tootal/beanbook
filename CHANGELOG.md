@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.39] - 2026-12-23
+
+### Fixed
+
+- Switching between custom dashboard tabs now happens inside the already-loaded FavaDashboards page instead of reloading the WebView, so the first dashboard render compiles the configuration once and later tabs open without repeating it. Loading time resets per page and a hint appears after 10 seconds when the first dashboard load is still running.
+
 ## [1.0.38] - 2026-12-23
 
 ### Changed

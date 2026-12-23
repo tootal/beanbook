@@ -1,0 +1,71 @@
+package io.github.pintofi.beanbook.app.web
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DashboardNavigationTest {
+    private val overview =
+        "http://127.0.0.1:5000/%E5%A4%A7%E8%81%AA%E6%98%8E%E5%A4%B4%E5%A4%B4%E7%9A%84%E8%B4%A6%E6%9C%AC/extension/FavaDashboards/?dashboard=_overview-"
+    private val investments =
+        "http://127.0.0.1:5000/%E5%A4%A7%E8%81%AA%E6%98%8E%E5%A4%B4%E5%A4%B4%E7%9A%84%E8%B4%A6%E6%9C%AC/extension/FavaDashboards/?dashboard=_investments-"
+
+    @Test
+    fun `two dashboards of one ledger share a document and switch in page`() {
+        assertTrue(DashboardNavigation.canSwitchInPage(overview, investments))
+        assertTrue(
+            DashboardNavigation.canSwitchInPage(
+                "$overview&time=2026-01-01",
+                investments.replace("?dashboard", "?time=2026-01-01&dashboard"),
+            ),
+        )
+    }
+
+    @Test
+    fun `different ledgers are different documents`() {
+        val other =
+            "http://127.0.0.1:5000/other/extension/FavaDashboards/?dashboard=_investments-"
+        assertFalse(DashboardNavigation.canSwitchInPage(overview, other))
+        assertFalse(
+            DashboardNavigation.documentKey(overview) == DashboardNavigation.documentKey(other),
+        )
+    }
+
+    @Test
+    fun `standard reports and missing dashboard ids are not in page dashboard switches`() {
+        val report = "http://127.0.0.1:5000/%E5%A4%A7%E8%81%AA%E6%98%8E%E5%A4%B4%E5%A4%B4%E7%9A%84%E8%B4%A6%E6%9C%AC/income_statement/"
+        val dashboardRoot =
+            "http://127.0.0.1:5000/%E5%A4%A7%E8%81%AA%E6%98%8E%E5%A4%B4%E5%A4%B4%E7%9A%84%E8%B4%A6%E6%9C%AC/extension/FavaDashboards/"
+        assertFalse(DashboardNavigation.canSwitchInPage(overview, report))
+        assertFalse(DashboardNavigation.canSwitchInPage(report, overview))
+        assertFalse(DashboardNavigation.canSwitchInPage(dashboardRoot, overview))
+        assertFalse(DashboardNavigation.canSwitchInPage(overview, dashboardRoot))
+        assertNull(DashboardNavigation.documentKey(report))
+        assertTrue(DashboardNavigation.documentKey(dashboardRoot) != null)
+    }
+
+    @Test
+    fun `trailing slash and query order do not split the document`() {
+        val withoutSlash =
+            "http://127.0.0.1:5000/ledger/extension/FavaDashboards?time=2026&dashboard=_overview-"
+        val withSlash =
+            "http://127.0.0.1:5000/ledger/extension/FavaDashboards/?dashboard=_investments-"
+        assertTrue(DashboardNavigation.canSwitchInPage(withoutSlash, withSlash))
+    }
+
+    @Test
+    fun `in page script updates history and notifies the router`() {
+        val script = FavaTheme.navigateInPage(investments)
+        assertTrue(script.contains("history.pushState"))
+        assertTrue(script.contains("popstate"))
+        assertTrue(script.contains("dashboard=_investments-"))
+    }
+
+    @Test
+    fun `garbage urls are ignored`() {
+        assertNull(DashboardNavigation.documentKey("not a url"))
+        assertFalse(DashboardNavigation.canSwitchInPage(null, investments))
+        assertFalse(DashboardNavigation.canSwitchInPage(overview, ""))
+    }
+}
