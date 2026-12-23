@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.37] - 2026-12-23
+
+### Changed
+
+- Bottom tabs configuration now lives in the ledger repository's single `.beanbook-sync.json`, under `bottomTabs`, instead of a separate `.beanbook-tabs.json`. Existing standalone files are still read as a fallback, and the Chinese default-tabs description now correctly lists Balances.
+
 ## [1.0.36] - 2026-12-23
 
 ### Added

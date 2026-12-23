@@ -43,18 +43,22 @@ class LedgerTabsStoreTest {
     @Test fun ledgerRepositoryConfigIsReadByFollowLedgerAndNotWrittenIntoTheLedger() {
         val root = tempRoot()
         val ledger = ledgerDir(root, "personal")
-        val repo = File(ledger, LedgerTabsConfig.FILE_NAME)
+        val repo = File(ledger, LedgerTabsConfig.SYNC_FILE_NAME)
         repo.writeText(
             """
             {
-              "version": 1,
-              "defaultReport": "BALANCE_SHEET",
-              "tabs": [
-                { "page": "home" },
-                { "page": "reports" },
-                { "page": "dashboard", "id": "_investments-", "label": "投资", "icon": "trending_up" },
-                { "page": "more" }
-              ]
+              "rootFile": "index.bean",
+              "requiredPlugins": ["fava-dashboards"],
+              "bottomTabs": {
+                "version": 1,
+                "defaultReport": "BALANCE_SHEET",
+                "tabs": [
+                  { "page": "home" },
+                  { "page": "reports" },
+                  { "page": "dashboard", "id": "_investments-", "label": "投资", "icon": "trending_up" },
+                  { "page": "more" }
+                ]
+              }
             }
             """.trimIndent(),
         )
@@ -90,7 +94,7 @@ class LedgerTabsStoreTest {
         assertEquals(TabsMode.CUSTOM, store.stateOf("personal").mode)
         assertTrue(store.fileFor("personal").isFile)
         assertEquals("personal", store.fileFor("personal").name)
-        assertFalse(File(ledger, LedgerTabsConfig.FILE_NAME).exists())
+        assertFalse(File(ledger, LedgerTabsConfig.LEGACY_FILE_NAME).exists())
         assertEquals(tabs, store.tabsOf("personal"))
         val reloaded = LedgerTabsStore(state)
         assertEquals(tabs, reloaded.tabsOf("personal"))
@@ -201,10 +205,43 @@ class LedgerTabsStoreTest {
         assertEquals(tabs, store.tabsOf("personal"))
     }
 
+    @Test fun legacyStandaloneTabsFileIsReadWhenSyncConfigHasNoSection() {
+        val root = tempRoot()
+        val ledger = ledgerDir(root, "personal")
+        File(ledger, LedgerTabsConfig.SYNC_FILE_NAME).writeText("""{"rootFile":"index.bean"}""")
+        File(ledger, LedgerTabsConfig.LEGACY_FILE_NAME).writeText(
+            """
+            {
+              "version": 1,
+              "tabs": [
+                { "page": "home" },
+                { "page": "balances" },
+                { "page": "more" }
+              ]
+            }
+            """.trimIndent(),
+        )
+        val store = LedgerTabsStore(File(root, "state"))
+
+        store.refresh("personal", ledger)
+
+        assertEquals(
+            listOf(
+                BottomTabs.builtin(Surface.HOME),
+                BottomTabs.builtin(Surface.BALANCES),
+                BottomTabs.builtin(Surface.MORE),
+            ),
+            store.tabsOf("personal"),
+        )
+        assertNull(store.stateOf("personal").ledgerError)
+    }
+
     @Test fun invalidRepositoryConfigKeepsFollowingLedgerButReportsTheProblem() {
         val root = tempRoot()
         val ledger = ledgerDir(root, "personal")
-        File(ledger, LedgerTabsConfig.FILE_NAME).writeText("{ not json")
+        File(ledger, LedgerTabsConfig.SYNC_FILE_NAME).writeText(
+            """{"rootFile":"index.bean","bottomTabs":[]}""",
+        )
         val store = LedgerTabsStore(File(root, "state"))
 
         store.refresh("personal", ledger)

@@ -61,4 +61,33 @@ class LedgerTabsConfigTest {
         )
         assertTrue(LedgerTabsConfig.parse("not json").isFailure)
     }
+
+    @Test fun parsesBottomTabsInsideSyncConfigAndReturnsNullWhenAbsent() {
+        val parsed = LedgerTabsConfig.parseSyncConfig(
+            """
+            {
+              "rootFile": "index.bean",
+              "requiredPlugins": ["fava-dashboards"],
+              "bottomTabs": {
+                "version": 1,
+                "tabs": [
+                  { "page": "home" },
+                  { "page": "reports", "report": "income_statement" },
+                  { "page": "more" }
+                ]
+              }
+            }
+            """.trimIndent(),
+        ).getOrThrow()
+
+        assertEquals(
+            listOf(Surface.HOME, Surface.REPORTS, Surface.MORE),
+            parsed!!.tabs.map { it.builtin },
+        )
+        assertEquals(DefaultReport.INCOME_STATEMENT.name, parsed.defaultReport)
+        assertEquals(null, LedgerTabsConfig.parseSyncConfig("""{"rootFile":"index.bean"}""").getOrThrow())
+        assertTrue(
+            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":[]}""").isFailure,
+        )
+    }
 }

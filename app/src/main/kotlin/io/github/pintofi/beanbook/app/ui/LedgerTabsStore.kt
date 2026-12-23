@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Where the bottom tabs for one ledger come from. */
 enum class TabsMode(val key: String) {
-    /** Read `.beanbook-tabs.json` from the ledger repository; default tabs when it is absent. */
+    /** Read `bottomTabs` from `.beanbook-sync.json` in the ledger repository; default when absent. */
     LEDGER("ledger"),
 
     /** A layout saved on this device for this ledger, never written into the ledger. */
@@ -227,7 +227,18 @@ class LedgerTabsStore(private val stateDir: File) {
 
 
     private fun readLedgerConfig(ledgerDir: File): Pair<Saved?, String?> {
-        val file = File(ledgerDir, LedgerTabsConfig.FILE_NAME)
+        val syncFile = File(ledgerDir, LedgerTabsConfig.SYNC_FILE_NAME)
+        if (syncFile.isFile) {
+            val text = runCatching { syncFile.readText(Charsets.UTF_8) }.getOrElse { error ->
+                return null to (error.message ?: "cannot read file")
+            }
+            val parsed = LedgerTabsConfig.parseSyncConfig(text)
+            parsed.getOrNull()?.let { return it to null }
+            parsed.exceptionOrNull()?.let { error ->
+                return null to (error.message ?: "invalid configuration")
+            }
+        }
+        val file = File(ledgerDir, LedgerTabsConfig.LEGACY_FILE_NAME)
         if (!file.isFile) return null to null
         val text = runCatching { file.readText(Charsets.UTF_8) }.getOrElse { error ->
             return null to (error.message ?: "cannot read file")
