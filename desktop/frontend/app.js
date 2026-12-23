@@ -72,8 +72,9 @@ function updateTopbar() {
 async function showSplash(subtitle = "正在启动 Fava 引擎并加载账本数据…") {
   const s = state.appState;
   const active = s?.config?.ledgers?.find((l) => l.path === s.config.active_ledger);
-  el("splash-title").textContent = active ? `正在打开 ${active.name}` : "正在打开账本…";
+  el("splash-title").textContent = active ? active.name : "正在打开账本…";
   el("splash-sub").textContent = subtitle;
+  setBadge("loading", "启动中…");
   el("overlay").classList.add("hidden");
   el("splash").classList.remove("hidden");
   await invoke("set_overlay_open", { open: true });
