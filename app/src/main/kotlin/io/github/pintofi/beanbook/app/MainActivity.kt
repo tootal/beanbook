@@ -454,6 +454,7 @@ class MainActivity : ComponentActivity() {
             val comfort by app.themeSettings.comfort.collectAsStateWithLifecycle()
             val allowScreenshots by app.themeSettings.allowScreenshots.collectAsStateWithLifecycle()
             val defaultReports by app.themeSettings.defaultReports.collectAsStateWithLifecycle()
+            val bottomTabsByProject by app.themeSettings.bottomTabs.collectAsStateWithLifecycle()
             val addEntryInMenu by app.themeSettings.addEntryInMenu.collectAsStateWithLifecycle()
             val themeProjectId by app.projectsState.activeId.collectAsStateWithLifecycle()
             val defaultReport = defaultReports[themeProjectId].orEmpty()
@@ -723,10 +724,17 @@ class MainActivity : ComponentActivity() {
                         onDynamicColour = { on -> setDynamicColour(app, themeProjectId, on) },
                         hideWidgetAmounts = hideWidgetAmounts,
                         addEntryInMenu = addEntryInMenu,
-                        defaultReport = defaultReport,
-                        onDefaultReport = { key ->
-                            themeProjectId?.let { app.themeSettings.setDefaultReport(it, key) }
-                        },
+                        navigation = io.github.pintofi.beanbook.app.ui.BottomTabsUi(
+                            tabs = bottomTabsByProject[themeProjectId]
+                                ?: io.github.pintofi.beanbook.app.ui.BottomTabs.DEFAULT,
+                            defaultReport = defaultReport,
+                            onDefaultReport = { key ->
+                                themeProjectId?.let { app.themeSettings.setDefaultReport(it, key) }
+                            },
+                            onTabsChange = { tabs ->
+                                themeProjectId?.let { app.themeSettings.setBottomTabs(it, tabs) }
+                            },
+                        ),
                         onHideWidgetAmounts = { hide ->
                             io.github.pintofi.beanbook.app.widget.WidgetPreferences(this@MainActivity)
                                 .setHideAmounts(hide)

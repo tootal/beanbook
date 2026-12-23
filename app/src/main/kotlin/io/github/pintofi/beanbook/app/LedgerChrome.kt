@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.pintofi.beanbook.app.ui.BottomTab
 import io.github.pintofi.beanbook.app.ui.LedgerHairline
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.MotionRole
@@ -153,17 +154,30 @@ private fun destinationColours(): NavigationItemColors = ShortNavigationBarItemD
  * form is open: the form is not a destination.
  */
 @Composable
-internal fun LedgerBottomBar(selected: Surface, adding: Boolean, onSelect: (Surface) -> Unit) {
+internal fun LedgerBottomBar(
+    tabs: List<BottomTab>,
+    selected: BottomTab,
+    adding: Boolean,
+    onSelect: (BottomTab) -> Unit,
+) {
     Column {
         LedgerHairline()
         ShortNavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Surface.entries.forEach { surface ->
-                val chosen = !adding && selected == surface
+            tabs.forEach { tab ->
+                val chosen = !adding && selected.id == tab.id
                 ShortNavigationBarItem(
                     selected = chosen,
-                    onClick = { onSelect(surface) },
-                    icon = { DestinationMark(surface.icon, chosen) },
-                    label = { DestinationLabel(stringResource(surface.labelRes)) },
+                    onClick = { onSelect(tab) },
+                    icon = { DestinationMark(tab.iconVector(), chosen) },
+                    label = {
+                        DestinationLabel(
+                            if (tab.builtin != null) {
+                                stringResource(tab.builtin.labelRes)
+                            } else {
+                                tab.label
+                            },
+                        )
+                    },
                     colors = destinationColours(),
                     // No contentDescription: the label supplies one, and setting both made
                     // TalkBack say "Reports, Reports" on every destination.
@@ -180,11 +194,12 @@ internal fun LedgerBottomBar(selected: Surface, adding: Boolean, onSelect: (Surf
  */
 @Composable
 internal fun LedgerNavigationRail(
-    selected: Surface,
+    tabs: List<BottomTab>,
+    selected: BottomTab,
     adding: Boolean,
     showAdd: Boolean,
     onAdd: () -> Unit,
-    onSelect: (Surface) -> Unit,
+    onSelect: (BottomTab) -> Unit,
 ) {
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -211,13 +226,21 @@ internal fun LedgerNavigationRail(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-        Surface.entries.forEach { surface ->
-            val chosen = !adding && selected == surface
+        tabs.forEach { tab ->
+            val chosen = !adding && selected.id == tab.id
             NavigationRailItem(
                 selected = chosen,
-                onClick = { onSelect(surface) },
-                icon = { DestinationMark(surface.icon, chosen) },
-                label = { DestinationLabel(stringResource(surface.labelRes)) },
+                onClick = { onSelect(tab) },
+                icon = { DestinationMark(tab.iconVector(), chosen) },
+                label = {
+                    DestinationLabel(
+                        if (tab.builtin != null) {
+                            stringResource(tab.builtin.labelRes)
+                        } else {
+                            tab.label
+                        },
+                    )
+                },
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onSurface,
                     selectedTextColor = MaterialTheme.colorScheme.onSurface,

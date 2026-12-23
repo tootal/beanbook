@@ -1,6 +1,8 @@
 package io.github.pintofi.beanbook.app.ui.theme
 
 import java.io.File
+import io.github.pintofi.beanbook.app.ui.BottomTab
+import io.github.pintofi.beanbook.app.ui.BottomTabs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,6 +83,29 @@ class ThemeSettings(stateDir: File) {
         write()
     }
 
+    private val _bottomTabs = MutableStateFlow<Map<String, List<BottomTab>>>(emptyMap())
+
+    /**
+     * The bottom navigation each project configured, by project id. An absent entry means the
+     * original five built-in destinations; custom tabs and hidden built-ins live here only.
+     */
+    val bottomTabs: StateFlow<Map<String, List<BottomTab>>> = _bottomTabs.asStateFlow()
+
+    /** The bottom tabs for [projectId], falling back to the built-in layout. */
+    fun bottomTabsOf(projectId: String?): List<BottomTab> =
+        projectId?.let { _bottomTabs.value[it] } ?: BottomTabs.DEFAULT
+
+    /** Replaces [projectId]'s bottom tabs; the default layout is stored as absence. */
+    fun setBottomTabs(projectId: String, tabs: List<BottomTab>) {
+        val clean = BottomTabs.sanitize(tabs)
+        _bottomTabs.value = if (clean == BottomTabs.DEFAULT) {
+            _bottomTabs.value - projectId
+        } else {
+            _bottomTabs.value + (projectId to clean)
+        }
+        write()
+    }
+
     init {
         load()
     }
@@ -96,6 +121,7 @@ class ThemeSettings(stateDir: File) {
         _allowScreenshots.value = true
         _addEntryInMenu.value = true
         _defaultReports.value = emptyMap()
+        _bottomTabs.value = emptyMap()
         defaultColour = ProjectColour.Dynamic
         _projectColours.value = emptyMap()
         load()
@@ -124,6 +150,7 @@ class ThemeSettings(stateDir: File) {
     private fun readKeyed(lines: List<String>) {
         val projects = mutableMapOf<String, ProjectColour>()
         val reports = mutableMapOf<String, String>()
+        val tabs = mutableMapOf<String, List<BottomTab>>()
         var dynamic = true
         var accent = AccentPalette.TEAL
         lines.forEach { line ->
@@ -146,12 +173,17 @@ class ThemeSettings(stateDir: File) {
                     colourNamed(value)?.let { projects[key.removePrefix(PROJECT_PREFIX)] = it }
                 key.startsWith(REPORT_PREFIX) ->
                     if (value.isNotEmpty()) reports[key.removePrefix(REPORT_PREFIX)] = value
+                key.startsWith(TABS_PREFIX) ->
+                    BottomTabs.decode(value)?.takeIf { it != BottomTabs.DEFAULT }?.let {
+                        tabs[key.removePrefix(TABS_PREFIX)] = it
+                    }
             }
         }
         // The two app-wide lines an earlier version wrote now only say what a project with no choice gets.
         defaultColour = if (dynamic) ProjectColour.Dynamic else ProjectColour.Palette(accent)
         _projectColours.value = projects
         _defaultReports.value = reports
+        _bottomTabs.value = tabs
     }
 
     private fun colourNamed(name: String): ProjectColour? =
@@ -215,6 +247,9 @@ class ThemeSettings(stateDir: File) {
                 _defaultReports.value.toSortedMap().forEach { (id, report) ->
                     appendLine("$REPORT_PREFIX$id=$report")
                 }
+                _bottomTabs.value.toSortedMap().forEach { (id, tabs) ->
+                    appendLine("$TABS_PREFIX$id=${BottomTabs.encode(tabs)}")
+                }
             }
             file.writeText(text)
         }
@@ -223,6 +258,7 @@ class ThemeSettings(stateDir: File) {
     companion object {
         private const val PROJECT_PREFIX = "project."
         private const val REPORT_PREFIX = "report."
+        private const val TABS_PREFIX = "tabs."
         private const val DYNAMIC = "DYNAMIC"
         private const val APPEARANCE_FILE = "appearance"
 

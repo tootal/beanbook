@@ -144,7 +144,7 @@ internal fun showsAddAction(selected: Surface, adding: Boolean, hasLedger: Boole
  * navigation bar, which is for destinations. Removing it is also what brings the bar to the
  * five destinations Material asks for.
  */
-internal enum class Surface(
+enum class Surface(
     val label: String,
     @androidx.annotation.StringRes val labelRes: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -238,9 +238,9 @@ internal fun LedgerApp(
     onHideWidgetAmounts: (Boolean) -> Unit,
     /** Whether New entry is tucked into the top-right + menu instead of a floating button. */
     addEntryInMenu: Boolean = true,
-    /** Which report the active project's Reports tab opens on, by DefaultReport name. */
-    defaultReport: String = "",
-    onDefaultReport: (String) -> Unit = {},
+    /** Bottom navigation configuration and Reports tab default for the active project. */
+    navigation: io.github.pintofi.beanbook.app.ui.BottomTabsUi =
+        io.github.pintofi.beanbook.app.ui.BottomTabsUi(),
     plugins: io.github.pintofi.beanbook.app.ui.PluginsUi,
     /** Modules the open ledger names, and the way to add or remove one. */
     recoveryNotice: String?,
@@ -277,8 +277,19 @@ internal fun LedgerApp(
     // `openOn` is a surface, or `MORE:SECTION` for a page inside More, with a `#serial` after it when it
     // is a request to move again to the same place.
     val request = openOn?.substringBefore('#')
-    var selected by remember(openOn) {
-        mutableStateOf(Surface.entries.firstOrNull { it.name == request?.substringBefore(':') } ?: Surface.HOME)
+    val tabs = androidx.compose.runtime.remember(navigation.tabs) {
+        io.github.pintofi.beanbook.app.ui.BottomTabs.sanitize(navigation.tabs)
+    }
+    fun tabForSurface(surface: Surface): io.github.pintofi.beanbook.app.ui.BottomTab? =
+        tabs.firstOrNull { it.builtin == surface }
+    var selectedTabId by remember(openOn) {
+        val requested = Surface.entries.firstOrNull { it.name == request?.substringBefore(':') }
+        mutableStateOf(tabForSurface(requested ?: Surface.HOME)?.id ?: tabs.first().id)
+    }
+    val selectedTab = tabs.firstOrNull { it.id == selectedTabId } ?: tabs.first()
+    val selected = selectedTab.builtin ?: Surface.REPORTS
+    androidx.compose.runtime.LaunchedEffect(tabs) {
+        if (tabs.none { it.id == selectedTabId }) selectedTabId = tabs.first().id
     }
     // The add form, shown over whichever destination is open. The widget's Quick Add tile
     // still asks for "ADD" by name, and that has to keep working now that it is no longer a
@@ -335,7 +346,7 @@ internal fun LedgerApp(
         addDirty = false
         confirmingLeave = null
         adding = false
-        selected = Surface.JOURNAL
+        selectedTabId = tabForSurface(Surface.JOURNAL)?.id ?: tabs.first().id
     }
 
     // Editing opens the entry form, the same one Add uses, and leaving the form -- by
@@ -385,7 +396,7 @@ internal fun LedgerApp(
     // open. That section belongs to the tab it was opened from: leaving it returns there
     // instead of dropping the user on More's root. Cleared by any ordinary destination tap
     // or as soon as the detour ends.
-    var switchReturn by remember(openOn) { mutableStateOf<Surface?>(null) }
+    var switchReturn by remember(openOn) { mutableStateOf<String?>(null) }
     val moreSection = moreStack.lastOrNull()
     // Opening the section already open would stack it twice; `null` closes the top one.
     fun openSection(section: MoreSection?) {
@@ -397,26 +408,36 @@ internal fun LedgerApp(
     }
     // A destination tap goes to that destination's own root. Leaving More and coming back to
     // a section opened minutes ago is not where anybody means to arrive.
-    fun goTo(surface: Surface) {
+    fun goTo(tab: io.github.pintofi.beanbook.app.ui.BottomTab) {
         adding = false
         moreStack = emptyList()
         switchReturn = null
-        selected = surface
+        selectedTabId = tab.id
+    }
+    fun goToSurface(surface: Surface) {
+        goTo(tabForSurface(surface) ?: tabs.first())
+    }
+    fun restoreTab(tabId: String) {
+        adding = false
+        moreStack = emptyList()
+        switchReturn = null
+        selectedTabId = tabs.firstOrNull { it.id == tabId }?.id ?: tabs.first().id
     }
     fun leaveMoreSection() {
         val returnTo = switchReturn
         if (moreStack.size == 1 && returnTo != null) {
-            goTo(returnTo)
+            restoreTab(returnTo)
         } else {
             openSection(null)
         }
     }
     // A settings detour from the current tab; Back brings the user back to that tab.
     fun openMoreDetour(section: MoreSection) {
-        val from = selected
-        goTo(Surface.MORE)
+        val from = selectedTab.id
+        val fromWasMore = selected == Surface.MORE
+        goToSurface(Surface.MORE)
         openSection(section)
-        if (from != Surface.MORE) switchReturn = from
+        if (!fromWasMore) switchReturn = from
     }
     // Back walks out the way the user came in, rather than leaving the app from wherever
     // they happen to be standing. One handler over one stack: this was four handlers
@@ -434,21 +455,28 @@ internal fun LedgerApp(
             if (adding) add(Overlay.AddEntry)
         },
     )
-    BackHandler(enabled = stack.back() != null) {
+    // A hidden Home cannot be a back destination; without any overlays or a detour to unwind,
+    // let the system close the app rather than swallowing Back on the root tab.
+    val homeTab = tabForSurface(Surface.HOME)
+    val canBack = stack.back() != null && (
+        stack.overlays.isNotEmpty() ||
+            (selected == Surface.MORE && switchReturn != null) ||
+            (selected != Surface.HOME && homeTab != null)
+        )
+    BackHandler(enabled = canBack) {
         leavingAdd {
             val previous = stack.back() ?: return@leavingAdd
             val nextSections = previous.overlays.filterIsInstance<Overlay.Section>().map { it.section }
             val returnTo = switchReturn
             if (returnTo != null && previous.tab == Surface.MORE && nextSections.isEmpty()) {
                 // Back out of the ledger-management detour to the tab it was opened from.
-                adding = false
-                moreStack = emptyList()
-                switchReturn = null
-                selected = returnTo
+                restoreTab(returnTo)
             } else {
                 adding = previous.isAdding
                 moreStack = nextSections
-                selected = previous.tab
+                if (previous.tab != selected) {
+                    selectedTabId = tabForSurface(previous.tab)?.id ?: tabs.first().id
+                }
                 if (previous.tab != Surface.MORE) switchReturn = null
             }
         }
@@ -506,11 +534,12 @@ internal fun LedgerApp(
     ) {
         if (layout != PaneLayout.COMPACT) {
             LedgerNavigationRail(
-                selected = selected,
+                tabs = tabs,
+                selected = selectedTab,
                 adding = adding,
                 showAdd = cornerAdd && railHoldsAdd(),
                 onAdd = addEntryAction,
-                onSelect = { leavingAdd { goTo(it) } },
+                onSelect = { tab -> leavingAdd { goTo(tab) } },
             )
         }
 
@@ -647,9 +676,10 @@ internal fun LedgerApp(
             // Five destinations is still load-bearing: a sixth leaves each item too narrow for
             // "Balances" even shrunk. Adding one means moving another into More.
             LedgerBottomBar(
-                selected = selected,
+                tabs = tabs,
+                selected = selectedTab,
                 adding = adding,
-                onSelect = { surface -> leavingAdd { goTo(surface) } },
+                onSelect = { tab -> leavingAdd { goTo(tab) } },
             )
         },
     ) { padding ->
@@ -712,7 +742,7 @@ internal fun LedgerApp(
                 adding = shownAdding,
                 moreSection = shownSection,
                 onMoreSection = { openSection(it) },
-                onSelectSurface = { leavingAdd { goTo(it) } },
+                onSelectSurface = { leavingAdd { goToSurface(it) } },
                 twoPane = layout == PaneLayout.EXPANDED,
                 documentCapture = documentCapture,
                 documents = documents,
@@ -726,8 +756,10 @@ internal fun LedgerApp(
                 onThemeChoice = onThemeChoice,
                 onDynamicColour = onDynamicColour,
                 hideWidgetAmounts = hideWidgetAmounts,
-                defaultReport = defaultReport,
-                onDefaultReport = onDefaultReport,
+                navigation = navigation.copy(
+                    tabs = tabs,
+                    customReportPath = if (selectedTab.isCustom) selectedTab.reportPath else null,
+                ),
                 // Shared text is the same kind of prefill a clone is. Passed from the first composition, so a
                 // kept entry is not put back first and announced as picked up.
                 prefill = pendingClone ?: sharedEntry?.draft.takeIf { shareFits },

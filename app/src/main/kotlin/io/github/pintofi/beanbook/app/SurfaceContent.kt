@@ -90,9 +90,9 @@ internal fun SurfaceContent(
     onEditEntry: (JournalEntry) -> Unit = {},
     onDeleteEntry: (JournalEntry) -> Unit = {},
     onHideWidgetAmounts: (Boolean) -> Unit,
-    /** The report the current project's Reports tab opens on, by [DefaultReport] name. */
-    defaultReport: String = "",
-    onDefaultReport: (String) -> Unit = {},
+    /** Which bottom tabs this ledger shows, and what its Reports tab opens on. */
+    navigation: io.github.pintofi.beanbook.app.ui.BottomTabsUi =
+        io.github.pintofi.beanbook.app.ui.BottomTabsUi(),
     plugins: io.github.pintofi.beanbook.app.ui.PluginsUi,
     /** Modules the open ledger names, and the way to add or remove one. */
     onSaveEntry: (TransactionDraft) -> Unit,
@@ -381,13 +381,15 @@ QuickAddScreen(
                             val hasDashboards = io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(
                                 ledger?.extensionHealth.orEmpty(),
                             )
-                            io.github.pintofi.beanbook.app.ui.DefaultReportScreen(
-                                selected = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
-                                    key = defaultReport,
+                            io.github.pintofi.beanbook.app.ui.BottomTabsScreen(
+                                tabs = navigation.tabs,
+                                defaultReport = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
+                                    key = navigation.defaultReport,
                                     hasDashboards = hasDashboards,
                                 ),
                                 hasDashboards = hasDashboards,
-                                onSelect = { onDefaultReport(it.name) },
+                                onDefaultReport = { navigation.onDefaultReport(it.name) },
+                                onTabsChange = navigation.onTabsChange,
                                 modifier = Modifier.padding(padding),
                             )
                         }
@@ -656,13 +658,14 @@ QuickAddScreen(
                     // whatever the file's default-page option asks for; picking a report from the
                     // list overrides it from then on.
                     val extensionHealth = ledger?.extensionHealth.orEmpty()
-                    val opening = io.github.pintofi.beanbook.app.ui.DefaultReport.available(
-                        key = defaultReport,
-                        hasDashboards = io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(
-                            extensionHealth,
-                        ),
-                    )
-                    var reportPath by remember(opening) { mutableStateOf(opening.path) }
+                    val openingPath = navigation.customReportPath?.takeIf { it.isNotBlank() }
+                        ?: io.github.pintofi.beanbook.app.ui.DefaultReport.available(
+                            key = navigation.defaultReport,
+                            hasDashboards = io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(
+                                extensionHealth,
+                            ),
+                        ).path
+                    var reportPath by remember(openingPath) { mutableStateOf(openingPath) }
                     val catalogue = plugins.packages.catalogue
                     val pluginCatalogue = io.github.pintofi.beanbook.core.data.PluginCatalogue(catalogue.entries)
                     val targetPage = reportPath.trim().ifBlank { ledger?.defaultPage.orEmpty().trim() }
@@ -697,10 +700,16 @@ QuickAddScreen(
                         page?.landing?.let { page.load(it) }
                     }
                     val web: @Composable () -> Unit = {
+                        val reportUrl = "${serving.origin}/${serving.ledgerSlug}/$reportPath"
                         FavaWebView(
                             retained = page,
-                            url = "${serving.origin}/${serving.ledgerSlug}/$reportPath"
-                                .trimEnd('/') + "/",
+                            // A dashboard page carries a query string; appending the trailing slash
+                            // after it would alter the dashboard id.
+                            url = if ('?' in reportUrl || '#' in reportUrl) {
+                                reportUrl
+                            } else {
+                                reportUrl.trimEnd('/') + "/"
+                            },
                             allowlist = OriginAllowlist(setOf(serving.origin)),
                             modifier = Modifier.fillMaxSize(),
                             debuggingAllowed = debuggingAllowed,
