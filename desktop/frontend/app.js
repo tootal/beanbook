@@ -69,8 +69,26 @@ function updateTopbar() {
   }
 }
 
+async function showSplash(subtitle = "正在启动 Fava 引擎并加载账本数据…") {
+  const s = state.appState;
+  const active = s?.config?.ledgers?.find((l) => l.path === s.config.active_ledger);
+  el("splash-title").textContent = active ? `正在打开 ${active.name}` : "正在打开账本…";
+  el("splash-sub").textContent = subtitle;
+  el("overlay").classList.add("hidden");
+  el("splash").classList.remove("hidden");
+  await invoke("set_overlay_open", { open: true });
+}
+
+async function hideSplash() {
+  el("splash").classList.add("hidden");
+  if (!state.activePanel) {
+    await invoke("set_overlay_open", { open: false });
+  }
+}
+
 async function openPanel(panel, title) {
   state.activePanel = panel;
+  el("splash").classList.add("hidden");
   el("overlay-title").textContent = title;
   el("overlay").classList.remove("hidden");
   updateTopbar();
@@ -80,6 +98,7 @@ async function openPanel(panel, title) {
 async function closePanel() {
   state.activePanel = null;
   el("overlay").classList.add("hidden");
+  el("splash").classList.add("hidden");
   updateTopbar();
   await invoke("set_overlay_open", { open: false });
 }
@@ -299,6 +318,10 @@ async function showSettingsPanel(banner = "") {
         <input type="checkbox" id="chk-poll" ${cfg.poll_watcher ? "checked" : ""} />
         <span>使用轮询模式监听账本变化（推荐，兼容各类同步盘）</span>
       </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="chk-autostart" ${cfg.launch_at_startup ? "checked" : ""} />
+        <span>开机自动静默启动到系统托盘（日常打开 &lt; 0.1s 秒开）</span>
+      </label>
       <div class="row">
         <button class="btn-ghost" id="btn-save-prefs">保存偏好</button>
       </div>
@@ -356,6 +379,7 @@ async function showSettingsPanel(banner = "") {
     await invoke("update_preferences", {
       minimizeToTray: el("chk-tray").checked,
       pollWatcher: el("chk-poll").checked,
+      launchAtStartup: el("chk-autostart").checked,
     });
     await showSettingsPanel("偏好设置已保存。");
   });
@@ -383,7 +407,7 @@ async function startActiveLedgerAndClose() {
     await showSettingsPanel("未找到可用的 Python（需含 beancount 与 fava）。可手动指定或点击一键安装。");
     return;
   }
-  await closePanel();
+  await showSplash("正在启动 Fava 引擎并加载账本数据…");
   try {
     await invoke("start_engine");
   } catch (err) {
@@ -410,7 +434,8 @@ function wireEvents() {
     await invoke("navigate_fava_home");
   });
   el("btn-reload").addEventListener("click", async () => {
-    await closePanel();
+    state.activePanel = null;
+    await showSplash("正在重新加载账本…");
     await invoke("reload_engine");
   });
   el("btn-check").addEventListener("click", showCheckPanel);
@@ -421,6 +446,8 @@ function wireEvents() {
   el("ledger-select").addEventListener("change", async (e) => {
     const val = e.target.value;
     if (!val) return;
+    state.activePanel = null;
+    await showSplash("正在切换并加载账本…");
     await invoke("switch_ledger", { path: val });
     await refreshState();
   });
@@ -429,7 +456,17 @@ function wireEvents() {
     if (!state.appState) await refreshState();
     state.appState.engine = event.payload;
     updateTopbar();
-    if (event.payload.status === "error" && !state.activePanel) {
+    if (event.payload.status === "starting" && !state.activePanel) {
+      await showSplash("正在启动 Fava 引擎并加载账本数据…");
+    } else if (event.payload.status === "ready" && !state.activePanel) {
+      const ms = event.payload.total_ms ? `（${event.payload.total_ms} ms）` : "";
+      el("splash-sub").textContent = `引擎已就绪${ms}，正在呈现看板…`;
+      setTimeout(() => {
+        if (!state.activePanel && state.appState?.engine?.status === "ready") {
+          hideSplash();
+        }
+      }, 250);
+    } else if (event.payload.status === "error" && !state.activePanel) {
       await openPanel("error", "引擎启动失败");
       el("overlay-body").innerHTML = `
         <div class="section">
@@ -474,8 +511,12 @@ async function init() {
     return;
   }
   const st = s.engine?.status;
-  if (st === "starting" || st === "ready") {
+  if (st === "starting") {
     // Rust already launched the engine in parallel with WebView2.
+    await showSplash("正在启动 Fava 引擎并加载账本数据…");
+    return;
+  }
+  if (st === "ready") {
     await closePanel();
     return;
   }
