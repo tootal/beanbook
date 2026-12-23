@@ -112,10 +112,9 @@ internal class SnapshotCache(private val dir: File) {
         val dateFrom: String = "",
         val dateTo: String = "",
         /**
-         * The app build that made it. The engine's output is produced by code that ships with the
-         * app, so an update can change what the same ledger produces, and a cached answer from
-         * the build before would be served as if it had never changed. [FORMAT] covers a change
-         * of shape that somebody remembered to record; this covers all of them.
+         * The engine output generation that made it. This is [OUTPUT_VERSION], not the app's
+         * versionCode: UI-only releases must not invalidate a valid snapshot. Bump
+         * [OUTPUT_VERSION] whenever the engine's JSON shape or computed values change.
          */
         val appVersion: Long = 0L,
     )
@@ -199,7 +198,7 @@ internal class SnapshotCache(private val dir: File) {
     private fun digestOf(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    private companion object {
+    internal companion object {
         const val TAG = "SnapshotCache"
         const val BUFFER = 64 * 1024
 
@@ -211,5 +210,13 @@ internal class SnapshotCache(private val dir: File) {
          * failing loudly.
          */
         const val FORMAT = "9"
+
+        /**
+         * The last engine output change. Equal to the versionCode of that release (48), so
+         * snapshots written before this constant existed still match; it stays put across
+         * releases that do not change what `inspect` or the engine produce.
+         */
+        const val OUTPUT_VERSION = 48L
     }
 }
+

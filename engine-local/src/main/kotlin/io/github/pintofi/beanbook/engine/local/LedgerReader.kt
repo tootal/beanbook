@@ -52,10 +52,13 @@ class LedgerReader(
      */
     private val cache = SnapshotCache(File(context.cacheDir, "ledger-snapshots"))
 
-    /** Part of what a cached answer is valid for: an update can change what a ledger produces. */
-    private val appVersion: Long = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
-    }.getOrDefault(0L)
+    /**
+     * Part of what a cached answer is valid for. Deliberately not the app's versionCode: UI-only
+     * releases do not change what the engine produces, and invalidating on every update makes
+     * the first launch after each upgrade rebuild a snapshot it could have reused. Bump
+     * [SnapshotCache.OUTPUT_VERSION] when the engine's JSON or its meaning changes.
+     */
+    private val appVersion: Long = SnapshotCache.OUTPUT_VERSION
 
     /**
      * @param pluginDirs the enabled plugins' directories, comma-separated. Beancount imports
@@ -397,3 +400,4 @@ private fun JSONObject?.toIntMap(): Map<String, Int> {
 
 private fun <T> JSONArray?.map(transform: (JSONObject) -> T): List<T> =
     if (this == null) emptyList() else (0 until length()).map { transform(getJSONObject(it)) }
+

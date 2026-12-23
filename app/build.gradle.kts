@@ -126,8 +126,8 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 48
-        versionName = "1.0.47"
+        versionCode = 49
+        versionName = "1.0.48"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // AGP rejects ndk abiFilters alongside per-ABI splits that have no universal APK, and
@@ -430,3 +430,4 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.con
             }
     }
 }
+

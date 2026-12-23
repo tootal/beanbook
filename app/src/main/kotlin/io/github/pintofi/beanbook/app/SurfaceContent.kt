@@ -613,6 +613,8 @@ QuickAddScreen(
             Surface.REPORTS -> {
                 val serving = engineStatus as? EngineStatus.Serving
                 val remoteReports = remote.reports
+                val activating = (plugins.packages.catalogue.status as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)
+                    ?.takeIf { it.progress.stage == io.github.pintofi.beanbook.app.plugins.InstallStage.ACTIVATING }
                 if (remoteReports != null) {
                     // Remote mode wins when it is connected: the user pointed the app at
                     // their own server, and showing the local ledger's reports instead
@@ -632,14 +634,12 @@ QuickAddScreen(
                             sidebarHandle = reportsSidebar,
                         )
                     }
-                } else if (serving == null || ledger == null) {
+                } else if (serving == null || (ledger == null && activating != null)) {
                     // A plugin install restarts the engine and reads the ledger again: say that,
                     // with the bar, rather than the generic "reading the ledger" page. While the
                     // ledger snapshot has not arrived yet, extensionHealth is empty; deciding
                     // that a plugin failed to load at that moment flashes a false "report plugin
                     // unavailable" notice in front of the loading page.
-                    val activating = (plugins.packages.catalogue.status as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)
-                        ?.takeIf { it.progress.stage == io.github.pintofi.beanbook.app.plugins.InstallStage.ACTIVATING }
                     if (activating != null) {
                         val pluginName = plugins.packages.catalogue.entries
                             .firstOrNull { it.id == activating.id }?.name ?: activating.id
@@ -651,6 +651,15 @@ QuickAddScreen(
                     } else {
                         LoadingOrError(engineStatus, Modifier.padding(padding), onRetry = onEngineRetry)
                     }
+                } else if (ledger == null &&
+                    navigation.customReportPath.isNullOrBlank() &&
+                    navigation.defaultReport == io.github.pintofi.beanbook.app.ui.DefaultReport.DASHBOARDS.name
+                ) {
+                    // A pinned dashboards report cannot open until the snapshot says the extension
+                    // loaded. Every other report, custom tabs included, has a route Fava can serve
+                    // as soon as the engine is up, so do not wait for the native snapshot just to
+                    // start the WebView.
+                    LoadingOrError(engineStatus, Modifier.padding(padding), onRetry = onEngineRetry)
                 } else {
                     // Once per origin and token, not on every recomposition: the cookie has to
                     // be in place before the page loads, and setting it again each time the
@@ -691,22 +700,33 @@ QuickAddScreen(
                     val catalogue = plugins.packages.catalogue
                     val pluginCatalogue = io.github.pintofi.beanbook.core.data.PluginCatalogue(catalogue.entries)
                     val targetPage = reportPath.trim().ifBlank { ledger?.defaultPage.orEmpty().trim() }
-                    val pageProblem = io.github.pintofi.beanbook.app.ui.reportPluginProblem(
-                        page = targetPage,
-                        ledger = ledger,
-                        catalogue = pluginCatalogue,
-                        installed = catalogue.installed,
-                        canInstall = catalogue.canInstall,
-                        safeMode = plugins.safeMode,
-                    )
-                    val requiredProblems = io.github.pintofi.beanbook.app.ui.requiredPluginProblems(
-                        requiredPlugins = plugins.requiredPlugins,
-                        ledger = ledger,
-                        catalogue = pluginCatalogue,
-                        installed = catalogue.installed,
-                        canInstall = catalogue.canInstall,
-                        safeMode = plugins.safeMode,
-                    ).filterNot { candidate -> pageProblem?.samePluginAs(candidate) == true }
+                    // Before the snapshot arrives extensionHealth is empty, so every plugin would
+                    // look missing. The page itself reports a real failure; do not cover a working
+                    // dashboard with a false "plugin unavailable" notice.
+                    val pageProblem = if (ledger == null) {
+                        null
+                    } else {
+                        io.github.pintofi.beanbook.app.ui.reportPluginProblem(
+                            page = targetPage,
+                            ledger = ledger,
+                            catalogue = pluginCatalogue,
+                            installed = catalogue.installed,
+                            canInstall = catalogue.canInstall,
+                            safeMode = plugins.safeMode,
+                        )
+                    }
+                    val requiredProblems = if (ledger == null) {
+                        emptyList()
+                    } else {
+                        io.github.pintofi.beanbook.app.ui.requiredPluginProblems(
+                            requiredPlugins = plugins.requiredPlugins,
+                            ledger = ledger,
+                            catalogue = pluginCatalogue,
+                            installed = catalogue.installed,
+                            canInstall = catalogue.canInstall,
+                            safeMode = plugins.safeMode,
+                        ).filterNot { candidate -> pageProblem?.samePluginAs(candidate) == true }
+                    }
                     val openPlugins: () -> Unit = {
                         onSelectSurface(Surface.MORE)
                         onMoreSection(MoreSection.PLUGINS)
