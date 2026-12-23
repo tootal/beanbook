@@ -71,6 +71,13 @@ data class BottomTabsUi(
     val defaultReport: String = "",
     /** Set when the selected tab is a custom report tab; overrides the Reports tab's default. */
     val customReportPath: String? = null,
+    /** Where this ledger's current layout comes from. */
+    val mode: TabsMode = TabsMode.LEDGER,
+    /** True when a valid `.beanbook-tabs.json` was read from the ledger repository. */
+    val hasLedgerConfig: Boolean = false,
+    /** Why the repository file could not be used, if it exists but is invalid. */
+    val ledgerConfigError: String? = null,
+    val onModeChange: (TabsMode) -> Unit = {},
     val onDefaultReport: (String) -> Unit = {},
     val onTabsChange: (List<BottomTab>) -> Unit = {},
 )

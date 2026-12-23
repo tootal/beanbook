@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.36] - 2026-12-23
+
+### Added
+
+- Bottom tabs can now come from `.beanbook-tabs.json` at the root of each ledger repository: the file lists which tabs exist, their order, each tab's target page (built-in pages, standard reports, dashboard ids or Fava paths) and the Reports default, and reaches the phone through GitHub sync. Each ledger chooses its tab source: Follow ledger, Custom for this ledger, Built-in default, or Global unified. Custom and global layouts stay in app-private state and are never written into the ledger; older local configs migrate into Custom once.
+
 ## [1.0.35] - 2026-12-23
 
 ### Changed

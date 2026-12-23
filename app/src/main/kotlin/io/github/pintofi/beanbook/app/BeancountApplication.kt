@@ -268,6 +268,7 @@ class BeancountApplication : Application() {
             onSynced = { projectId ->
                 projectsState.refresh()
                 projectsState.open(projectId)
+                ledgerTabs.refresh(projectId, workspace.projectDir(projectId))
             },
         )
     }

@@ -87,10 +87,15 @@ fun BottomTabsScreen(
     tabs: List<BottomTab>,
     defaultReport: DefaultReport,
     hasDashboards: Boolean,
+    mode: TabsMode = TabsMode.CUSTOM,
+    hasLedgerConfig: Boolean = false,
+    ledgerConfigError: String? = null,
+    onModeChange: (TabsMode) -> Unit = {},
     onDefaultReport: (DefaultReport) -> Unit,
     onTabsChange: (List<BottomTab>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val editable = mode == TabsMode.CUSTOM || mode == TabsMode.GLOBAL
     val current = remember(tabs) { BottomTabs.sanitize(tabs) }
     val hiddenBuiltins = remember(current) {
         AppSurface.entries.filter { surface ->
@@ -157,129 +162,177 @@ fun BottomTabsScreen(
 
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
         FolioPage(modifier = Modifier.readableMeasureCentred()) {
-            FolioHeading(stringResource(R.string.bottom_tabs_shown))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Measure.seam),
-            ) {
-                displayed.forEachIndexed { index, tab ->
-                    key(tab.id) {
-                        val movable = tab.builtin != AppSurface.MORE
-                        val lastMovable = displayed.indexOfLast { it.builtin != AppSurface.MORE }
-                        val dragging = dragTabId == tab.id
-                        val translation = if (dragging) {
-                            dragTotalY - (dragTargetIndex - dragStartIndex) * dragRowHeight
-                        } else {
-                            0f
-                        }
-                        val title = if (tab.builtin != null) {
-                            stringResource(tab.builtin.labelRes)
-                        } else {
-                            tab.label
-                        }
-                        Surface(
-                            shape = BeanbookShape.Folio.at(index, displayed.size),
-                            color = folioContainer(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shadowElevation = if (dragging) 8.dp else 0.dp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .zIndex(if (dragging) 1f else 0f)
-                                .graphicsLayer {
-                                    translationY = translation
-                                    val scale = if (dragging) 1.015f else 1f
-                                    scaleX = scale
-                                    scaleY = scale
-                                },
-                        ) {
-                            TabConfigRow(
-                                tab = tab,
-                                title = title,
-                                detail = tabDetail(tab, defaultReportLabel),
-                                canMoveUp = movable && index > 0,
-                                canMoveDown = movable && index < lastMovable,
-                                onMoveUp = { onTabsChange(BottomTabs.move(current, tab.id, -1)) },
-                                onMoveDown = { onTabsChange(BottomTabs.move(current, tab.id, 1)) },
-                                onRemove = { onTabsChange(BottomTabs.remove(current, tab.id)) },
-                                onEdit = when {
-                                    tab.isCustom -> ({ editingExisting = true; editing = tab })
-                                    tab.builtin == AppSurface.REPORTS -> ({ pickingDefaultReport = true })
-                                    else -> null
-                                },
-                                editLabel = when {
-                                    tab.isCustom -> stringResource(R.string.bottom_tabs_editor_title)
-                                    tab.builtin == AppSurface.REPORTS -> stringResource(R.string.bottom_tabs_default_report_title)
-                                    else -> null
-                                },
-                                onDragStart = if (movable) ({ beginDrag(tab) }) else null,
-                                onDrag = if (movable) ({ delta -> dragBy(tab.id, delta) }) else null,
-                                onDragEnd = { finishDrag(true) },
-                                onDragCancel = { finishDrag(false) },
-                                onHeightMeasured = { height -> rowHeights[tab.id] = height },
-                            )
-                        }
+            FolioHeading(stringResource(R.string.bottom_tabs_source_heading))
+            FolioGroup {
+                TabsMode.entries.forEach { option ->
+                    item {
+                        val selected = option == mode
+                        FolioRow(
+                            title = stringResource(modeTitle(option)),
+                            detail = stringResource(modeDetail(option)),
+                            onClick = if (selected) null else ({ onModeChange(option) }),
+                            trailing = { RadioButton(selected = selected, onClick = null) },
+                        )
                     }
                 }
             }
-            if (displayed.any { it.builtin != AppSurface.MORE }) {
-                FolioNote(stringResource(R.string.bottom_tabs_drag_hint))
-            }
-            if (full) {
-                FolioNote(stringResource(R.string.bottom_tabs_full))
+            when (mode) {
+                TabsMode.LEDGER -> {
+                    if (ledgerConfigError != null) {
+                        FolioNote(stringResource(R.string.bottom_tabs_ledger_error, ledgerConfigError))
+                    } else if (!hasLedgerConfig) {
+                        FolioNote(stringResource(R.string.bottom_tabs_ledger_missing))
+                    } else {
+                        FolioNote(stringResource(R.string.bottom_tabs_ledger_present))
+                    }
+                    FolioNote(stringResource(R.string.bottom_tabs_ledger_readonly))
+                }
+                TabsMode.CUSTOM -> FolioNote(stringResource(R.string.bottom_tabs_note))
+                TabsMode.DEFAULT -> FolioNote(stringResource(R.string.bottom_tabs_default_note))
+                TabsMode.GLOBAL -> FolioNote(stringResource(R.string.bottom_tabs_global_note))
             }
 
-            if (hiddenBuiltins.isNotEmpty()) {
-                FolioHeading(stringResource(R.string.bottom_tabs_hidden))
+            FolioHeading(stringResource(R.string.bottom_tabs_shown))
+            if (!editable) {
                 FolioGroup {
-                    hiddenBuiltins.forEach { surface ->
+                    current.forEach { tab ->
                         item {
-                            val title = stringResource(surface.labelRes)
+                            val title = if (tab.builtin != null) {
+                                stringResource(tab.builtin.labelRes)
+                            } else {
+                                tab.label
+                            }
                             FolioRow(
                                 title = title,
-                                detail = stringResource(R.string.bottom_tabs_builtin_detail),
-                                icon = surface.icon,
-                                trailing = {
-                                    TextButton(
-                                        onClick = {
-                                            BottomTabs.add(current, BottomTabs.builtin(surface))?.let(onTabsChange)
-                                        },
-                                        enabled = !full,
-                                    ) {
-                                        Text(stringResource(R.string.bottom_tabs_restore))
-                                    }
-                                },
-                                describe = stringResource(R.string.bottom_tabs_restore_cd, title),
+                                detail = tabDetail(tab, defaultReportLabel),
+                                icon = tab.iconVector(),
                             )
                         }
                     }
                 }
-            }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(Measure.seam),
+                ) {
+                    displayed.forEachIndexed { index, tab ->
+                        key(tab.id) {
+                            val movable = tab.builtin != AppSurface.MORE
+                            val lastMovable = displayed.indexOfLast { it.builtin != AppSurface.MORE }
+                            val dragging = dragTabId == tab.id
+                            val translation = if (dragging) {
+                                dragTotalY - (dragTargetIndex - dragStartIndex) * dragRowHeight
+                            } else {
+                                0f
+                            }
+                            val title = if (tab.builtin != null) {
+                                stringResource(tab.builtin.labelRes)
+                            } else {
+                                tab.label
+                            }
+                            Surface(
+                                shape = BeanbookShape.Folio.at(index, displayed.size),
+                                color = folioContainer(),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                shadowElevation = if (dragging) 8.dp else 0.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .zIndex(if (dragging) 1f else 0f)
+                                    .graphicsLayer {
+                                        translationY = translation
+                                        val scale = if (dragging) 1.015f else 1f
+                                        scaleX = scale
+                                        scaleY = scale
+                                    },
+                            ) {
+                                TabConfigRow(
+                                    tab = tab,
+                                    title = title,
+                                    detail = tabDetail(tab, defaultReportLabel),
+                                    canMoveUp = movable && index > 0,
+                                    canMoveDown = movable && index < lastMovable,
+                                    onMoveUp = { onTabsChange(BottomTabs.move(current, tab.id, -1)) },
+                                    onMoveDown = { onTabsChange(BottomTabs.move(current, tab.id, 1)) },
+                                    onRemove = { onTabsChange(BottomTabs.remove(current, tab.id)) },
+                                    onEdit = when {
+                                        tab.isCustom -> ({ editingExisting = true; editing = tab })
+                                        tab.builtin == AppSurface.REPORTS -> ({ pickingDefaultReport = true })
+                                        else -> null
+                                    },
+                                    editLabel = when {
+                                        tab.isCustom -> stringResource(R.string.bottom_tabs_editor_title)
+                                        tab.builtin == AppSurface.REPORTS -> stringResource(R.string.bottom_tabs_default_report_title)
+                                        else -> null
+                                    },
+                                    onDragStart = if (movable) ({ beginDrag(tab) }) else null,
+                                    onDrag = if (movable) ({ delta -> dragBy(tab.id, delta) }) else null,
+                                    onDragEnd = { finishDrag(true) },
+                                    onDragCancel = { finishDrag(false) },
+                                    onHeightMeasured = { height -> rowHeights[tab.id] = height },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (displayed.any { it.builtin != AppSurface.MORE }) {
+                    FolioNote(stringResource(R.string.bottom_tabs_drag_hint))
+                }
+                if (full) {
+                    FolioNote(stringResource(R.string.bottom_tabs_full))
+                }
 
-            FolioHeading(stringResource(R.string.bottom_tabs_heading))
-            FolioGroup {
-                item {
-                    FolioRow(
-                        title = stringResource(R.string.bottom_tabs_add),
-                        detail = stringResource(R.string.bottom_tabs_add_detail),
-                        icon = Icons.Outlined.Add,
-                        onClick = if (full) null else ({
-                            editingExisting = false
-                            editing = BottomTabs.newCustom("", TabIcon.TRENDING_UP.key, "")
-                        }),
-                        enabled = !full,
-                        opens = !full,
-                    )
+                if (hiddenBuiltins.isNotEmpty()) {
+                    FolioHeading(stringResource(R.string.bottom_tabs_hidden))
+                    FolioGroup {
+                        hiddenBuiltins.forEach { surface ->
+                            item {
+                                val title = stringResource(surface.labelRes)
+                                FolioRow(
+                                    title = title,
+                                    detail = stringResource(R.string.bottom_tabs_builtin_detail),
+                                    icon = surface.icon,
+                                    trailing = {
+                                        TextButton(
+                                            onClick = {
+                                                BottomTabs.add(current, BottomTabs.builtin(surface))?.let(onTabsChange)
+                                            },
+                                            enabled = !full,
+                                        ) {
+                                            Text(stringResource(R.string.bottom_tabs_restore))
+                                        }
+                                    },
+                                    describe = stringResource(R.string.bottom_tabs_restore_cd, title),
+                                )
+                            }
+                        }
+                    }
                 }
-                item {
-                    FolioRow(
-                        title = stringResource(R.string.bottom_tabs_reset),
-                        icon = Icons.Outlined.SettingsBackupRestore,
-                        onClick = { confirmingReset = true },
-                        opens = true,
-                    )
+
+                FolioHeading(stringResource(R.string.bottom_tabs_heading))
+                FolioGroup {
+                    item {
+                        FolioRow(
+                            title = stringResource(R.string.bottom_tabs_add),
+                            detail = stringResource(R.string.bottom_tabs_add_detail),
+                            icon = Icons.Outlined.Add,
+                            onClick = if (full) null else ({
+                                editingExisting = false
+                                editing = BottomTabs.newCustom("", TabIcon.TRENDING_UP.key, "")
+                            }),
+                            enabled = !full,
+                            opens = !full,
+                        )
+                    }
+                    item {
+                        FolioRow(
+                            title = stringResource(R.string.bottom_tabs_reset),
+                            icon = Icons.Outlined.SettingsBackupRestore,
+                            onClick = { confirmingReset = true },
+                            opens = true,
+                        )
+                    }
                 }
             }
-            FolioNote(stringResource(R.string.bottom_tabs_note))
         }
     }
 
@@ -341,6 +394,22 @@ fun BottomTabsScreen(
             },
         )
     }
+}
+
+@androidx.annotation.StringRes
+private fun modeTitle(mode: TabsMode): Int = when (mode) {
+    TabsMode.LEDGER -> R.string.bottom_tabs_source_ledger
+    TabsMode.CUSTOM -> R.string.bottom_tabs_source_custom
+    TabsMode.DEFAULT -> R.string.bottom_tabs_source_default
+    TabsMode.GLOBAL -> R.string.bottom_tabs_source_global
+}
+
+@androidx.annotation.StringRes
+private fun modeDetail(mode: TabsMode): Int = when (mode) {
+    TabsMode.LEDGER -> R.string.bottom_tabs_source_ledger_detail
+    TabsMode.CUSTOM -> R.string.bottom_tabs_source_custom_detail
+    TabsMode.DEFAULT -> R.string.bottom_tabs_source_default_detail
+    TabsMode.GLOBAL -> R.string.bottom_tabs_source_global_detail
 }
 
 @Composable
