@@ -34,6 +34,7 @@ import hmac
 import html
 import ipaddress
 import secrets
+import struct
 import threading
 import time
 from http.cookies import SimpleCookie
@@ -102,6 +103,19 @@ _thread = None
 _gate = None
 
 
+def _pbkdf2_sha256(password: bytes, salt: bytes, iterations: int) -> bytes:
+    """PBKDF2-HMAC-SHA256 using hashlib when OpenSSL is present, else pure Python."""
+    if hasattr(hashlib, "pbkdf2_hmac"):
+        return hashlib.pbkdf2_hmac("sha256", password, salt, iterations)
+    u = hmac.new(password, salt + struct.pack(">I", 1), hashlib.sha256).digest()
+    result = bytearray(u)
+    for _ in range(iterations - 1):
+        u = hmac.new(password, u, hashlib.sha256).digest()
+        for i in range(len(result)):
+            result[i] ^= u[i]
+    return bytes(result)
+
+
 def hash_password(password: str, salt: bytes | None = None, iterations: int = 200_000) -> str:
     """The stored form of a password: ``pbkdf2_sha256$<iterations>$<salt hex>$<hash hex>``.
 
@@ -109,7 +123,7 @@ def hash_password(password: str, salt: bytes | None = None, iterations: int = 20
     that the password never crosses into this process.
     """
     salt = salt if salt is not None else secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    digest = _pbkdf2_sha256(password.encode("utf-8"), salt, iterations)
     return f"pbkdf2_sha256${iterations}${salt.hex()}${digest.hex()}"
 
 
@@ -118,8 +132,8 @@ def check_password(password: str, stored: str) -> bool:
         scheme, iterations, salt_hex, digest_hex = stored.split("$")
         if scheme != "pbkdf2_sha256":
             return False
-        digest = hashlib.pbkdf2_hmac(
-            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+        digest = _pbkdf2_sha256(
+            password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
         )
     except (ValueError, TypeError):
         return False

@@ -25,6 +25,14 @@ val arm64Only = providers.gradleProperty("beanbook.arm64Only").orNull?.toBoolean
 // camera, manual crop, original-photo pages) and turning this back to true only needs a rebuild.
 val openCv = providers.gradleProperty("beanbook.openCv").orNull?.toBoolean() ?: true
 
+// Personal branch: leave Python's bundled OpenSSL and CA bundle out of the APK (~2.2 MB).
+// Kotlin/Android networking uses system BoringSSL; set to true to restore Python HTTPS.
+val pythonSsl = providers.gradleProperty("beanbook.pythonSsl").orNull?.toBoolean() ?: true
+
+// Personal branch: swap the built-in CameraX scanner for system camera/gallery pickers.
+// Original CameraX sources stay intact under app/src/cameraX/.
+val cameraX = providers.gradleProperty("beanbook.cameraX").orNull?.toBoolean() ?: true
+
 // Stage the golden corpus so it lands at assets/corpus/... in the test APK.
 val copyCorpusToAssets = tasks.register<Copy>("copyCorpusToAssets") {
     from(rootProject.layout.projectDirectory.dir("corpus"))
@@ -209,6 +217,12 @@ android {
                 excludes += "**/libsqlite3_python.so"
                 excludes += "**/libsqlite3_chaquopy.so"
             }
+            if (!pythonSsl) {
+                excludes += "**/libcrypto_python.so"
+                excludes += "**/libcrypto_chaquopy.so"
+                excludes += "**/libssl_python.so"
+                excludes += "**/libssl_chaquopy.so"
+            }
         }
     }
 
@@ -283,6 +297,7 @@ android {
     sourceSets {
         getByName("main") {
             kotlin.srcDir("src/main/kotlin")
+            kotlin.srcDir(if (cameraX) "src/cameraX/kotlin" else "src/systemCamera/kotlin")
             assets.srcDir(layout.buildDirectory.dir("generated/catalogueAssets").get().asFile)
         }
         getByName("play") {
@@ -341,10 +356,12 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.documentfile)
-    implementation(libs.camera.core)
-    implementation(libs.camera.camera2)
-    implementation(libs.camera.lifecycle)
-    implementation(libs.camera.compose)
+    if (cameraX) {
+        implementation(libs.camera.core)
+        implementation(libs.camera.camera2)
+        implementation(libs.camera.lifecycle)
+        implementation(libs.camera.compose)
+    }
     implementation(libs.telephoto.zoomable)
     implementation(libs.reorderable)
     implementation(libs.androidx.work.runtime)
@@ -461,8 +478,9 @@ val keptStdlibEncodings = setOf(
 val prunedStdlibArm64Prefixes = listOf(
     "_codecs_jp", "_codecs_kr", "_codecs_hk", "_sqlite3",
 )
+val prunedStdlibArm64SslPrefixes = listOf("_ssl", "_hashlib")
 
-fun shouldKeepImyEntry(imyName: String, entryName: String): Boolean = when (imyName) {
+fun shouldKeepImyEntry(imyName: String, entryName: String, keepPythonSsl: Boolean): Boolean = when (imyName) {
     "stdlib-common.imy" -> when {
         prunedStdlibCommonPrefixes.any { entryName.startsWith(it) } -> false
         entryName in prunedStdlibCommonExact -> false
@@ -472,7 +490,9 @@ fun shouldKeepImyEntry(imyName: String, entryName: String): Boolean = when (imyN
         }
         else -> true
     }
-    "stdlib-arm64-v8a.imy" -> prunedStdlibArm64Prefixes.none { entryName.startsWith(it) }
+    "stdlib-arm64-v8a.imy" ->
+        prunedStdlibArm64Prefixes.none { entryName.startsWith(it) } &&
+            (keepPythonSsl || prunedStdlibArm64SslPrefixes.none { entryName.startsWith(it) })
     else -> true
 }
 
@@ -489,7 +509,7 @@ fun sha1Hex(file: File): String {
     return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-fun recompressAndPruneImy(imyFile: File) {
+fun recompressAndPruneImy(imyFile: File, keepPythonSsl: Boolean) {
     val tmpFile = File.createTempFile(imyFile.name, ".tmp", imyFile.parentFile)
     try {
         ZipFile(imyFile).use { src ->
@@ -497,7 +517,7 @@ fun recompressAndPruneImy(imyFile: File) {
             ZipOutputStream(tmpFile.outputStream().buffered()).use { dst ->
                 dst.setLevel(Deflater.BEST_COMPRESSION)
                 entries.forEach { entry ->
-                    if (!shouldKeepImyEntry(imyFile.name, entry.name)) return@forEach
+                    if (!shouldKeepImyEntry(imyFile.name, entry.name, keepPythonSsl)) return@forEach
                     val newEntry = ZipEntry(entry.name)
                     newEntry.time = 0L
                     dst.putNextEntry(newEntry)
@@ -529,30 +549,36 @@ fun recompressAndPruneImy(imyFile: File) {
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    inputs.property("personalImyTrimVersion", if (arm64Only) "3" else "0")
+    inputs.property("personalImyTrimVersion", if (arm64Only) "4" else "0")
+    inputs.property("personalPythonSsl", pythonSsl.toString())
     doLast {
         fileTree(layout.buildDirectory.dir("intermediates/assets"))
             .matching { include("**/chaquopy/build.json") }
             .forEach { file ->
                 val parsed = sortedJsonKeys(groovy.json.JsonSlurper().parse(file)) as MutableMap<String, Any?>
-                if (arm64Only) {
-                    val chaquopyDir = file.parentFile
-                    val assetsMap = (parsed["assets"] as? Map<*, *>)?.let { raw ->
-                        TreeMap<String, Any?>().also { map ->
-                            raw.forEach { (k, v) -> map[k as String] = v }
-                        }
+                val chaquopyDir = file.parentFile
+                val assetsMap = (parsed["assets"] as? Map<*, *>)?.let { raw ->
+                    TreeMap<String, Any?>().also { map ->
+                        raw.forEach { (k, v) -> map[k as String] = v }
                     }
+                }
+                if (arm64Only) {
                     chaquopyDir.listFiles { f -> f.isFile && f.extension == "imy" }
                         ?.sortedBy { it.name }
                         ?.forEach { imyFile ->
-                            recompressAndPruneImy(imyFile)
+                            recompressAndPruneImy(imyFile, pythonSsl)
                             if (assetsMap != null && assetsMap.containsKey(imyFile.name)) {
                                 assetsMap[imyFile.name] = sha1Hex(imyFile)
                             }
                         }
-                    if (assetsMap != null) {
-                        parsed["assets"] = assetsMap
-                    }
+                }
+                if (!pythonSsl) {
+                    val cacert = File(chaquopyDir, "cacert.pem")
+                    if (cacert.isFile) cacert.delete()
+                    assetsMap?.remove("cacert.pem")
+                }
+                if (assetsMap != null) {
+                    parsed["assets"] = assetsMap
                 }
                 val text = groovy.json.JsonOutput.prettyPrint(
                     groovy.json.JsonOutput.toJson(sortedJsonKeys(parsed)),

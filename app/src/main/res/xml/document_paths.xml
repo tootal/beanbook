@@ -19,4 +19,8 @@
       reaches another app without the app itself sending anything anywhere.
     -->
     <cache-path name="diagnostics" path="diagnostics/" />
+    <!--
+      Temporary camera capture files written by the system camera app when beanbook.cameraX=false.
+    -->
+    <cache-path name="captures" path="captures/" />
 </paths>
