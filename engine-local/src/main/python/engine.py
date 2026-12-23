@@ -511,8 +511,6 @@ def _build_expense_snapshot(entries, price_map, include_pattern, exclude_pattern
 def _expense_snapshot_result(snapshot, parsed, legacy):
     """Turn the shared expense snapshot into the exact contract legacy.exec_query returns."""
     import re
-    from collections import namedtuple
-    from types import SimpleNamespace
 
     from beancount.core import amount, convert, inventory
 
@@ -612,6 +610,14 @@ def _expense_snapshot_result(snapshot, parsed, legacy):
     else:
         return None
 
+    return _wrap_legacy_result(legacy, columns, rows)
+
+
+def _wrap_legacy_result(legacy, columns, rows):
+    """Build the exact (rtypes, ResultRows, QueryResultTable) contract of exec_query."""
+    from collections import namedtuple
+    from types import SimpleNamespace
+
     columns = [SimpleNamespace(name=name, datatype=dtype) for name, dtype in columns]
     querytable = legacy._serialise(columns, rows)
     ResultRow = namedtuple("ResultRow", [col.name for col in columns])
@@ -620,6 +626,159 @@ def _expense_snapshot_result(snapshot, parsed, legacy):
         [ResultRow(*row) for row in rows],
         querytable,
     )
+
+
+_PAYROLL_BQL = " ".join((
+    "SELECT date, payee, narration, account, position, id AS entry_id, "
+    "ENTRY_META('payroll_period') AS payroll_period, ENTRY_META('employer') AS employer "
+    "WHERE account ~ '^Income:01-劳务报酬:01-实习工资' "
+    "OR account ~ '^Income:02-工资薪金:' "
+    "OR ((narration ~ '工资' OR narration ~ '奖' OR narration ~ '社保养老保险费用' OR narration ~ '华南理工大学') AND ("
+    "account ~ '^Assets:02-受限资产:01-公积金:02-个人缴纳部分' "
+    "OR account ~ '^Assets:02-受限资产:02-医疗保险' "
+    "OR account ~ '^Assets:02-受限资产:03-养老保险' "
+    "OR account ~ '^Expenses:09-保险:01-社保失业险' "
+    "OR account ~ '^Expenses:12-其他:04-税费:01-预扣预缴' "
+    "OR account ~ '^Assets:01-流动资产:' "
+    "OR account ~ '^Assets:03-投资资产:05-字节跳动期权' "
+    "OR account ~ '^Income:04-红包' "
+    "OR account ~ '^Expenses:08-人情:03-捐款'"
+    ")) ORDER BY date ASC"
+).split())
+
+
+def _normalised_query(query):
+    return " ".join(query.split())
+
+
+def _parse_income_bql(query):
+    """Recognise the income overview's payroll and monthly investment queries.
+
+    Returns ("payroll", None) for the exact payroll facts query, ("monthly_weight",
+    account_pattern) for the two investment income/expense monthly rollups, or None
+    to leave the query to beanquery.
+    """
+    import re
+
+    text = _normalised_query(query)
+    if text == _PAYROLL_BQL:
+        return ("payroll", None)
+    m = re.fullmatch(
+        r"SELECT year, month, CONVERT\(SUM\(weight\), 'CNY', LAST\(date\)\) AS value "
+        r"WHERE account ~ '([^']+)' GROUP BY year, month",
+        text,
+    )
+    if m is not None and m.group(1):
+        return ("monthly_weight", m.group(1))
+    return None
+
+
+def _build_payroll_rows(entries):
+    """Filter payroll postings directly instead of letting beanquery scan the whole ledger."""
+    import re
+
+    from beancount.core import compare, data, position
+
+    labor = re.compile(r"^Income:01-劳务报酬:01-实习工资")
+    salary = re.compile(r"^Income:02-工资薪金:")
+    narration_match = re.compile(r"工资|奖|社保养老保险费用|华南理工大学")
+    accounts = tuple(re.compile(pattern) for pattern in (
+        r"^Assets:02-受限资产:01-公积金:02-个人缴纳部分",
+        r"^Assets:02-受限资产:02-医疗保险",
+        r"^Assets:02-受限资产:03-养老保险",
+        r"^Expenses:09-保险:01-社保失业险",
+        r"^Expenses:12-其他:04-税费:01-预扣预缴",
+        r"^Assets:01-流动资产:",
+        r"^Assets:03-投资资产:05-字节跳动期权",
+        r"^Income:04-红包",
+        r"^Expenses:08-人情:03-捐款",
+    ))
+
+    rows = []
+    for entry in entries:
+        if not isinstance(entry, data.Transaction):
+            continue
+        narration = entry.narration or ""
+        narr_ok = narration_match.search(narration) is not None
+        entry_id = None
+        payroll_period = entry.meta.get("payroll_period")
+        employer = entry.meta.get("employer")
+        for post in entry.postings:
+            account = post.account
+            if not (
+                labor.search(account)
+                or salary.search(account)
+                or (narr_ok and any(p.search(account) for p in accounts))
+            ):
+                continue
+            if entry_id is None:
+                entry_id = compare.hash_entry(entry)
+            rows.append((
+                entry.date,
+                entry.payee,
+                entry.narration,
+                account,
+                position.Position(post.units, post.cost),
+                entry_id,
+                payroll_period,
+                employer,
+            ))
+    return rows
+
+
+def _payroll_result(legacy, rows):
+    from datetime import date
+
+    from beancount.core.position import Position
+
+    columns = [
+        ("date", date),
+        ("payee", str),
+        ("narration", str),
+        ("account", str),
+        ("position", Position),
+        ("entry_id", str),
+        ("payroll_period", object),
+        ("employer", object),
+    ]
+    return _wrap_legacy_result(legacy, columns, rows)
+
+
+def _build_monthly_weight_snapshot(entries, pattern):
+    """Aggregate SUM(weight) by year and month for one account regex."""
+    import re
+
+    from beancount.core import convert, data, inventory
+
+    rx = re.compile(pattern)
+    groups = {}
+    for entry in entries:
+        if not isinstance(entry, data.Transaction):
+            continue
+        for post in entry.postings:
+            if not rx.search(post.account):
+                continue
+            key = (entry.date.year, entry.date.month)
+            record = groups.get(key)
+            if record is None:
+                record = [inventory.Inventory(), entry.date]
+                groups[key] = record
+            record[0].add_amount(convert.get_weight(post))
+            if entry.date > record[1]:
+                record[1] = entry.date
+    return groups
+
+
+def _monthly_weight_result(snapshot, price_map, legacy):
+    from beancount.core import convert, inventory
+
+    rows = []
+    for key in sorted(snapshot):
+        inv, last_date = snapshot[key]
+        value = inv.reduce(convert.convert_position, "CNY", price_map, last_date)
+        rows.append((key[0], key[1], value))
+    columns = [("year", int), ("month", int), ("value", inventory.Inventory)]
+    return _wrap_legacy_result(legacy, columns, rows)
 
 
 def _install_dashboard_query_cache(flask_app=None) -> None:
@@ -660,6 +819,8 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
         "snapshots": {},
         "price_map": None,
         "source_ready": False,
+        "payroll": None,
+        "weight_monthly": {},
     }
     limit = 64
 
@@ -713,6 +874,32 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
                 state["snapshots"][key] = snapshot
         return _expense_snapshot_result(snapshot, parsed, legacy)
 
+    def fast_income_query(ledger, query, filtered):
+        parsed = _parse_income_bql(query)
+        if parsed is None or filtered is None:
+            return None
+        kind, pattern = parsed
+        with snapshot_lock:
+            if state["filtered"] is not filtered:
+                return None
+            if kind == "payroll":
+                rows = state["payroll"]
+                if rows is None:
+                    rows = _build_payroll_rows(filtered.entries_with_all_prices)
+                    state["payroll"] = rows
+                snapshot = None
+            else:
+                rows = None
+                snapshot = state["weight_monthly"].get(pattern)
+                if snapshot is None:
+                    entries = filtered.entries_with_all_prices
+                    snapshot = _build_monthly_weight_snapshot(entries, pattern)
+                    state["weight_monthly"][pattern] = snapshot
+                price_map = price_map_for(ledger, filtered.entries_with_all_prices)
+        if kind == "payroll":
+            return _payroll_result(legacy, rows)
+        return _monthly_weight_result(snapshot, price_map, legacy)
+
     def cached_exec_query(ledger, query):
         filtered = getattr(g, "filtered", None)
         with lock:
@@ -723,6 +910,8 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
                 state["snapshots"] = {}
                 state["price_map"] = None
                 state["source_ready"] = False
+                state["payroll"] = None
+                state["weight_monthly"] = {}
             cache = state["cache"]
             if query in cache:
                 try:
@@ -733,6 +922,8 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
                 return cache[query]
         try:
             result = fast_expense_query(ledger, query, filtered)
+            if result is None:
+                result = fast_income_query(ledger, query, filtered)
         except Exception:  # noqa: BLE001 - an accelerator must never break a dashboard query
             result = None
         if result is None:

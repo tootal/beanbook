@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.52] - 2026-12-23
+
+### Changed
+
+- The income overview now filters payroll postings and aggregates the monthly investment income/expense account rollups directly in the engine, instead of running three beanquery scans over the full 80k-entry ledger and parsing SQL for each panel.
 ## [1.0.51] - 2026-12-23
 
 ### Changed
