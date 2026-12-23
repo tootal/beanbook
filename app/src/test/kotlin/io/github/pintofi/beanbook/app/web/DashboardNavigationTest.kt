@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app.web
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -67,5 +68,26 @@ class DashboardNavigationTest {
         assertNull(DashboardNavigation.documentKey("not a url"))
         assertFalse(DashboardNavigation.canSwitchInPage(null, investments))
         assertFalse(DashboardNavigation.canSwitchInPage(overview, ""))
+    }
+
+    @Test
+    fun `timing labels keep only the dashboard id or page name`() {
+        assertEquals("dashboard=_overview-", timingPageLabel(overview))
+        assertEquals(
+            "income_statement",
+            timingPageLabel("http://127.0.0.1:5000/%E8%B4%A6%E6%9C%AC/income_statement/?time=2026"),
+        )
+        assertEquals("dashboard", timingPageLabel(overview.substringBefore("?")))
+        assertEquals("(none)", timingPageLabel(null))
+    }
+
+    @Test
+    fun `only beanbook timing console lines are relayed`() {
+        assertNull(timingConsolePayload("some ordinary console line"))
+        assertNull(timingConsolePayload("BeanbookTiming   "))
+        assertEquals(
+            """{"kind":"dashboard-config","mode":"precompiled"}""",
+            timingConsolePayload("""BeanbookTiming {"kind":"dashboard-config","mode":"precompiled"}"""),
+        )
     }
 }

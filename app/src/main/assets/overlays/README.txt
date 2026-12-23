@@ -15,6 +15,12 @@ fava_portfolio_returns-2.7.0/fava_portfolio_returns/_vendor/beangrow/returns.py
     have diverged — the vendored call site clamps the result at -100% — so this is a separate
     file rather than the same one twice, and patches/ carries a separate diff to match.
 
+fava_dashboards-2.0.2/FavaDashboards.js
+    Executes a `/* beanbook-precompiled-cjs */` dashboard bundle directly instead of running
+    the 1 MB+ config through in-page Babel on every cold load. Babel stays embedded as a
+    lazy fallback for uncompiled dashboards, and embeds `BeanbookTiming` markers that the
+    app relays from the WebView console into Diagnostics (never a JS bridge).
+
 UPSTREAM.sha256 (optional, in an overlay directory)
     The SHA-256 of each file the overlay replaces, as the package shipped it. With it, the overlay
     also applies to another version of the same package whose copy of that file is byte for byte the

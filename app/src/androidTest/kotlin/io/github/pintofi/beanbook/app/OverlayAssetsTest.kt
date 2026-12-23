@@ -19,6 +19,15 @@ class OverlayAssetsTest {
 
     private val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
 
+    @Test fun theFavaDashboardsOverlayAcceptsPrecompiledConfig() {
+        val path = "overlays/fava_dashboards-2.0.2/FavaDashboards.js"
+        val text = assets.open(path).bufferedReader().use { it.readText() }
+
+        assertTrue("overlay lost the precompiled marker", text.contains("beanbook-precompiled-cjs"))
+        assertTrue("overlay lost the timing marker", text.contains("BeanbookTiming"))
+        assertTrue("overlay lost lazy Babel loading", text.contains("var Rir={transform:function()"))
+    }
+
     @Test fun theVendoredBeangrowOverlayIsPackaged() {
         val path = "overlays/fava_portfolio_returns-2.7.0/fava_portfolio_returns/_vendor/beangrow/returns.py"
         val text = assets.open(path).bufferedReader().use { it.readText() }

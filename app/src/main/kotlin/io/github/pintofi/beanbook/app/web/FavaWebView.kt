@@ -6,17 +6,23 @@ import androidx.compose.ui.res.stringResource
 
 import android.annotation.SuppressLint
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.net.http.SslError
 import android.webkit.HttpAuthHandler
 import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -35,6 +41,32 @@ import androidx.compose.ui.semantics.semantics
 import io.github.pintofi.beanbook.app.Strings
 
 private const val TAG = "FavaWebView"
+private const val TIMING_TAG = "FavaTiming"
+
+/** Prefix for page-side timings relayed to the app log without exposing a JS bridge. */
+internal const val BEANBOOK_TIMING_PREFIX = "BeanbookTiming "
+
+/** The JSON part of a timing console message, or null for every other console line. */
+internal fun timingConsolePayload(message: String?): String? {
+    val text = message ?: return null
+    if (!text.startsWith(BEANBOOK_TIMING_PREFIX)) return null
+    return text.removePrefix(BEANBOOK_TIMING_PREFIX).trim().take(800).ifEmpty { null }
+}
+
+/** A short page label for timing logs; never includes the ledger path or query values. */
+internal fun timingPageLabel(url: String?): String {
+    val clean = url?.trim().orEmpty()
+    if (clean.isEmpty()) return "(none)"
+    val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return "(invalid)"
+    val query = uri.rawQuery?.split('&').orEmpty()
+    val dashboard = query.firstOrNull { it.substringBefore('=') == "dashboard" }
+        ?.substringAfter('=', "")
+        ?.takeIf { it.isNotBlank() }
+    if (dashboard != null) return "dashboard=$dashboard"
+    val path = uri.rawPath.orEmpty().trimEnd('/')
+    if (path.endsWith("/extension/FavaDashboards", ignoreCase = true)) return "dashboard"
+    return path.substringAfterLast('/').ifBlank { "/" }
+}
 
 /**
  * Blocks every navigation and subresource that is not on an allowed origin.
@@ -523,6 +555,10 @@ fun FavaWebView(
     val webRef = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<WebView?>(null) }
     // Bumped when the page's renderer dies, which discards the WebView and builds a new one.
     val rebuilds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Timing anchors for the diagnostic log: document load start and the page it belongs to.
+    val traceStartedAt = androidx.compose.runtime.remember { AtomicLong(0L) }
+    val tracePage = androidx.compose.runtime.remember { AtomicReference("(none)") }
+    val traceStallStartedAt = androidx.compose.runtime.remember { AtomicLong(0L) }
 
     // The native Reports bar drives Fava's hidden sidebar button and its filter panel through
     // one-way scripts. Registered with the live WebView and cleared when that same page
@@ -564,6 +600,12 @@ fun FavaWebView(
         // uncovering a blank shell (or a browser error page) before the dashboard appears.
         val extension = at.contains("/extension/")
         pageUrl = shown
+        val elapsed = if (traceStartedAt.get() > 0L) {
+            SystemClock.elapsedRealtime() - traceStartedAt.get()
+        } else {
+            -1L
+        }
+        Diagnostics.i(TIMING_TAG, "page loaded ${timingPageLabel(shown)} elapsed=${elapsed}ms")
         if (!extension) loaded = true
         page?.let {
             if (!it.loaded || it.landing == null) it.landing = shown
@@ -592,22 +634,21 @@ fun FavaWebView(
                 val web = (kept ?: WebView(context).apply { applyBeancountHardening(debuggingAllowed) }).apply {
                     retained?.view = this
                     webRef.value = this
-                    // A page that renders nothing says nothing without this: the report is
-                    // Fava's own JavaScript, and when it throws the only record is the
-                    // browser console. Debug builds only, and it reads messages rather than
-                    // exposing anything to the page -- a WebChromeClient is not a bridge.
-                    if (debuggingAllowed) {
-                        webChromeClient = object : android.webkit.WebChromeClient() {
-                            override fun onConsoleMessage(
-                                message: android.webkit.ConsoleMessage,
-                            ): Boolean {
-                                Log.i(
-                                    TAG,
-                                    "console ${message.messageLevel()}: ${message.message()} " +
-                                        "(${message.sourceId()}:${message.lineNumber()})",
-                                )
+                    // Reading console messages is not a bridge: it only relays the page's
+                    // own timing markers to Diagnostics, and in debug builds the rest too.
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                            timingConsolePayload(message.message())?.let { payload ->
+                                Diagnostics.i(TIMING_TAG, "page $payload")
                                 return true
                             }
+                            if (!debuggingAllowed) return false
+                            Log.i(
+                                TAG,
+                                "console ${message.messageLevel()}: ${message.message()} " +
+                                    "(${message.sourceId()}:${message.lineNumber()})",
+                            )
+                            return true
                         }
                     }
                     webViewClient = AllowlistWebViewClient(
@@ -623,6 +664,10 @@ fun FavaWebView(
                             retained?.currentUrl = it
                         },
                         onPageBegan = { beganUrl ->
+                            val label = timingPageLabel(beganUrl)
+                            traceStartedAt.set(SystemClock.elapsedRealtime())
+                            tracePage.set(label)
+                            Diagnostics.i(TIMING_TAG, "page begin $label")
                             documentLoading = true
                             pageUrl = beganUrl
                             retained?.currentUrl = beganUrl
@@ -633,6 +678,7 @@ fun FavaWebView(
                             retained?.loaded = false
                         },
                         onRendererGone = {
+                            Diagnostics.w(TIMING_TAG, "renderer gone at ${timingPageLabel(pageUrl)}")
                             // A dead WebView cannot be used again. It leaves the retained slot
                             // and the screen, and a new one is built in its place and loads
                             // the same address.
@@ -690,11 +736,13 @@ fun FavaWebView(
                     page.requestedKey = reloadKey
                     page.currentUrl = url
                     pageUrl = url
+                    Diagnostics.i(TIMING_TAG, "request in-page ${timingPageLabel(url)}")
                     val fallbackToFullLoad = {
                         if (page.requested == url &&
                             page.requestedKey == reloadKey &&
                             page.view === view
                         ) {
+                            Diagnostics.w(TIMING_TAG, "in-page failed, full load ${timingPageLabel(url)}")
                             page.loaded = false
                             page.landing = null
                             loaded = false
@@ -717,6 +765,7 @@ fun FavaWebView(
                     }
                     pageUrl = url
                     loaded = false
+                    Diagnostics.i(TIMING_TAG, "request full ${timingPageLabel(url)}")
                     view.loadUrl(url)
                 }
             } else {
@@ -761,6 +810,16 @@ fun FavaWebView(
     // the app's callback; the page is given nothing and can call nothing (no JS bridge).
     androidx.compose.runtime.LaunchedEffect(webRef.value) {
         val web = webRef.value ?: return@LaunchedEffect
+        fun elapsedMs(): Long =
+            if (traceStartedAt.get() <= 0L) 0L else SystemClock.elapsedRealtime() - traceStartedAt.get()
+        fun revealDashboard(source: String) {
+            loaded = true
+            retained?.loaded = true
+            Diagnostics.i(
+                TIMING_TAG,
+                "dashboard visible ${timingPageLabel(pageUrl)} source=$source elapsed=${elapsedMs()}ms",
+            )
+        }
         while (true) {
             if (!documentLoading) {
                 val answered = kotlinx.coroutines.CompletableDeferred<String?>()
@@ -778,16 +837,31 @@ fun FavaWebView(
                         // The renderer did not answer in time: its main thread is busy. Wait for
                         // the same answer to arrive before probing again, so no callbacks pile up
                         // behind a long parse; the answer itself says whether Fava is still busy.
+                        if (!rendererStalled) {
+                            traceStallStartedAt.set(SystemClock.elapsedRealtime())
+                            Diagnostics.i(
+                                TIMING_TAG,
+                                "probe timeout ${timingPageLabel(pageUrl)} elapsed=${elapsedMs()}ms",
+                            )
+                        }
                         rendererStalled = true
                         val late = kotlinx.coroutines.withTimeoutOrNull(BUSY_PROBE_LATE_MS) {
                             answered.await()
                         }
                         if (late != null) {
+                            val stalledFor = SystemClock.elapsedRealtime() - traceStallStartedAt.get()
+                            Diagnostics.i(
+                                TIMING_TAG,
+                                "probe resumed ${timingPageLabel(pageUrl)} stalled=${stalledFor}ms elapsed=${elapsedMs()}ms",
+                            )
                             rendererStalled = false
-                            favaBusy = late == "true"
+                            val nextBusy = late == "true"
+                            if (nextBusy != favaBusy) {
+                                Diagnostics.i(TIMING_TAG, "fava busy=$nextBusy elapsed=${elapsedMs()}ms")
+                            }
+                            favaBusy = nextBusy
                             if (late == "false" && !loaded && pageUrl.contains("/extension/")) {
-                                loaded = true
-                                retained?.loaded = true
+                                revealDashboard("late-probe")
                             }
                         }
                         // Still no answer: leave rendererStalled true so the progress mark does
@@ -795,10 +869,13 @@ fun FavaWebView(
                         // again until a late answer finally arrives.
                     } else {
                         rendererStalled = false
-                        favaBusy = first == "true"
+                        val nextBusy = first == "true"
+                        if (nextBusy != favaBusy) {
+                            Diagnostics.i(TIMING_TAG, "fava busy=$nextBusy elapsed=${elapsedMs()}ms")
+                        }
+                        favaBusy = nextBusy
                         if (first == "false" && !loaded && pageUrl.contains("/extension/")) {
-                            loaded = true
-                            retained?.loaded = true
+                            revealDashboard("probe")
                         }
                     }
                 }

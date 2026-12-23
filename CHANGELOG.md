@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.40] - 2026-12-23
+
+### Fixed
+
+- Dashboard cold loads no longer run the dashboard configuration through in-page Babel: Beanbook's fava-dashboards overlay executes the precompiled CommonJS bundle from the ledger directly, and loads Babel lazily only for uncompiled dashboards.
+
+### Added
+
+- Loading diagnostics now record WebView page timing, renderer busy periods, dashboard first-visible time, config compile/execute time and slow dashboard API calls in Diagnostics so slow loads can be broken down without a desktop debugger.
+
 ## [1.0.39] - 2026-12-23
 
 ### Fixed
