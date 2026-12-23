@@ -1,0 +1,1 @@
+{"chrome-capability":{"identifier":"chrome-capability","description":"Grant Tauri IPC permissions only to the chrome control bar webview, never to Fava","local":true,"windows":["main"],"webviews":["chrome"],"permissions":["core:default","core:event:default","core:window:default","dialog:default"]}}

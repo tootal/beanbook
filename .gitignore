@@ -58,3 +58,10 @@ engine-local/requirements-local.lock
 .scratch/
 *.out
 *.idsig
+
+# Local task worktrees
+worktrees/
+
+# Windows desktop Tauri build artifacts
+desktop/src-tauri/target/
+

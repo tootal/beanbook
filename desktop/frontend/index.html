@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Beanbook Desktop</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="brand" title="Beanbook Desktop">
+      <svg class="brand-icon" viewBox="0 0 512 512" aria-hidden="true">
+        <rect width="512" height="512" rx="112" fill="#6B4A2F"/>
+        <g fill="none" stroke-linecap="round">
+          <path d="M211,150 H148 Q126,150 126,172 V340 Q126,362 148,362 H211" stroke="#FFF3E0" stroke-width="27"/>
+          <path d="M301,150 H364 Q386,150 386,172 V340 Q386,362 364,362 H301" stroke="#F3C17C" stroke-width="27"/>
+          <path d="M213,235 H299" stroke="#FFF3E0" stroke-width="22"/>
+          <path d="M213,285 H299" stroke="#F3C17C" stroke-width="22"/>
+        </g>
+      </svg>
+      <span class="brand-name">Beanbook</span>
+    </div>
+
+    <div class="ledger-switcher">
+      <select id="ledger-select" title="切换账本"></select>
+      <span id="engine-badge" class="badge badge-idle">未启动</span>
+    </div>
+
+    <div class="actions">
+      <button id="btn-home" class="btn-icon" title="回到 Fava 首页">首页</button>
+      <button id="btn-reload" class="btn-icon" title="重新加载账本">重载</button>
+      <button id="btn-check" class="btn-icon" title="运行 bean-check 校验">校验</button>
+      <button id="btn-git" class="btn-icon" title="Git 同步">Git</button>
+      <button id="btn-ledgers" class="btn-icon" title="账本管理">账本</button>
+      <button id="btn-settings" class="btn-icon" title="设置与 Python 环境">设置</button>
+    </div>
+  </header>
+
+  <main class="overlay hidden" id="overlay">
+    <div class="overlay-card" id="overlay-card">
+      <div class="overlay-header">
+        <h2 id="overlay-title">面板</h2>
+        <button id="btn-close-overlay" class="btn-ghost" title="关闭并返回账本">返回账本</button>
+      </div>
+      <div class="overlay-body" id="overlay-body"></div>
+    </div>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
