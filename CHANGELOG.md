@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.45] - 2026-12-23
+
+### Fixed
+
+- A target queued during a full page load is now consumed once, and a target already on screen (same dashboard, only URL encoding or a trailing slash differs) is not retried. This fixes the repeated reload loop introduced in 1.0.44 and stops sub-dashboard taps such as 支出 → 四姑娘山徒步 from being bounced back to the 支出 overview.
+
+### Changed
+
+- The top-bar + menu now offers Diagnostics instead of Help.
+- Non-form screens now show a quick share button beside + that runs the same diagnostics report share flow as the Diagnostics screen.
+
 ## [1.0.44] - 2026-12-23
 
 ### Fixed

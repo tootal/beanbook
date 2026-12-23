@@ -44,6 +44,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.FilterList
@@ -137,10 +138,12 @@ internal fun LedgerTopBar(
     editing: Boolean = false,
     /** Whether the rule beside the name says "in balance" ([ledgerHealthy]). */
     healthy: Boolean = health?.contains(Strings.get(R.string.health_no_errors)) == true,
-    /** The guide page for what is on screen, or null where there is none. */
-    help: io.github.pintofi.beanbook.app.about.HelpLink? = null,
     /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
     onAddEntry: (() -> Unit)? = null,
+    /** Shares the diagnostics report directly; null leaves the shortcut out of the bar. */
+    onShareDiagnostics: (() -> Unit)? = null,
+    /** Opens Diagnostics from the + menu; null leaves the row out of the menu. */
+    onOpenDiagnostics: (() -> Unit)? = null,
     /**
      * On Reports the mark at the far left opens Fava's own navigation drawer instead of
      * switching ledgers. Null everywhere else, where the mark stays part of the ledger
@@ -324,8 +327,26 @@ internal fun LedgerTopBar(
                     Icon(Icons.Filled.FilterList, contentDescription = null)
                 }
             }
-            if (help != null || onAddEntry != null || githubSync?.state?.isConfigured == true || onOpenAbout != null) {
-                TopBarMenuAction(help, onAddEntry, githubSync, onOpenGitHubSync, onOpenAbout)
+            val shareReport = onShareDiagnostics
+            if (shareReport != null) {
+                val shareCd = stringResource(R.string.share_report_cd)
+                IconButton(
+                    onClick = shareReport,
+                    modifier = Modifier.semantics { contentDescription = shareCd },
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null)
+                }
+            }
+            if (onAddEntry != null || onOpenDiagnostics != null ||
+                githubSync?.state?.isConfigured == true || onOpenAbout != null
+            ) {
+                TopBarMenuAction(
+                    onAddEntry = onAddEntry,
+                    onOpenDiagnostics = onOpenDiagnostics,
+                    githubSync = githubSync,
+                    onOpenGitHubSync = onOpenGitHubSync,
+                    onOpenAbout = onOpenAbout,
+                )
             }
         },
     )
@@ -409,22 +430,22 @@ private data class TopBarMenuItem(
  * The + in the top bar, and the floating menu it opens.
  *
  * Modelled on WeChat's +: a dark rounded card anchored under the button, with a small
- * pointer aimed at it. New entry comes first when it has been tucked in there, then Help,
- * which opens the guide page for the screen in the browser.
+ * pointer aimed at it. New entry comes first when it has been tucked in there, followed by
+ * ledger sync, Diagnostics and About.
  */
 @Composable
 private fun TopBarMenuAction(
-    help: io.github.pintofi.beanbook.app.about.HelpLink?,
     onAddEntry: (() -> Unit)?,
+    onOpenDiagnostics: (() -> Unit)?,
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi?,
     onOpenGitHubSync: (() -> Unit)?,
     onOpenAbout: (() -> Unit)?,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     val moreDescription = stringResource(R.string.nav_more_options_cd)
     val newEntryLabel = stringResource(R.string.new_entry)
     val syncLabel = stringResource(R.string.gh_sync_menu_title)
     val syncDatePattern = stringResource(R.string.gh_sync_menu_date_pattern)
+    val diagnosticsLabel = stringResource(R.string.more_section_diagnostics)
     val aboutLabel = stringResource(R.string.more_section_about)
     val aboutVersionWithBuild = stringResource(
         R.string.about_version_with_build,
@@ -440,8 +461,6 @@ private fun TopBarMenuAction(
         io.github.pintofi.beanbook.app.about.EditionFacts.NAME,
         aboutBuildKind,
     )
-    val helpLabel = stringResource(R.string.help)
-    val helpDescription = help?.let { stringResource(R.string.help_for, it.topic) }
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
     val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.roundToPx() }
@@ -571,23 +590,15 @@ private fun TopBarMenuAction(
                 ),
             )
         }
-        if (help != null && helpDescription != null) {
-            val url = help.url
+        if (onOpenDiagnostics != null) {
             add(
                 TopBarMenuItem(
-                    title = helpLabel,
-                    icon = Icons.Filled.HelpOutline,
-                    description = helpDescription,
+                    title = diagnosticsLabel,
+                    icon = Icons.Filled.BugReport,
+                    showChevron = true,
                     onClick = {
                         open = false
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.content.Intent.ACTION_VIEW,
-                                    android.net.Uri.parse(url),
-                                ),
-                            )
-                        }
+                        onOpenDiagnostics()
                     },
                 ),
             )

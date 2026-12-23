@@ -390,6 +390,7 @@ internal object DashboardNavigation {
             ?.firstOrNull { it.substringBefore('=') == "dashboard" }
             ?.substringAfter('=', "")
             ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
             .orEmpty()
         return Target("$scheme://$authority$path", dashboard)
     }
@@ -404,6 +405,14 @@ internal object DashboardNavigation {
         return source.document == target.document &&
             source.dashboard.isNotBlank() &&
             target.dashboard.isNotBlank()
+    }
+
+    /** True when [to] points at the same page and dashboard as [from], decoded or not. */
+    fun sameDestination(from: String?, to: String?): Boolean {
+        val source = parse(from)
+        val target = parse(to)
+        if (source != null && target != null) return source == target
+        return from?.trim()?.trimEnd('/') == to?.trim()?.trimEnd('/')
     }
 }
 
@@ -427,6 +436,8 @@ class RetainedWebView {
      * a connection error or 401 instead of the rebuilt report.
      */
     internal var requestedKey: Any? = null
+    /** A target queued while the document was still loading; consumed by the next load. */
+    internal var pendingRequest: String? = null
     internal var loaded: Boolean = false
 
     /** Where the page is now, including in-page moves. */
@@ -607,8 +618,10 @@ fun FavaWebView(
         val page = retained
         // A dashboard switch made while an earlier document was still finishing must not be
         // overwritten by the older document's landing URL.
-        val pending = page?.requested?.takeIf {
-            it != at && page.requestedKey == reloadKey
+        val queued = page?.pendingRequest
+        page?.pendingRequest = null
+        val pending = queued?.takeIf {
+            !DashboardNavigation.sameDestination(at, it) && page.requestedKey == reloadKey
         }
         val pendingSwitch = pending?.takeIf {
             DashboardNavigation.canSwitchInPage(at, it)
@@ -768,6 +781,7 @@ fun FavaWebView(
                             retained?.view = null
                             retained?.requested = null
                             retained?.requestedKey = null
+                            retained?.pendingRequest = null
                             retained?.loaded = false
                             loaded = false
                             (parent as? android.view.ViewGroup)?.removeView(this)
@@ -824,6 +838,7 @@ fun FavaWebView(
                     // commits; queue the target and let onLoaded continue from the new page.
                     page.requested = url
                     page.requestedKey = reloadKey
+                    page.pendingRequest = url
                     pageUrl = url
                     Diagnostics.i(
                         TIMING_TAG,
@@ -834,6 +849,7 @@ fun FavaWebView(
                     // reloading the WebView, so the compiled dashboard config is kept.
                     page.requested = url
                     page.requestedKey = reloadKey
+                    page.pendingRequest = null
                     page.currentUrl = url
                     pageUrl = url
                     Diagnostics.i(TIMING_TAG, "request in-page ${timingPageLabel(url)}")
@@ -862,6 +878,7 @@ fun FavaWebView(
                     page?.let {
                         it.requested = url
                         it.requestedKey = reloadKey
+                        it.pendingRequest = null
                         it.loaded = false
                         it.landing = null
                     }

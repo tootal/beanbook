@@ -67,7 +67,6 @@ import io.github.pintofi.beanbook.core.data.ProjectSummary
 import io.github.pintofi.beanbook.core.domain.TransactionDraft
 import io.github.pintofi.beanbook.app.web.AllowlistWebViewClient
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
-import io.github.pintofi.beanbook.app.about.helpLink
 import io.github.pintofi.beanbook.core.engine.EngineStatus
 import androidx.compose.foundation.background
 import io.github.pintofi.beanbook.app.R
@@ -600,10 +599,10 @@ internal fun LedgerApp(
         // twice. The offer waits in the controller and shows when the form closes.
         snackbarHost = { if (!adding) UndoBar() },
         topBar = {
-            val barHelp = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding)
-            // The sync and About rows live inside the existing + menu, so only hand them
-            // callbacks on screens that already show that menu (never the form or More subpages).
-            val barMenu = !adding && (menuAdd || barHelp != null)
+            // The sync, Diagnostics and About rows live inside the + menu, which every
+            // non-form screen carries; the quick share icon shares the same report as the
+            // Diagnostics screen's button.
+            val barMenu = !adding
             val barSync = githubSync.takeIf { barMenu }
             LedgerTopBar(
                 projectName = projects.firstOrNull { it.id == activeProjectId }?.title
@@ -614,7 +613,6 @@ internal fun LedgerApp(
                 sectionTitle = if (selected == Surface.MORE) moreSection?.let { stringResource(it.labelRes) } else null,
                 adding = adding,
                 editing = adding && editSession != null,
-                help = barHelp,
                 githubSync = barSync,
                 onOpenGitHubSync = if (barSync != null) {
                     ({ openMoreDetour(MoreSection.GITHUB_SYNC) })
@@ -627,6 +625,16 @@ internal fun LedgerApp(
                     null
                 },
                 onAddEntry = if (menuAdd) addEntryAction else null,
+                onShareDiagnostics = if (barMenu) diagnostics.onShare else null,
+                onOpenDiagnostics = if (barMenu) {
+                    ({
+                        if (selected != Surface.MORE || moreSection != MoreSection.DIAGNOSTICS) {
+                            openMoreDetour(MoreSection.DIAGNOSTICS)
+                        }
+                    })
+                } else {
+                    null
+                },
                 onOpenFilters = when {
                     selected == Surface.REPORTS && !adding -> ({ reportsSidebar.toggleFilters() })
                     (selected == Surface.HOME ||

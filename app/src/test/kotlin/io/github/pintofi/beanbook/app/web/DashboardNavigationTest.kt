@@ -58,6 +58,22 @@ class DashboardNavigationTest {
     }
 
     @Test
+    fun `encoded and decoded urls to the same dashboard are the same destination`() {
+        val decodedOverview =
+            "http://127.0.0.1:5000/大聪明头头的账本/extension/FavaDashboards/?dashboard=_overview-"
+        val encodedChineseDashboard =
+            "http://127.0.0.1:5000/ledger/extension/FavaDashboards/?dashboard=%E6%97%85%E6%B8%B8"
+        val decodedChineseDashboard =
+            "http://127.0.0.1:5000/ledger/extension/FavaDashboards?dashboard=旅游"
+        assertTrue(DashboardNavigation.sameDestination(overview, decodedOverview))
+        assertTrue(
+            DashboardNavigation.sameDestination(encodedChineseDashboard, decodedChineseDashboard),
+        )
+        assertFalse(DashboardNavigation.sameDestination(overview, investments))
+        assertTrue(DashboardNavigation.sameDestination("http://127.0.0.1:5000/a/", "http://127.0.0.1:5000/a"))
+    }
+
+    @Test
     fun `trailing slash and query order do not split the document`() {
         val withoutSlash =
             "http://127.0.0.1:5000/ledger/extension/FavaDashboards?time=2026&dashboard=_overview-"

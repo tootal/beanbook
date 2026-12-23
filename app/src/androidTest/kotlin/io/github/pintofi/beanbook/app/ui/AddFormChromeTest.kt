@@ -13,7 +13,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.pintofi.beanbook.app.LedgerTopBar
 import io.github.pintofi.beanbook.app.R
-import io.github.pintofi.beanbook.app.about.HelpLink
 import io.github.pintofi.beanbook.core.domain.LedgerVocabulary
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -179,8 +178,8 @@ class AddFormChromeTest {
         assertFalse("the form's own defaults counted as typed input", dirty == true)
     }
 
-    @Test fun aScreenWithAGuidePageOffersHelpAndOneWithoutDoesNot() {
-        val help: HelpLink? = HelpLink("https://example.invalid/journal.md", "Journal")
+    @Test fun thePlusMenuOffersDiagnosticsInsteadOfHelp() {
+        var opened = 0
         compose.setContent {
             MaterialTheme {
                 LedgerTopBar(
@@ -189,20 +188,43 @@ class AddFormChromeTest {
                     sectionTitle = null,
                     onBack = {},
                     onSwitchProject = {},
-                    help = help,
+                    onOpenDiagnostics = { opened++ },
                 )
             }
         }
         compose.onNodeWithContentDescription(
             compose.activity.getString(R.string.nav_more_options_cd),
         ).assertIsDisplayed().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.help)).assertDoesNotExist()
+        compose.onNodeWithText(
+            compose.activity.getString(R.string.more_section_diagnostics),
+        ).assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test fun theShareShortcutSharesTheDiagnosticsReport() {
+        var shared = 0
+        compose.setContent {
+            MaterialTheme {
+                LedgerTopBar(
+                    projectName = "My Ledger",
+                    health = "8 entries · no errors",
+                    sectionTitle = null,
+                    onBack = {},
+                    onSwitchProject = {},
+                    onShareDiagnostics = { shared++ },
+                )
+            }
+        }
         compose.onNodeWithContentDescription(
-            compose.activity.getString(R.string.help_for, "Journal"),
-        ).assertIsDisplayed()
+            compose.activity.getString(R.string.share_report_cd),
+        ).assertIsDisplayed().performClick()
+        assertEquals(1, shared)
     }
 
     @Test fun newEntryIsFirstWhenOfferedInTheMenu() {
         var added = 0
+        var diagnostics = 0
         compose.setContent {
             MaterialTheme {
                 LedgerTopBar(
@@ -211,8 +233,8 @@ class AddFormChromeTest {
                     sectionTitle = null,
                     onBack = {},
                     onSwitchProject = {},
-                    help = HelpLink("https://example.invalid/journal.md", "Journal"),
                     onAddEntry = { added++ },
+                    onOpenDiagnostics = { diagnostics++ },
                 )
             }
         }
@@ -220,17 +242,19 @@ class AddFormChromeTest {
             compose.activity.getString(R.string.nav_more_options_cd),
         ).performClick()
         val addItem = compose.onNodeWithText(compose.activity.getString(R.string.new_entry))
-        val helpItem = compose.onNodeWithContentDescription(
-            compose.activity.getString(R.string.help_for, "Journal"),
+        val diagnosticsItem = compose.onNodeWithText(
+            compose.activity.getString(R.string.more_section_diagnostics),
         )
         addItem.assertIsDisplayed()
-        helpItem.assertIsDisplayed()
+        diagnosticsItem.assertIsDisplayed()
         assertTrue(
-            "New entry should sit above Help in the + menu",
-            addItem.fetchSemanticsNode().boundsInRoot.top < helpItem.fetchSemanticsNode().boundsInRoot.top,
+            "New entry should sit above Diagnostics in the + menu",
+            addItem.fetchSemanticsNode().boundsInRoot.top <
+                diagnosticsItem.fetchSemanticsNode().boundsInRoot.top,
         )
         addItem.performClick()
         assertEquals(1, added)
+        assertEquals(0, diagnostics)
     }
 
     @Test fun onReportsTheRuleOpensTheReportsMenuWhileTheNameStillSwitchesLedgers() {
@@ -270,7 +294,7 @@ class AddFormChromeTest {
         assertEquals(1, opened)
     }
 
-    @Test fun noHelpActionWithoutAPage() {
+    @Test fun noMenuActionWithoutMenuItems() {
         compose.setContent {
             MaterialTheme {
                 LedgerTopBar(
@@ -279,7 +303,6 @@ class AddFormChromeTest {
                     sectionTitle = "About",
                     onBack = {},
                     onSwitchProject = {},
-                    help = null,
                 )
             }
         }
