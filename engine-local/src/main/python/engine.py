@@ -153,6 +153,7 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     source_saves.install()
 
     _install_extension_dir_fix()
+    _use_cached_fava_loads()
 
     import fava.application as fava_application
     from fava.application import create_app
@@ -165,6 +166,10 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
 
     flask_app = create_app([path], load=True, poll_watcher=poll_watcher)
     app_ready = time.monotonic()
+    fava_app_ms = (app_ready - started) * 1000
+    # Hand Fava's loaded entries to the native snapshot before declaring extensions ready:
+    # `ledger.inspect` has been waiting for exactly this and would otherwise load them again.
+    _share_loaded_ledger(flask_app, path, plugin_dirs, fava_app_ms)
     _record_extension_errors(flask_app)
 
     gate = TokenGate(flask_app, token)
@@ -188,10 +193,58 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
 
     return (
         f"port={port} slug={slug} "
-        f"fava_app_ms={(app_ready - started) * 1000:.0f} "
+        f"fava_app_ms={fava_app_ms:.0f} "
         f"total_ms={(serving - started) * 1000:.0f}"
     )
 
+
+def _use_cached_fava_loads() -> None:
+    """Let Fava read Beancount's pickle cache, as `ledger.inspect` already does.
+
+    Fava's `load_uncached` calls `loader._load` directly, skipping the cache named for the
+    current plugin set (`plugins.use_loader_cache`). On a large ledger that is a full parse
+    on every start. The cached loader validates the same include files' mtimes; edits still
+    reload, but an unchanged ledger starts from the pickled entries instead.
+    """
+    try:
+        from beancount import loader
+        import fava.beans.load as fava_load
+
+        def load_file(beancount_file_path: str, *, is_encrypted: bool = False):
+            # `loader.load_file` handles encrypted files itself and validates the cache.
+            return loader.load_file(beancount_file_path)
+
+        fava_load.load_uncached = load_file  # type: ignore[assignment]
+        # `fava.core` imports the function by name; replace it there too if it is already loaded.
+        core = sys.modules.get("fava.core")
+        if core is not None:
+            core.load_uncached = load_file  # type: ignore[attr-defined]
+    except Exception:  # noqa: BLE001 - no cache still works, just slower
+        pass
+
+
+def _share_loaded_ledger(flask_app, path: Path, plugin_dirs: str, load_ms: float) -> None:
+    try:
+        import loaded_ledger
+
+        ledgers = flask_app.config.get("LEDGERS")
+        items = ledgers.items() if hasattr(ledgers, "items") else ()
+        wanted = path.resolve()
+        for _slug, ledger_obj in items:
+            if Path(ledger_obj.beancount_file_path).resolve() != wanted:
+                continue
+            loaded_ledger.store(
+                str(path),
+                ledger_obj.all_entries,
+                ledger_obj.load_errors,
+                ledger_obj.options,
+                plugin_dirs=plugin_dirs,
+                allow_bridge=True,
+                load_ms=load_ms,
+            )
+            return
+    except Exception:  # noqa: BLE001 - sharing is an optimisation, never a start-up failure
+        pass
 
 def _extension_dir_from_class(cls) -> Path:
     """Directory holding a Fava extension's templates and JS module.

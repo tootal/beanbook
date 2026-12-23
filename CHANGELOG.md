@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.47] - 2026-12-23
+
+### Changed
+
+- Fava now reads Beancount's pickle cache, and the native snapshot reuses Fava's loaded ledger instead of parsing the same files a second time at startup. This shortens the first screen's wait on large ledgers.
+
 ## [1.0.46] - 2026-12-23
 
 ### Changed

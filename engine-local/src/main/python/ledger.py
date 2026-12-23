@@ -251,7 +251,26 @@ def _load(ledger_path: str, plugin_dirs: str, allow_bridge: bool):
     """
     from beancount import loader
 
+    import extension_state
+    import loaded_ledger
     import plugins
+
+    # The engine loads this same ledger in Fava in its own thread. Starting a second parse
+    # beside it only made both slower; wait for Fava to finish, then reuse its entries when
+    # they describe exactly this request and the files have not changed since.
+    waited = 0.0
+    while extension_state.starting and not extension_state.ready and waited < 60.0:
+        time.sleep(0.05)
+        waited += 0.05
+    reused = loaded_ledger.take(ledger_path, plugin_dirs, allow_bridge)
+    if reused is not None:
+        return (
+            reused["entries"],
+            reused["errors"],
+            reused["options_map"],
+            None,
+            reused["load_ms"],
+        )
 
     started = time.monotonic()
     plugin_failure = None
