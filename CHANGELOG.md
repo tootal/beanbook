@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.41] - 2026-12-23
+
+### Fixed
+
+- Fixed the dashboard loading cover staying up forever after a full page load: the long-lived busy probe now updates the same loading state the UI reads, ignores answers from the previous document, and reveals the dashboard after a 20 second deadline instead of waiting indefinitely.
+- Page console errors are now recorded in Diagnostics to make future JavaScript failures visible in release builds.
+
 ## [1.0.40] - 2026-12-23
 
 ### Fixed

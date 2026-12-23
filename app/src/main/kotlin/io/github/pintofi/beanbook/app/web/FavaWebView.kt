@@ -53,6 +53,17 @@ internal fun timingConsolePayload(message: String?): String? {
     return text.removePrefix(BEANBOOK_TIMING_PREFIX).trim().take(800).ifEmpty { null }
 }
 
+/** Parses the JSON-encoded boolean returned by evaluateJavascript, accepting quoted variants. */
+internal fun probeBoolean(answer: String?): Boolean? = when (answer?.trim()?.trim('"')) {
+    "true" -> true
+    "false" -> false
+    else -> null
+}
+
+/** A page served by the fava-dashboards extension, including its dashboard query. */
+internal fun isDashboardPage(url: String?): Boolean =
+    DashboardNavigation.documentKey(url) != null || url?.contains("/extension/") == true
+
 /** A short page label for timing logs; never includes the ledger path or query values. */
 internal fun timingPageLabel(url: String?): String {
     val clean = url?.trim().orEmpty()
@@ -501,12 +512,11 @@ fun FavaWebView(
     // Dashboard switches happen inside the same document, so they share one loading state:
     // keying it by the full URL would drop the already-loaded page back behind the native
     // cover each time the person moved between Overview, Investments and Expenses.
-    val dashboardDocument = DashboardNavigation.documentKey(url)
-    val currentDocument = retained?.currentUrl ?: retained?.requested
-    val sameDashboardDocument = dashboardDocument != null &&
-        dashboardDocument == DashboardNavigation.documentKey(currentDocument)
-    val loadedKey: Any = if (sameDashboardDocument) dashboardDocument else url
-    var loaded by androidx.compose.runtime.saveable.rememberSaveable(loadedKey, reloadKey) {
+    // This state object is deliberately stable across recompositions and URL changes. The
+    // long-lived probe effect below closes over this delegate; a keyed rememberSaveable
+    // replaced the state object when the URL or session changed, leaving the effect updating
+    // an orphaned state while the UI kept showing the loading cover forever.
+    var loaded by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             retained?.loaded == true &&
                 retained.requested == url &&
@@ -559,6 +569,10 @@ fun FavaWebView(
     val traceStartedAt = androidx.compose.runtime.remember { AtomicLong(0L) }
     val tracePage = androidx.compose.runtime.remember { AtomicReference("(none)") }
     val traceStallStartedAt = androidx.compose.runtime.remember { AtomicLong(0L) }
+    val traceLoadedAt = androidx.compose.runtime.remember { AtomicLong(0L) }
+    // Bumped for every full document load, so a probe answered by the previous document can
+    // never reveal the new one or mark it idle.
+    val navigationEpoch = androidx.compose.runtime.remember { AtomicLong(0L) }
 
     // The native Reports bar drives Fava's hidden sidebar button and its filter panel through
     // one-way scripts. Registered with the live WebView and cleared when that same page
@@ -606,6 +620,7 @@ fun FavaWebView(
             -1L
         }
         Diagnostics.i(TIMING_TAG, "page loaded ${timingPageLabel(shown)} elapsed=${elapsed}ms")
+        traceLoadedAt.set(if (extension) SystemClock.elapsedRealtime() else 0L)
         if (!extension) loaded = true
         page?.let {
             if (!it.loaded || it.landing == null) it.landing = shown
@@ -642,6 +657,12 @@ fun FavaWebView(
                                 Diagnostics.i(TIMING_TAG, "page $payload")
                                 return true
                             }
+                            if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                val text = message.message().orEmpty()
+                                    .replace('\n', ' ')
+                                    .take(300)
+                                Diagnostics.w(TIMING_TAG, "page console error $text")
+                            }
                             if (!debuggingAllowed) return false
                             Log.i(
                                 TAG,
@@ -665,8 +686,10 @@ fun FavaWebView(
                         },
                         onPageBegan = { beganUrl ->
                             val label = timingPageLabel(beganUrl)
+                            navigationEpoch.incrementAndGet()
                             traceStartedAt.set(SystemClock.elapsedRealtime())
                             tracePage.set(label)
+                            traceLoadedAt.set(0L)
                             Diagnostics.i(TIMING_TAG, "page begin $label")
                             documentLoading = true
                             pageUrl = beganUrl
@@ -678,6 +701,7 @@ fun FavaWebView(
                             retained?.loaded = false
                         },
                         onRendererGone = {
+                            navigationEpoch.incrementAndGet()
                             Diagnostics.w(TIMING_TAG, "renderer gone at ${timingPageLabel(pageUrl)}")
                             // A dead WebView cannot be used again. It leaves the retained slot
                             // and the screen, and a new one is built in its place and loads
@@ -743,6 +767,8 @@ fun FavaWebView(
                             page.view === view
                         ) {
                             Diagnostics.w(TIMING_TAG, "in-page failed, full load ${timingPageLabel(url)}")
+                            navigationEpoch.incrementAndGet()
+                            documentLoading = true
                             page.loaded = false
                             page.landing = null
                             loaded = false
@@ -763,6 +789,8 @@ fun FavaWebView(
                         it.loaded = false
                         it.landing = null
                     }
+                    navigationEpoch.incrementAndGet()
+                    documentLoading = true
                     pageUrl = url
                     loaded = false
                     Diagnostics.i(TIMING_TAG, "request full ${timingPageLabel(url)}")
@@ -820,8 +848,39 @@ fun FavaWebView(
                 "dashboard visible ${timingPageLabel(pageUrl)} source=$source elapsed=${elapsedMs()}ms",
             )
         }
+        fun applyProbe(answer: String?, source: String, epoch: Long) {
+            if (epoch != navigationEpoch.get() || documentLoading) return
+            val busy = probeBoolean(answer)
+            if (busy == null) {
+                Diagnostics.w(
+                    TIMING_TAG,
+                    "probe unreadable ${timingPageLabel(pageUrl)} answer=${answer?.take(40)}",
+                )
+                return
+            }
+            if (busy != favaBusy) {
+                Diagnostics.i(TIMING_TAG, "fava busy=$busy elapsed=${elapsedMs()}ms")
+            }
+            favaBusy = busy
+            if (loaded || !isDashboardPage(pageUrl)) return
+            if (!busy) {
+                revealDashboard(source)
+                return
+            }
+            val loadedAt = traceLoadedAt.get()
+            if (loadedAt > 0L &&
+                SystemClock.elapsedRealtime() - loadedAt >= DASHBOARD_REVEAL_DEADLINE_MS
+            ) {
+                Diagnostics.w(
+                    TIMING_TAG,
+                    "dashboard deadline ${timingPageLabel(pageUrl)} elapsed=${elapsedMs()}ms",
+                )
+                revealDashboard("deadline")
+            }
+        }
         while (true) {
             if (!documentLoading) {
+                val epoch = navigationEpoch.get()
                 val answered = kotlinx.coroutines.CompletableDeferred<String?>()
                 val asked = runCatching {
                     web.evaluateJavascript(FavaTheme.BUSY_PROBE) { answer -> answered.complete(answer) }
@@ -837,46 +896,41 @@ fun FavaWebView(
                         // The renderer did not answer in time: its main thread is busy. Wait for
                         // the same answer to arrive before probing again, so no callbacks pile up
                         // behind a long parse; the answer itself says whether Fava is still busy.
-                        if (!rendererStalled) {
-                            traceStallStartedAt.set(SystemClock.elapsedRealtime())
-                            Diagnostics.i(
-                                TIMING_TAG,
-                                "probe timeout ${timingPageLabel(pageUrl)} elapsed=${elapsedMs()}ms",
-                            )
-                        }
-                        rendererStalled = true
-                        val late = kotlinx.coroutines.withTimeoutOrNull(BUSY_PROBE_LATE_MS) {
-                            answered.await()
-                        }
-                        if (late != null) {
-                            val stalledFor = SystemClock.elapsedRealtime() - traceStallStartedAt.get()
-                            Diagnostics.i(
-                                TIMING_TAG,
-                                "probe resumed ${timingPageLabel(pageUrl)} stalled=${stalledFor}ms elapsed=${elapsedMs()}ms",
-                            )
+                        if (navigationEpoch.get() != epoch) {
                             rendererStalled = false
-                            val nextBusy = late == "true"
-                            if (nextBusy != favaBusy) {
-                                Diagnostics.i(TIMING_TAG, "fava busy=$nextBusy elapsed=${elapsedMs()}ms")
+                        } else {
+                            if (!rendererStalled) {
+                                traceStallStartedAt.set(SystemClock.elapsedRealtime())
+                                Diagnostics.i(
+                                    TIMING_TAG,
+                                    "probe timeout ${timingPageLabel(pageUrl)} elapsed=${elapsedMs()}ms",
+                                )
                             }
-                            favaBusy = nextBusy
-                            if (late == "false" && !loaded && pageUrl.contains("/extension/")) {
-                                revealDashboard("late-probe")
+                            rendererStalled = true
+                            val late = kotlinx.coroutines.withTimeoutOrNull(BUSY_PROBE_LATE_MS) {
+                                answered.await()
+                            }
+                            if (late != null) {
+                                if (navigationEpoch.get() != epoch) {
+                                    rendererStalled = false
+                                } else {
+                                    val stalledFor =
+                                        SystemClock.elapsedRealtime() - traceStallStartedAt.get()
+                                    Diagnostics.i(
+                                        TIMING_TAG,
+                                        "probe resumed ${timingPageLabel(pageUrl)} stalled=${stalledFor}ms elapsed=${elapsedMs()}ms",
+                                    )
+                                    rendererStalled = false
+                                    applyProbe(late, "late-probe", epoch)
+                                }
                             }
                         }
                         // Still no answer: leave rendererStalled true so the progress mark does
                         // not blink off while the renderer remains blocked; the next probe asks
                         // again until a late answer finally arrives.
-                    } else {
+                    } else if (navigationEpoch.get() == epoch) {
                         rendererStalled = false
-                        val nextBusy = first == "true"
-                        if (nextBusy != favaBusy) {
-                            Diagnostics.i(TIMING_TAG, "fava busy=$nextBusy elapsed=${elapsedMs()}ms")
-                        }
-                        favaBusy = nextBusy
-                        if (first == "false" && !loaded && pageUrl.contains("/extension/")) {
-                            revealDashboard("probe")
-                        }
+                        applyProbe(first, "probe", epoch)
                     }
                 }
             } else {
@@ -972,6 +1026,9 @@ private const val BUSY_WORDS_AFTER_MS = 3_000L
 
 /** After this long on a dashboard page, say that the first render is slow. */
 private const val SLOW_DASHBOARD_HINT_SECONDS = 10
+
+/** Never leave the native cover up forever if a dashboard keeps reporting itself busy. */
+private const val DASHBOARD_REVEAL_DEADLINE_MS = 20_000L
 
 /**
  * The native sign that a report is on its way, over a page that is already showing

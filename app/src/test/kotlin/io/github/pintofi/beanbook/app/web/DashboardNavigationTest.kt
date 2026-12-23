@@ -82,6 +82,24 @@ class DashboardNavigationTest {
     }
 
     @Test
+    fun `probe boolean accepts raw and quoted json answers`() {
+        assertEquals(true, probeBoolean("true"))
+        assertEquals(false, probeBoolean("false"))
+        assertEquals(false, probeBoolean("\"false\""))
+        assertNull(probeBoolean("null"))
+        assertNull(probeBoolean(null))
+    }
+
+    @Test
+    fun `dashboard page detection includes extension documents only`() {
+        assertTrue(isDashboardPage(overview))
+        assertTrue(isDashboardPage(overview.substringBefore("?")))
+        assertFalse(
+            isDashboardPage("http://127.0.0.1:5000/ledger/income_statement/"),
+        )
+    }
+
+    @Test
     fun `only beanbook timing console lines are relayed`() {
         assertNull(timingConsolePayload("some ordinary console line"))
         assertNull(timingConsolePayload("BeanbookTiming   "))
