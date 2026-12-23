@@ -1,0 +1,171 @@
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LedgerEntry {
+    pub name: String,
+    pub path: String,
+    #[serde(default)]
+    pub python_override: Option<String>,
+    #[serde(default)]
+    pub plugin_dirs: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    #[serde(default)]
+    pub ledgers: Vec<LedgerEntry>,
+    #[serde(default)]
+    pub active_ledger: Option<String>,
+    #[serde(default)]
+    pub custom_python: Option<String>,
+    #[serde(default = "default_true")]
+    pub minimize_to_tray: bool,
+    #[serde(default = "default_true")]
+    pub poll_watcher: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            ledgers: Vec::new(),
+            active_ledger: None,
+            custom_python: None,
+            minimize_to_tray: true,
+            poll_watcher: true,
+        }
+    }
+}
+
+pub fn app_config_dir() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("BeanbookDesktop")
+}
+
+pub fn app_data_dir() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("BeanbookDesktop")
+}
+
+pub fn config_file_path() -> PathBuf {
+    app_config_dir().join("config.json")
+}
+
+pub fn load_config() -> AppConfig {
+    load_config_from(&config_file_path())
+}
+
+pub fn load_config_from(path: &Path) -> AppConfig {
+    match fs::read_to_string(path) {
+        Ok(content) => serde_json::from_str(&content).unwrap_or_default(),
+        Err(_) => AppConfig::default(),
+    }
+}
+
+pub fn save_config(cfg: &AppConfig) -> Result<(), String> {
+    save_config_to(&config_file_path(), cfg)
+}
+
+pub fn save_config_to(path: &Path, cfg: &AppConfig) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("无法创建配置目录: {e}"))?;
+    }
+    let json = serde_json::to_string_pretty(cfg).map_err(|e| format!("配置序列化失败: {e}"))?;
+    fs::write(path, json).map_err(|e| format!("无法写入配置: {e}"))
+}
+
+pub fn derive_ledger_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("ledger");
+    if stem.eq_ignore_ascii_case("index") || stem.eq_ignore_ascii_case("main") {
+        if let Some(parent_name) = path
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+        {
+            return format!("{parent_name} ({stem})");
+        }
+    }
+    stem.to_string()
+}
+
+pub fn add_or_select_ledger(cfg: &mut AppConfig, raw_path: &str) -> LedgerEntry {
+    let normalized = PathBuf::from(raw_path)
+        .canonicalize()
+        .map(|p| clean_windows_verbatim(p))
+        .unwrap_or_else(|_| PathBuf::from(raw_path));
+    let path_str = normalized.to_string_lossy().to_string();
+
+    if let Some(existing) = cfg
+        .ledgers
+        .iter()
+        .find(|l| l.path.eq_ignore_ascii_case(&path_str))
+        .cloned()
+    {
+        cfg.active_ledger = Some(existing.path.clone());
+        return existing;
+    }
+
+    let entry = LedgerEntry {
+        name: derive_ledger_name(&normalized),
+        path: path_str.clone(),
+        python_override: None,
+        plugin_dirs: None,
+    };
+    cfg.ledgers.push(entry.clone());
+    cfg.active_ledger = Some(path_str);
+    entry
+}
+
+pub fn clean_windows_verbatim(path: PathBuf) -> PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(stripped) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(stripped)
+    } else {
+        path
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trip_config_file() {
+        let dir = std::env::temp_dir().join(format!("beanbook-cfg-test-{}", rand::random::<u32>()));
+        let path = dir.join("config.json");
+        let mut cfg = AppConfig::default();
+        add_or_select_ledger(&mut cfg, r"C:\tmp\myledger\index.bean");
+        cfg.minimize_to_tray = false;
+
+        save_config_to(&path, &cfg).expect("save should succeed");
+        let loaded = load_config_from(&path);
+        assert_eq!(loaded.ledgers.len(), 1);
+        assert_eq!(loaded.ledgers[0].name, "myledger (index)");
+        assert!(!loaded.minimize_to_tray);
+        assert!(loaded.poll_watcher);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn derive_name_prefers_parent_for_index_bean() {
+        assert_eq!(
+            derive_ledger_name(Path::new(r"C:\Users\me\ledger\index.bean")),
+            "ledger (index)"
+        );
+        assert_eq!(
+            derive_ledger_name(Path::new(r"C:\Users\me\family.bean")),
+            "family"
+        );
+    }
+}
