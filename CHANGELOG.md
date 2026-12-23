@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.59] - 2026-12-24
+
+### Fixed
+
+- Restored Python's `_pyio` module: Fava's cheroot server imports it unconditionally at startup, so trimming it made the engine fail with `ModuleNotFoundError: No module named '_pyio'`.
+
+### Changed
+
+- Made Fava's non-polling watcher imports lazy, then dropped the unused `watchfiles`/`anyio` packages and additional unreferenced standard-library modules; polling-based ledger reloads, dashboards, and statement importers remain intact, and the release APK is back below 20 MB.
+
 ## [1.0.58] - 2026-12-24
 
 ### Fixed

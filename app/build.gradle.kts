@@ -138,8 +138,8 @@ android {
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
         // below), so 9 produces 90 (universal), 91 (arm64-v8a) and 92 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 59
-        versionName = "1.0.58"
+        versionCode = 60
+        versionName = "1.0.59"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // AGP rejects ndk abiFilters alongside per-ABI splits that have no universal APK, and
@@ -444,7 +444,14 @@ fun sortedJsonKeys(value: Any?): Any? = when (value) {
 val prunedStdlibCommonPrefixes = setOf(
     "unittest/", "_pyrepl/", "pydoc_data/", "xmlrpc/", "tkinter/",
     "idlelib/", "ensurepip/", "venv/", "dbm/", "turtledemo/",
+    // Android starts Fava with the polling watcher and never uses asyncio; Fava's
+    // help pages are served without XML. Both trees were verified unreferenced by the
+    // bundled runtime before pruning.
+    "asyncio/", "xml/",
 )
+// Keep _pyio.pyc: cheroot.makefile imports _pyio unconditionally when Fava starts, even
+// with the polling watcher. Removing it made the engine fail with
+// ModuleNotFoundError: No module named '_pyio'.
 val prunedStdlibCommonExact = setOf(
     "pydoc.pyc", "pdb.pyc", "bdb.pyc", "doctest.pyc", "mailbox.pyc",
     "imaplib.pyc", "smtplib.pyc", "ftplib.pyc", "poplib.pyc", "turtle.pyc",
@@ -452,7 +459,9 @@ val prunedStdlibCommonExact = setOf(
     "compileall.pyc", "py_compile.pyc", "modulefinder.pyc", "zipapp.pyc",
     "wave.pyc", "colorsys.pyc", "antigravity.pyc", "this.pyc", "codeop.pyc",
     "netrc.pyc", "filecmp.pyc", "fileinput.pyc", "_pydecimal.pyc",
-    "_pydatetime.pyc", "_pyio.pyc", "profile.pyc", "pstats.pyc", "cProfile.pyc",
+    "_pydatetime.pyc", "profile.pyc", "pstats.pyc", "cProfile.pyc",
+    "statistics.pyc", "optparse.pyc", "configparser.pyc", "dis.pyc",
+    "logging/config.pyc", "logging/handlers.pyc", "urllib/robotparser.pyc",
     "_sysconfigdata__android_x86_64-linux-android.pyc",
 )
 val keptStdlibEncodings = setOf(
@@ -534,7 +543,7 @@ fun recompressAndPruneImy(imyFile: File) {
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
-    inputs.property("personalImyTrimVersion", if (arm64Only) "6" else "0")
+    inputs.property("personalImyTrimVersion", if (arm64Only) "7" else "0")
     doLast {
         fileTree(layout.buildDirectory.dir("intermediates/assets"))
             .matching { include("**/chaquopy/build.json") }

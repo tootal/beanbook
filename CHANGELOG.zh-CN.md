@@ -2,6 +2,16 @@
 
 本文件是 `CHANGELOG.md` 的中文翻译，章节标题保留英文以便应用识别；版本号、日期、分组和条目数与英文版保持一一对应。
 
+## [1.0.59] - 2026-12-24
+
+### Fixed
+
+- 恢复 Python 的 `_pyio` 模块：Fava 使用的 cheroot 服务器启动时会无条件导入它，裁掉后引擎报 `ModuleNotFoundError: No module named '_pyio'`，导致账本无法打开。
+
+### Changed
+
+- 将 Fava 非轮询 watcher 的 watchfiles 导入改为惰性导入，随后移除未使用的 `watchfiles`/`anyio` 包以及运行时未引用的标准库模块；基于轮询的账本重载、看板和账单导入保持正常，release APK 体积回到 20 MB 以内。
+
 ## [1.0.58] - 2026-12-24
 
 ### Fixed

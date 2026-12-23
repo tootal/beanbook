@@ -120,7 +120,7 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
     inputs.property("keptFavaTranslations", keptFavaTranslations.joinToString(","))
     inputs.property("prunedFavaSourceMaps", prunedFavaSourceMaps.toString())
     inputs.property("prunedRegexTests", prunedRegexTests.toString())
-    inputs.property("personalTrimVersion", "4")
+    inputs.property("personalTrimVersion", "5")
     val variant = Regex("install(.*)PythonRequirements").matchEntire(name)!!.groupValues[1]
         .replaceFirstChar { it.lowercase() }
     val commonPackages = layout.buildDirectory.dir("python/pip/$variant/common")
@@ -195,7 +195,7 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
         // 4. Drop beangulp example importers only. Keep chardet (beangulp/__init__ imports
         //    cache, which imports chardet at module load and is reached from fava.core) and
         //    bs4/soupsieve (the ledger's bank-statement importers use BeautifulSoup with
-        //    html.parser). keep anyio (imported by watchfiles) and pytz modules.
+        //    html.parser). Watchfiles/anyio are handled in step 8 below.
         File(common, "examples").takeIf { it.isDirectory }?.deleteRecursively()
         // 5. Trim pytz/zoneinfo to metadata files, UTC/GMT/Etc/*, and common zones.
         val pytzZoneinfo = File(common, "pytz/zoneinfo")
@@ -236,9 +236,64 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
             // werkzeug/__init__ imports .test.Client at module load, so werkzeug/test must
             // stay. flask.testing needs click.testing and werkzeug.test, keep that pair.
             "click/shell_completion.py", "click/shell_completion.pyc",
-            "anyio/_backends/_trio.py", "anyio/_backends/_trio.pyc",
         ).forEach { rel ->
             File(common, rel).takeIf { it.isFile }?.delete()
+        }
+        // 8. Android always starts Fava with poll_watcher=true (engine.start passes true).
+        //    Fava's module-level watchfiles imports are only needed for its non-polling
+        //    WatchfilesWatcher, so defer them into _WatchfilesThread and drop watchfiles
+        //    plus its anyio dependency. Without this patch importing fava.core.watcher
+        //    fails when those packages are absent.
+        val favaWatcher = File(common, "fava/core/watcher.py")
+        check(favaWatcher.isFile) { "fava/core/watcher.py missing during personal trim" }
+        var watcherText = favaWatcher.readText()
+        val eagerWatcherImports =
+            "from watchfiles import Change\n" +
+                "from watchfiles import DefaultFilter\n" +
+                "from watchfiles import watch\n\n"
+        if (eagerWatcherImports in watcherText) {
+            watcherText = watcherText.replace(eagerWatcherImports, "")
+            val initAnchor =
+                "        super().__init__(daemon=True)\n" +
+                    "        self.paths = paths"
+            check(initAnchor in watcherText) {
+                "fava watcher __init__ anchor missing; refusing to trim watchfiles"
+            }
+            watcherText = watcherText.replace(
+                initAnchor,
+                "        super().__init__(daemon=True)\n" +
+                    "        from watchfiles import DefaultFilter\n\n" +
+                    "        self.paths = paths",
+            )
+            val runAnchor =
+                "        atexit.register(self.stop)\n\n" +
+                    "        for changes in watch("
+            check(runAnchor in watcherText) {
+                "fava watcher run anchor missing; refusing to trim watchfiles"
+            }
+            watcherText = watcherText.replace(
+                runAnchor,
+                "        atexit.register(self.stop)\n" +
+                    "        from watchfiles import Change, watch\n\n" +
+                    "        for changes in watch(",
+            )
+            favaWatcher.writeText(watcherText)
+        } else {
+            check("from watchfiles import Change, watch" in watcherText) {
+                "unexpected fava watcher source; refusing to trim watchfiles"
+            }
+        }
+        // The stale .pyc predates the edit; remove it so Chaquopy packages the patched
+        // watcher.py source instead of the old bytecode.
+        File(common, "fava/core/watcher.pyc").delete()
+        listOf("watchfiles", "anyio").forEach { dirName ->
+            File(common, dirName).takeIf { it.isDirectory }?.deleteRecursively()
+        }
+        common.listFiles()?.forEach { entry ->
+            if (entry.isDirectory && entry.name.endsWith(".dist-info") &&
+                (entry.name.startsWith("watchfiles-") || entry.name.startsWith("anyio-"))) {
+                entry.deleteRecursively()
+            }
         }
         File(common, "beancount/scripts").takeIf { it.isDirectory }?.deleteRecursively()
         common.walkTopDown().forEach { file ->
