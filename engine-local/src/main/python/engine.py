@@ -171,6 +171,7 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     # `ledger.inspect` has been waiting for exactly this and would otherwise load them again.
     _share_loaded_ledger(flask_app, path, plugin_dirs, fava_app_ms)
     _record_extension_errors(flask_app)
+    _install_dashboard_query_cache()
 
     gate = TokenGate(flask_app, token)
 
@@ -198,6 +199,59 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     )
 
 
+def _install_dashboard_query_cache() -> None:
+    """Keep fava-dashboards BQL answers for the loaded ledger and filter.
+
+    Each dashboard tab runs its panels' BQL again every time it is opened. On the user's
+    80k-entry ledger one query takes hundreds of milliseconds to several seconds, and a tab
+    with several panels queues them one after another; switching back and forth repeats
+    exactly the same work. Fava caches the filtered entries object and clears it on reload,
+    so its identity plus the query text is a safe key: a reload or a changed filter starts
+    a fresh cache. Bound the cache so a long session does not keep every query result.
+    """
+    try:
+        from fava.context import g
+        from fava_dashboards import legacy
+    except Exception:  # noqa: BLE001 - optional plugin; caching must never stop Fava starting
+        return
+    if getattr(legacy, "_beanbook_query_cache_installed", False):
+        return
+
+    original = legacy.exec_query
+    lock = threading.Lock()
+    # A fresh dict/list on every ledger reload or filter change. Keeping the Filtered object
+    # in state also keeps its id from being reused while the cache is still keyed by it.
+    state = {"filtered": None, "cache": {}, "order": []}
+    limit = 64
+
+    def cached_exec_query(ledger, query):
+        filtered = getattr(g, "filtered", None)
+        with lock:
+            if filtered is None or state["filtered"] is not filtered:
+                state["filtered"] = filtered
+                state["cache"] = {}
+                state["order"] = []
+            cache = state["cache"]
+            if query in cache:
+                try:
+                    state["order"].remove(query)
+                except ValueError:
+                    pass
+                state["order"].append(query)
+                return cache[query]
+        result = original(ledger, query)
+        with lock:
+            if state["filtered"] is filtered:
+                cache = state["cache"]
+                cache[query] = result
+                state["order"].append(query)
+                if len(state["order"]) > limit:
+                    oldest = state["order"].pop(0)
+                    cache.pop(oldest, None)
+        return result
+
+    legacy.exec_query = cached_exec_query
+    legacy._beanbook_query_cache_installed = True  # type: ignore[attr-defined]
 def _use_cached_fava_loads() -> None:
     """Let Fava read Beancount's pickle cache, as `ledger.inspect` already does.
 
