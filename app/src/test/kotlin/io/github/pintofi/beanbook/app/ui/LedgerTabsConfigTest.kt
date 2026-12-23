@@ -2,25 +2,29 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.Surface
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LedgerTabsConfigTest {
-    @Test fun parsesBuiltinsCustomReportAndPathTargets() {
-        val parsed = LedgerTabsConfig.parse(
+    @Test fun parsesBuiltinsCustomReportDashboardAndPathTargets() {
+        val parsed = LedgerTabsConfig.parseSyncConfig(
             """
             {
-              "version": 1,
-              "tabs": [
-                { "page": "home" },
-                { "page": "report", "report": "income_statement", "label": "收益", "icon": "pie_chart" },
-                { "page": "dashboard", "id": "_investments-", "label": "投资", "icon": "trending_up" },
-                { "page": "path", "path": "extension/Custom/", "label": "自定义" },
-                { "page": "more" }
-              ]
+              "rootFile": "index.bean",
+              "bottomTabs": {
+                "version": 2,
+                "tabs": [
+                  { "page": "home" },
+                  { "page": "report", "report": "income_statement", "label": "收益", "icon": "pie_chart" },
+                  { "page": "dashboard", "dashboardId": "_investments-", "label": "投资", "icon": "trending_up" },
+                  { "page": "path", "path": "extension/Custom/", "label": "自定义" },
+                  { "page": "more" }
+                ]
+              }
             }
             """.trimIndent(),
-        ).getOrThrow()
+        ).getOrThrow()!!
 
         val tabs = parsed.tabs
         assertEquals(Surface.HOME, tabs[0].builtin)
@@ -31,63 +35,73 @@ class LedgerTabsConfigTest {
         assertEquals(Surface.MORE, tabs[4].builtin)
     }
 
-    @Test fun reportsEntryCanSetDefaultPageAndMoreIsAlwaysAppended() {
-        val parsed = LedgerTabsConfig.parse(
-            """
-            {
-              "tabs": [
-                { "page": "reports", "report": "balance_sheet" },
-                { "page": "home" }
-              ]
-            }
-            """.trimIndent(),
-        ).getOrThrow()
-        assertEquals(DefaultReport.BALANCE_SHEET.name, parsed.defaultReport)
-        assertEquals(
-            listOf(Surface.REPORTS, Surface.HOME, Surface.MORE),
-            parsed.tabs.map { it.builtin },
-        )
-    }
-
-    @Test fun rejectsUnknownPagesAndMissingCustomLabels() {
-        assertTrue(
-            LedgerTabsConfig.parse("""{"tabs":[{"page":"nowhere"}]}""").isFailure,
-        )
-        assertTrue(
-            LedgerTabsConfig.parse("""{"tabs":[{"page":"dashboard","id":"x"}]}""").isFailure,
-        )
-        assertTrue(
-            LedgerTabsConfig.parse("""{"tabs":[{"page":"reports","report":"NOPE"}]}""").isFailure,
-        )
-        assertTrue(LedgerTabsConfig.parse("not json").isFailure)
-    }
-
-    @Test fun parsesBottomTabsInsideSyncConfigAndReturnsNullWhenAbsent() {
+    @Test fun allDashboardTabsAndMoreAreParsedInOrder() {
         val parsed = LedgerTabsConfig.parseSyncConfig(
             """
             {
-              "rootFile": "index.bean",
-              "requiredPlugins": ["fava-dashboards"],
               "bottomTabs": {
-                "version": 1,
+                "version": 2,
                 "tabs": [
-                  { "page": "home" },
-                  { "page": "reports", "report": "income_statement" },
+                  { "page": "dashboard", "dashboardId": "_overview-", "label": "总览", "icon": "bar_chart" },
+                  { "page": "dashboard", "dashboardId": "_investments-", "label": "投资", "icon": "trending_up" },
+                  { "page": "dashboard", "dashboardId": "_income-", "label": "收入", "icon": "savings" },
+                  { "page": "dashboard", "dashboardId": "_expenses-", "label": "支出", "icon": "wallet" },
                   { "page": "more" }
                 ]
               }
             }
             """.trimIndent(),
-        ).getOrThrow()
+        ).getOrThrow()!!
 
         assertEquals(
-            listOf(Surface.HOME, Surface.REPORTS, Surface.MORE),
-            parsed!!.tabs.map { it.builtin },
+            listOf("总览", "投资", "收入", "支出"),
+            parsed.tabs.dropLast(1).map { it.label },
         )
-        assertEquals(DefaultReport.INCOME_STATEMENT.name, parsed.defaultReport)
-        assertEquals(null, LedgerTabsConfig.parseSyncConfig("""{"rootFile":"index.bean"}""").getOrThrow())
+        assertEquals(
+            listOf("_overview-", "_investments-", "_income-", "_expenses-").map(BottomTabs::dashboardPath),
+            parsed.tabs.dropLast(1).map { it.reportPath },
+        )
+        assertEquals(Surface.MORE, parsed.tabs.last().builtin)
+    }
+
+    @Test fun moreIsAppendedAndSyncFileWithoutBottomTabsReturnsNull() {
+        val parsed = LedgerTabsConfig.parseSyncConfig(
+            """
+            {
+              "bottomTabs": {
+                "version": 2,
+                "tabs": [
+                  { "page": "reports" },
+                  { "page": "home" }
+                ]
+              }
+            }
+            """.trimIndent(),
+        ).getOrThrow()!!
+        assertEquals(
+            listOf(Surface.REPORTS, Surface.HOME, Surface.MORE),
+            parsed.tabs.map { it.builtin },
+        )
+        assertNull(LedgerTabsConfig.parseSyncConfig("""{"rootFile":"index.bean"}""").getOrThrow())
+    }
+
+    @Test fun rejectsUnknownPagesMissingTargetsAndOldVersion() {
         assertTrue(
-            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":[]}""").isFailure,
+            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":{"version":2,"tabs":[{"page":"nowhere"}]}}""").isFailure,
         )
+        assertTrue(
+            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":{"version":2,"tabs":[{"page":"dashboard","label":"X"}]}}""").isFailure,
+        )
+        assertTrue(
+            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":{"version":2,"tabs":[{"page":"dashboard","dashboardId":"x"}]}}""").isFailure,
+        )
+        assertTrue(
+            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":{"version":2,"tabs":[{"page":"report","report":"NOPE","label":"X"}]}}""").isFailure,
+        )
+        assertTrue(
+            LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":{"version":1,"tabs":[{"page":"home"}]}}""").isFailure,
+        )
+        assertTrue(LedgerTabsConfig.parseSyncConfig("not json").isFailure)
+        assertTrue(LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":[]}""").isFailure)
     }
 }

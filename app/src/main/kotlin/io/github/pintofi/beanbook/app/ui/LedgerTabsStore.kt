@@ -42,10 +42,9 @@ enum class TabsMode(val key: String) {
  * keep working and are not mistaken for a repository configuration.
  */
 class LedgerTabsStore(private val stateDir: File) {
-    /** A tab layout and the Reports tab target. Empty report means "follow the ledger's default page". */
+    /** A tab layout. */
     data class Saved(
         val tabs: List<BottomTab> = BottomTabs.DEFAULT,
-        val defaultReport: String = "",
     )
 
     /** Everything remembered locally for one ledger, including the repository copy last read. */
@@ -89,8 +88,6 @@ class LedgerTabsStore(private val stateDir: File) {
     fun resolve(projectId: String?): Saved = resolve(stateOf(projectId), _global.value)
 
     fun tabsOf(projectId: String?): List<BottomTab> = resolve(projectId).tabs
-
-    fun defaultReportOf(projectId: String?): String = resolve(projectId).defaultReport
 
     @Synchronized
     fun reloadAll() {
@@ -160,40 +157,24 @@ class LedgerTabsStore(private val stateDir: File) {
     }
 
     @Synchronized
-    fun setDefaultReport(projectId: String, report: String) {
-        updateState(projectId) {
-            it.copy(mode = TabsMode.CUSTOM, custom = it.custom.copy(defaultReport = report))
-        }
-    }
-
-    @Synchronized
     fun setGlobalTabs(tabs: List<BottomTab>) {
         persistGlobal(globalOf().copy(tabs = BottomTabs.sanitize(tabs)))
-    }
-
-    @Synchronized
-    fun setGlobalDefaultReport(report: String) {
-        persistGlobal(globalOf().copy(defaultReport = report))
     }
 
     /**
      * Moves a layout left by a previous version into this ledger's custom local state, once. A
      * ledger that already has a local file wins, so a stale file or app setting cannot overwrite it.
-     * The ledger file written by 1.0.34 is preferred over the old app-wide appearance setting.
+     * The old in-ledger `.beanbook-tabs` file is preferred over the old app-wide appearance setting.
      */
     @Synchronized
     fun adoptLegacy(
         projectId: String,
         legacyLedgerFile: File?,
         legacyTabs: List<BottomTab>?,
-        legacyReport: String,
     ) {
         if (fileFor(projectId).isFile) return
         val frozen = legacyLedgerFile?.takeIf { it.isFile }?.let { readLocal(it)?.saved }
-        val saved = frozen ?: Saved(
-            tabs = legacyTabs ?: BottomTabs.DEFAULT,
-            defaultReport = reportKey(legacyReport),
-        )
+        val saved = frozen ?: Saved(tabs = legacyTabs ?: BottomTabs.DEFAULT)
         if (saved == Saved()) return
         updateState(projectId) { it.copy(mode = TabsMode.CUSTOM, custom = saved) }
     }
@@ -222,31 +203,20 @@ class LedgerTabsStore(private val stateDir: File) {
 
     private fun cleanSaved(saved: Saved): Saved = Saved(
         tabs = BottomTabs.sanitize(saved.tabs),
-        defaultReport = reportKey(saved.defaultReport),
     )
 
-
     private fun readLedgerConfig(ledgerDir: File): Pair<Saved?, String?> {
-        val syncFile = File(ledgerDir, LedgerTabsConfig.SYNC_FILE_NAME)
-        if (syncFile.isFile) {
-            val text = runCatching { syncFile.readText(Charsets.UTF_8) }.getOrElse { error ->
-                return null to (error.message ?: "cannot read file")
-            }
-            val parsed = LedgerTabsConfig.parseSyncConfig(text)
-            parsed.getOrNull()?.let { return it to null }
-            parsed.exceptionOrNull()?.let { error ->
-                return null to (error.message ?: "invalid configuration")
-            }
-        }
-        val file = File(ledgerDir, LedgerTabsConfig.LEGACY_FILE_NAME)
+        val file = File(ledgerDir, LedgerTabsConfig.SYNC_FILE_NAME)
         if (!file.isFile) return null to null
         val text = runCatching { file.readText(Charsets.UTF_8) }.getOrElse { error ->
             return null to (error.message ?: "cannot read file")
         }
-        return LedgerTabsConfig.parse(text).fold(
-            onSuccess = { it to null },
-            onFailure = { null to (it.message ?: "invalid configuration") },
-        )
+        val parsed = LedgerTabsConfig.parseSyncConfig(text)
+        parsed.getOrNull()?.let { return it to null }
+        parsed.exceptionOrNull()?.let { error ->
+            return null to (error.message ?: "invalid configuration")
+        }
+        return null to null
     }
 
     private data class LocalFile(val mode: TabsMode, val saved: Saved)
@@ -265,16 +235,11 @@ class LedgerTabsStore(private val stateDir: File) {
         if (values.isEmpty()) return null
         val saved = Saved(
             tabs = values["tabs"]?.let { BottomTabs.decode(it) } ?: BottomTabs.DEFAULT,
-            defaultReport = reportKey(values["report"].orEmpty()),
         )
         // Files from before modes existed held a locally chosen layout, so they stay custom.
         val mode = values["mode"]?.let(TabsMode::fromKey) ?: TabsMode.CUSTOM
         return LocalFile(mode, saved)
     }
-
-    /** Follow-ledger is the absence of a report key, so choosing it clears the stored value. */
-    private fun reportKey(key: String): String =
-        DefaultReport.fromKey(key).takeIf { it != DefaultReport.LEDGER_DEFAULT }?.name.orEmpty()
 
     private fun writeLocal(file: File, mode: TabsMode?, saved: Saved) {
         val text = buildString {
@@ -282,7 +247,6 @@ class LedgerTabsStore(private val stateDir: File) {
             appendLine("version=2")
             if (mode != null) appendLine("mode=${mode.key}")
             appendLine("tabs=${BottomTabs.encode(saved.tabs)}")
-            appendLine("report=${saved.defaultReport}")
         }
         writeAtomically(file, text)
     }

@@ -50,12 +50,10 @@ class LedgerTabsStoreTest {
               "rootFile": "index.bean",
               "requiredPlugins": ["fava-dashboards"],
               "bottomTabs": {
-                "version": 1,
-                "defaultReport": "BALANCE_SHEET",
+                "version": 2,
                 "tabs": [
-                  { "page": "home" },
-                  { "page": "reports" },
-                  { "page": "dashboard", "id": "_investments-", "label": "投资", "icon": "trending_up" },
+                  { "page": "dashboard", "dashboardId": "_overview-", "label": "总览", "icon": "bar_chart" },
+                  { "page": "dashboard", "dashboardId": "_investments-", "label": "投资", "icon": "trending_up" },
                   { "page": "more" }
                 ]
               }
@@ -65,8 +63,12 @@ class LedgerTabsStoreTest {
         val store = LedgerTabsStore(File(root, "state"))
         store.refresh("personal", ledger)
         val expectedTabs = listOf(
-            BottomTabs.builtin(Surface.HOME),
-            BottomTabs.builtin(Surface.REPORTS),
+            BottomTab(
+                id = "custom._overview-",
+                label = "总览",
+                iconKey = TabIcon.BAR_CHART.key,
+                reportPath = BottomTabs.dashboardPath("_overview-"),
+            ),
             BottomTab(
                 id = "custom._investments-",
                 label = "投资",
@@ -76,7 +78,6 @@ class LedgerTabsStoreTest {
             BottomTabs.builtin(Surface.MORE),
         )
         assertEquals(expectedTabs, store.tabsOf("personal"))
-        assertEquals(DefaultReport.BALANCE_SHEET.name, store.defaultReportOf("personal"))
         assertEquals(TabsMode.LEDGER, store.stateOf("personal").mode)
         assertTrue(store.stateOf("personal").ledger != null)
         assertFalse(store.fileFor("personal").exists())
@@ -94,7 +95,7 @@ class LedgerTabsStoreTest {
         assertEquals(TabsMode.CUSTOM, store.stateOf("personal").mode)
         assertTrue(store.fileFor("personal").isFile)
         assertEquals("personal", store.fileFor("personal").name)
-        assertFalse(File(ledger, LedgerTabsConfig.LEGACY_FILE_NAME).exists())
+        assertFalse(File(ledger, LedgerTabsConfig.SYNC_FILE_NAME).exists())
         assertEquals(tabs, store.tabsOf("personal"))
         val reloaded = LedgerTabsStore(state)
         assertEquals(tabs, reloaded.tabsOf("personal"))
@@ -122,13 +123,11 @@ class LedgerTabsStoreTest {
         val store = LedgerTabsStore(state)
         val tabs = layoutWithInvestment()
 
-        store.switchMode("personal", TabsMode.GLOBAL, LedgerTabsStore.Saved(tabs, DefaultReport.DASHBOARDS.name))
+        store.switchMode("personal", TabsMode.GLOBAL, LedgerTabsStore.Saved(tabs))
         assertEquals(tabs, store.tabsOf("personal"))
-        assertEquals(DefaultReport.DASHBOARDS.name, store.defaultReportOf("personal"))
 
         store.setMode("family", TabsMode.GLOBAL)
         assertEquals(tabs, store.tabsOf("family"))
-        assertEquals(DefaultReport.DASHBOARDS.name, store.defaultReportOf("family"))
 
         store.setGlobalTabs(BottomTabs.DEFAULT)
         assertEquals(BottomTabs.DEFAULT, store.tabsOf("personal"))
@@ -145,7 +144,7 @@ class LedgerTabsStoreTest {
         val store = LedgerTabsStore(state)
         val tabs = layoutWithInvestment()
 
-        store.switchMode("personal", TabsMode.CUSTOM, LedgerTabsStore.Saved(tabs, ""))
+        store.switchMode("personal", TabsMode.CUSTOM, LedgerTabsStore.Saved(tabs))
         assertEquals(tabs, store.tabsOf("personal"))
         assertEquals(TabsMode.CUSTOM, store.stateOf("personal").mode)
 
@@ -165,16 +164,15 @@ class LedgerTabsStoreTest {
         val old = layoutWithInvestment()
         val legacyFile = File(ledger, LedgerTabsStore.LEGACY_FILE_NAME)
         legacyFile.writeText(
-            "version=1\ntabs=${BottomTabs.encode(old)}\nreport=${DefaultReport.DASHBOARDS.name}\n",
+            "version=1\ntabs=${BottomTabs.encode(old)}\nreport=DASHBOARDS\n",
         )
 
-        store.adoptLegacy("personal", legacyFile, null, "")
+        store.adoptLegacy("personal", legacyFile, null)
         assertEquals(old, store.tabsOf("personal"))
-        assertEquals(DefaultReport.DASHBOARDS.name, store.defaultReportOf("personal"))
         assertEquals(TabsMode.CUSTOM, store.stateOf("personal").mode)
 
         store.setTabs("personal", BottomTabs.DEFAULT)
-        store.adoptLegacy("personal", legacyFile, null, "")
+        store.adoptLegacy("personal", legacyFile, null)
         assertEquals(BottomTabs.DEFAULT, store.tabsOf("personal"))
     }
 
@@ -184,10 +182,9 @@ class LedgerTabsStoreTest {
         val store = LedgerTabsStore(state)
         val old = layoutWithInvestment()
 
-        store.adoptLegacy("personal", null, old, DefaultReport.DASHBOARDS.name)
+        store.adoptLegacy("personal", null, old)
 
         assertEquals(old, store.tabsOf("personal"))
-        assertEquals(DefaultReport.DASHBOARDS.name, store.defaultReportOf("personal"))
         assertEquals(TabsMode.CUSTOM, store.stateOf("personal").mode)
     }
 
@@ -205,11 +202,10 @@ class LedgerTabsStoreTest {
         assertEquals(tabs, store.tabsOf("personal"))
     }
 
-    @Test fun legacyStandaloneTabsFileIsReadWhenSyncConfigHasNoSection() {
+    @Test fun legacyStandaloneJsonFileIsIgnored() {
         val root = tempRoot()
         val ledger = ledgerDir(root, "personal")
-        File(ledger, LedgerTabsConfig.SYNC_FILE_NAME).writeText("""{"rootFile":"index.bean"}""")
-        File(ledger, LedgerTabsConfig.LEGACY_FILE_NAME).writeText(
+        File(ledger, ".beanbook-tabs.json").writeText(
             """
             {
               "version": 1,
@@ -225,14 +221,8 @@ class LedgerTabsStoreTest {
 
         store.refresh("personal", ledger)
 
-        assertEquals(
-            listOf(
-                BottomTabs.builtin(Surface.HOME),
-                BottomTabs.builtin(Surface.BALANCES),
-                BottomTabs.builtin(Surface.MORE),
-            ),
-            store.tabsOf("personal"),
-        )
+        assertEquals(BottomTabs.DEFAULT, store.tabsOf("personal"))
+        assertNull(store.stateOf("personal").ledger)
         assertNull(store.stateOf("personal").ledgerError)
     }
 

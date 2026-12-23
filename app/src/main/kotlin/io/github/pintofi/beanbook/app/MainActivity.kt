@@ -464,13 +464,11 @@ class MainActivity : ComponentActivity() {
                 ?: io.github.pintofi.beanbook.app.ui.LedgerTabsStore.State()
             val resolvedTabs = app.ledgerTabs.resolve(tabState, globalTabConfig)
             val legacyTabs = bottomTabsByProject[themeProjectId]
-            val legacyReport = defaultReports[themeProjectId].orEmpty()
             val currentTabs = resolvedTabs.tabs
-            val defaultReport = resolvedTabs.defaultReport
+            val defaultReport = defaultReports[themeProjectId].orEmpty()
             androidx.compose.runtime.LaunchedEffect(
                 themeProjectId,
                 bottomTabsByProject,
-                defaultReports,
                 ledgerTabStates,
             ) {
                 val id = themeProjectId ?: return@LaunchedEffect
@@ -480,16 +478,15 @@ class MainActivity : ComponentActivity() {
                 )
                 if (
                     !app.ledgerTabs.fileFor(id).isFile &&
-                    (legacyTabs != null || legacyReport.isNotEmpty() || legacyLedgerFile.isFile)
+                    (legacyTabs != null || legacyLedgerFile.isFile)
                 ) {
-                    app.ledgerTabs.adoptLegacy(id, legacyLedgerFile, legacyTabs, legacyReport)
+                    app.ledgerTabs.adoptLegacy(id, legacyLedgerFile, legacyTabs)
                     if (legacyTabs != null) {
                         app.themeSettings.setBottomTabs(
                             id,
                             io.github.pintofi.beanbook.app.ui.BottomTabs.DEFAULT,
                         )
                     }
-                    if (legacyReport.isNotEmpty()) app.themeSettings.setDefaultReport(id, "")
                 }
             }
             val themeProjects by app.projectsState.projects.collectAsStateWithLifecycle()
@@ -771,13 +768,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onDefaultReport = { key ->
                                 themeProjectId?.let { id ->
-                                    when (tabState.mode) {
-                                        io.github.pintofi.beanbook.app.ui.TabsMode.CUSTOM ->
-                                            app.ledgerTabs.setDefaultReport(id, key)
-                                        io.github.pintofi.beanbook.app.ui.TabsMode.GLOBAL ->
-                                            app.ledgerTabs.setGlobalDefaultReport(key)
-                                        else -> Unit
-                                    }
+                                    app.themeSettings.setDefaultReport(id, key)
                                 }
                             },
                             onTabsChange = { tabs ->
