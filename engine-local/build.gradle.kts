@@ -157,5 +157,50 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
                 }
             }
         }
+        // Personal branch size trim:
+        // 1. lxml and its libxml2/libxslt wheels are only an optional XML backend for
+        //    beangulp's example importers. Fava and beangulp core never reference lxml,
+        //    and every importer in this ledger asks BeautifulSoup for html.parser.
+        // 2. Fava's font faces for Cyrillic, Greek and Vietnamese are never used by the
+        //    English/Chinese interface and are already compressed, so they cost their
+        //    full size in the APK.
+        // 3. Test modules packaged by third-party wheels are not runtime code.
+        val lxmlDir = File(common, "lxml")
+        if (lxmlDir.isDirectory) lxmlDir.deleteRecursively()
+        common.listFiles()?.forEach { entry ->
+            if (entry.isDirectory && entry.name.endsWith(".dist-info") &&
+                (entry.name.startsWith("lxml-") ||
+                    entry.name.startsWith("chaquopy_libxml2-") ||
+                    entry.name.startsWith("chaquopy_libxslt-"))) {
+                entry.deleteRecursively()
+            }
+        }
+        val chaquopyLib = File(common, "chaquopy/lib")
+        listOf("libxml2.so", "libxslt.so", "libexslt.so").forEach { name ->
+            val lib = File(chaquopyLib, name)
+            if (lib.isFile) lib.delete()
+        }
+        if (favaStatic.isDirectory) {
+            favaStatic.listFiles()?.forEach { file ->
+                if (file.isFile && file.name.endsWith(".woff2") &&
+                    (file.name.contains("-cyrillic-") || file.name.contains("-cyrillic-ext-") ||
+                        file.name.contains("-greek-") || file.name.contains("-greek-ext-") ||
+                        file.name.contains("-vietnamese-"))) {
+                    file.delete()
+                }
+            }
+        }
+        val testDirNames = setOf("test", "tests")
+        common.walkTopDown().toList().asReversed().forEach { file ->
+            if (file.isDirectory) {
+                if (file.name in testDirNames) file.deleteRecursively()
+            } else if (file.isFile) {
+                val name = file.name
+                if (name.endsWith("_test.pyc") || name.endsWith("_test.py") ||
+                    name.startsWith("test_") && (name.endsWith(".pyc") || name.endsWith(".py"))) {
+                    file.delete()
+                }
+            }
+        }
     }
 }
