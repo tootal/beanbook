@@ -381,7 +381,9 @@ internal object DashboardNavigation {
         val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
         val authority = uri.authority?.lowercase() ?: return null
-        val path = (uri.rawPath ?: "").trimEnd('/')
+        // Decode percent-encoding before comparing: WebView may report the same Chinese
+        // ledger slug decoded while the app builds the target URL encoded.
+        val path = (uri.path ?: "").trimEnd('/')
         if (!path.endsWith("/extension/FavaDashboards", ignoreCase = true)) return null
         val dashboard = uri.rawQuery
             ?.split('&')

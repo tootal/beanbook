@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.43] - 2026-12-23
+
+### Fixed
+
+- Dashboard in-page navigation now compares percent-decoded ledger paths, so an encoded app URL and a decoded WebView URL for the same ledger are recognized as one document and tab switches stop reloading the whole WebView.
+- The Reports tab no longer flashes a false "report plugin unavailable" notice while the engine is still reading the ledger: the notice now waits for the ledger snapshot, showing the normal loading state until `extensionHealth` is known.
+
 ## [1.0.42] - 2026-12-23
 
 ### Fixed

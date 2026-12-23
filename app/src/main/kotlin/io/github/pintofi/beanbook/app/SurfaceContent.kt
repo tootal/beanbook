@@ -632,9 +632,12 @@ QuickAddScreen(
                             sidebarHandle = reportsSidebar,
                         )
                     }
-                } else if (serving == null) {
+                } else if (serving == null || ledger == null) {
                     // A plugin install restarts the engine and reads the ledger again: say that,
-                    // with the bar, rather than the generic "reading the ledger" page.
+                    // with the bar, rather than the generic "reading the ledger" page. While the
+                    // ledger snapshot has not arrived yet, extensionHealth is empty; deciding
+                    // that a plugin failed to load at that moment flashes a false "report plugin
+                    // unavailable" notice in front of the loading page.
                     val activating = (plugins.packages.catalogue.status as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)
                         ?.takeIf { it.progress.stage == io.github.pintofi.beanbook.app.plugins.InstallStage.ACTIVATING }
                     if (activating != null) {

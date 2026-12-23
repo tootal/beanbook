@@ -47,6 +47,17 @@ class DashboardNavigationTest {
     }
 
     @Test
+    fun `encoded and decoded ledger paths are the same document`() {
+        val decodedOverview =
+            "http://127.0.0.1:5000/大聪明头头的账本/extension/FavaDashboards/?dashboard=_overview-"
+        val decodedInvestments =
+            "http://127.0.0.1:5000/大聪明头头的账本/extension/FavaDashboards/?dashboard=_investments-"
+        assertTrue(DashboardNavigation.canSwitchInPage(overview, decodedInvestments))
+        assertTrue(DashboardNavigation.canSwitchInPage(decodedOverview, investments))
+        assertTrue(DashboardNavigation.canSwitchInPage(decodedOverview, decodedInvestments))
+    }
+
+    @Test
     fun `trailing slash and query order do not split the document`() {
         val withoutSlash =
             "http://127.0.0.1:5000/ledger/extension/FavaDashboards?time=2026&dashboard=_overview-"
