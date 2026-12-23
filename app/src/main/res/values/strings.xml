@@ -1118,11 +1118,11 @@
     <string name="plugins_check_newer">Check for a newer version</string>
     <string name="plugins_replace_with">Replace with %1$s</string>
     <string name="more_section_default_report">Bottom tabs</string>
-    <string name="more_desc_default_report">Configure this ledger’s bottom tabs; saved inside the ledger</string>
+    <string name="more_desc_default_report">Configure this ledger’s bottom tabs on this device</string>
     <string name="default_report_heading">When Reports opens</string>
     <string name="default_report_note">Applies to this ledger. A large ledger or a dashboard can take a while to render the first time.</string>
     <string name="bottom_tabs_heading">Add or restore</string>
-    <string name="bottom_tabs_note">Saved in this ledger’s .beanbook-tabs file, so it travels with backups, exports and Git. Up to 5 tabs fit at the bottom; More always stays so you can return here.</string>
+    <string name="bottom_tabs_note">Saved on this device for this ledger, not in the ledger file, so GitHub sync will not overwrite it. Up to 5 tabs fit at the bottom; More always stays so you can return here.</string>
     <string name="bottom_tabs_shown">Shown tabs</string>
     <string name="bottom_tabs_hidden">Hidden built-in tabs</string>
     <string name="bottom_tabs_add">Add custom tab</string>

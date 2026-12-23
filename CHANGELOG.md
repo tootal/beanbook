@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.35] - 2026-12-23
+
+### Changed
+
+- Bottom tabs and the Reports tab target are saved in the app's per-ledger local state again, not inside the ledger folder, because the phone's GitHub sync is pull-only and cannot commit ledger changes. The entry stays under More → Your ledger and the open ledger, and the screen now explains that the layout stays on this device and is not overwritten by GitHub sync. Configs written into `.beanbook-tabs` by 1.0.34 are migrated automatically.
+
 ## [1.0.34] - 2026-12-23
 
 ### Changed

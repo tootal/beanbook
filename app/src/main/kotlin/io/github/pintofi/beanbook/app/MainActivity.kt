@@ -472,8 +472,15 @@ class MainActivity : ComponentActivity() {
                 ledgerTabConfigs,
             ) {
                 val id = themeProjectId ?: return@LaunchedEffect
-                if (ledgerTabConfigs[id] == null && (legacyTabs != null || legacyReport.isNotEmpty())) {
-                    app.ledgerTabs.adoptLegacy(id, legacyTabs, legacyReport)
+                val legacyLedgerFile = java.io.File(
+                    app.workspace.projectDir(id),
+                    io.github.pintofi.beanbook.app.ui.LedgerTabsStore.LEGACY_FILE_NAME,
+                )
+                if (
+                    ledgerTabConfigs[id] == null &&
+                    (legacyTabs != null || legacyReport.isNotEmpty() || legacyLedgerFile.isFile)
+                ) {
+                    app.ledgerTabs.adoptLegacy(id, legacyLedgerFile, legacyTabs, legacyReport)
                     if (legacyTabs != null) {
                         app.themeSettings.setBottomTabs(
                             id,

@@ -1052,11 +1052,11 @@
     <string name="plugins_check_newer">检查新版本</string>
     <string name="plugins_replace_with">替换为 %1$s</string>
     <string name="more_section_default_report">底部标签</string>
-    <string name="more_desc_default_report">配置当前账本的底部标签，设置保存在账本文件里</string>
+    <string name="more_desc_default_report">在本机配置当前账本的底部标签</string>
     <string name="default_report_heading">打开报表时</string>
     <string name="default_report_note">仅对当前账本生效。账本较大或首次加载看板时，需要稍等片刻。</string>
     <string name="bottom_tabs_heading">添加与恢复</string>
-    <string name="bottom_tabs_note">保存在本账本的 .beanbook-tabs 文件里，会随备份、导出和 Git 同步。底部最多显示 5 个标签；“更多”始终保留，用来返回这里。</string>
+    <string name="bottom_tabs_note">保存在本机，仅对当前账本生效；不写入账本文件，所以不会被 GitHub 同步覆盖。底部最多显示 5 个标签；“更多”始终保留，用来返回这里。</string>
     <string name="bottom_tabs_shown">已显示的标签</string>
     <string name="bottom_tabs_hidden">已隐藏的内置标签</string>
     <string name="bottom_tabs_add">添加自定义标签</string>

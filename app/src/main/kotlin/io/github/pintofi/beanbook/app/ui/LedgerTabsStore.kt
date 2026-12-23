@@ -1,6 +1,5 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -11,20 +10,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Bottom tab layout and the Reports tab target for each ledger, kept inside the ledger folder.
+ * Bottom tab layout and the Reports tab target for each ledger, kept in this device's app state.
  *
- * The file sits next to the ledger's entry file as `.beanbook-tabs`, so it travels with a
- * backup, a copy of the folder, or a Git checkout of the same ledger. A ledger with nothing
- * saved has no file and uses [BottomTabs.DEFAULT], matching the old "default is stored as
- * absence" rule. Writes are flushed and renamed into place, so a process death never leaves a
- * half-written config that would silently reset the bar.
+ * The ledger itself is synced from GitHub read-only, so a file written inside the ledger could not
+ * be committed from the phone and would be overwritten by the next sync. Keeping the layout in the
+ * app's private state still scopes it to one ledger, without modifying ledger files.
+ *
+ * A ledger with nothing saved has no file and uses [BottomTabs.DEFAULT]. Writes are flushed and
+ * renamed into place, so a process death never leaves a half-written config that would silently
+ * reset the bar.
  */
-class LedgerTabsStore(private val workspace: ProjectWorkspace) {
-    /** What a ledger's file can carry. Empty report means "follow the ledger's default page". */
+class LedgerTabsStore(private val stateDir: File) {
+    /** What a ledger's state can carry. Empty report means "follow the ledger's default page". */
     data class Saved(
         val tabs: List<BottomTab> = BottomTabs.DEFAULT,
         val defaultReport: String = "",
     )
+
+    private val tabsDir: File get() = File(stateDir, STATE_DIR_NAME)
 
     private val _configs = MutableStateFlow<Map<String, Saved>>(emptyMap())
     val configs: StateFlow<Map<String, Saved>> = _configs.asStateFlow()
@@ -39,20 +42,24 @@ class LedgerTabsStore(private val workspace: ProjectWorkspace) {
 
     fun defaultReportOf(projectId: String?): String = configOf(projectId)?.defaultReport.orEmpty()
 
-    fun fileFor(projectId: String): File = File(workspace.projectDir(projectId), FILE_NAME)
+    fun fileFor(projectId: String): File = File(tabsDir, projectId)
 
     @Synchronized
     fun reloadAll() {
-        val loaded = workspace.listProjects().mapNotNull { id ->
-            read(id)?.let { id to it }
-        }.toMap()
+        val loaded = tabsDir.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".tmp") }
+            ?.mapNotNull { file ->
+                readFile(file)?.let { file.name to it }
+            }
+            ?.toMap()
+            .orEmpty()
         _configs.value = loaded
     }
 
     /** Re-reads one ledger after it was opened, synced, or restored. */
     @Synchronized
     fun refresh(projectId: String) {
-        val saved = read(projectId)
+        val saved = readFile(fileFor(projectId))
         _configs.value = if (saved == null) {
             _configs.value - projectId
         } else {
@@ -73,13 +80,21 @@ class LedgerTabsStore(private val workspace: ProjectWorkspace) {
     }
 
     /**
-     * Moves a layout left by the app-wide appearance file into this ledger's own file, once.
-     * A ledger that already has a file wins, so a stale app setting cannot overwrite it.
+     * Moves a layout left by a previous version into this ledger's local state, once. A ledger
+     * that already has local state wins, so a stale file or app setting cannot overwrite it.
+     * The ledger file is preferred over the old app-wide appearance setting because it is what
+     * version 1.0.34 wrote for this ledger.
      */
     @Synchronized
-    fun adoptLegacy(projectId: String, legacyTabs: List<BottomTab>?, legacyReport: String) {
+    fun adoptLegacy(
+        projectId: String,
+        legacyLedgerFile: File?,
+        legacyTabs: List<BottomTab>?,
+        legacyReport: String,
+    ) {
         if (fileFor(projectId).isFile) return
-        val saved = Saved(
+        val frozen = legacyLedgerFile?.takeIf { it.isFile }?.let { readFile(it) }
+        val saved = frozen ?: Saved(
             tabs = legacyTabs ?: BottomTabs.DEFAULT,
             defaultReport = legacyReport,
         )
@@ -102,8 +117,7 @@ class LedgerTabsStore(private val workspace: ProjectWorkspace) {
         _configs.value = _configs.value + (projectId to clean)
     }
 
-    private fun read(projectId: String): Saved? {
-        val file = fileFor(projectId)
+    private fun readFile(file: File): Saved? {
         if (!file.isFile) return null
         val values = runCatching {
             file.readLines(Charsets.UTF_8).mapNotNull { line ->
@@ -125,8 +139,7 @@ class LedgerTabsStore(private val workspace: ProjectWorkspace) {
         DefaultReport.fromKey(key).takeIf { it != DefaultReport.LEDGER_DEFAULT }?.name.orEmpty()
 
     private fun encode(saved: Saved): String = buildString {
-        appendLine("# Beanbook bottom tabs for this ledger. Managed inside Beanbook.")
-        appendLine("# Keep this file with the ledger; it travels with backups and Git.")
+        appendLine("# Beanbook bottom tabs for one ledger, saved on this device.")
         appendLine("version=1")
         appendLine("tabs=${BottomTabs.encode(saved.tabs)}")
         appendLine("report=${saved.defaultReport}")
@@ -157,6 +170,9 @@ class LedgerTabsStore(private val workspace: ProjectWorkspace) {
     }
 
     companion object {
-        const val FILE_NAME = ".beanbook-tabs"
+        private const val STATE_DIR_NAME = "ledger-tabs"
+
+        /** The old in-ledger file from version 1.0.34, read once for migration. */
+        const val LEGACY_FILE_NAME = ".beanbook-tabs"
     }
 }

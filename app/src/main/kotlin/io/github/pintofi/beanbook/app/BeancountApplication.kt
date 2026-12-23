@@ -365,11 +365,11 @@ class BeancountApplication : Application() {
     }
 
     /**
-     * The bottom tab layout and Reports tab target for each ledger. Kept inside the ledger
-     * folder, so it belongs to the ledger rather than to this installation.
+     * The bottom tab layout and Reports tab target for each ledger. Kept in app-private state
+     * rather than the ledger folder, because the phone's GitHub sync is pull-only.
      */
     val ledgerTabs: io.github.pintofi.beanbook.app.ui.LedgerTabsStore by lazy {
-        io.github.pintofi.beanbook.app.ui.LedgerTabsStore(workspace)
+        io.github.pintofi.beanbook.app.ui.LedgerTabsStore(filesDir.resolve("state"))
     }
 
     /** When to mention, once, that the project accepts donations. */

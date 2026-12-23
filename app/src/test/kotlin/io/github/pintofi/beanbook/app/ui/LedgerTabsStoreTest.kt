@@ -18,13 +18,13 @@ class LedgerTabsStoreTest {
         reportPath = BottomTabs.dashboardPath("_investments-"),
     )
 
-    private fun workspaceWith(id: String): Pair<ProjectWorkspace, File> {
-        val root = Files.createTempDirectory("beanbook-tabs-test").toFile()
-        val workspace = ProjectWorkspace(root)
-        val ledger = workspace.projectDir(id)
+    private fun tempRoot(): File = Files.createTempDirectory("beanbook-tabs-test").toFile()
+
+    private fun ledgerDir(root: File, id: String): File {
+        val ledger = ProjectWorkspace(root).projectDir(id)
         ledger.mkdirs()
         File(ledger, "main.beancount").writeText("2000-01-01 open Assets:Cash\n")
-        return workspace to root
+        return ledger
     }
 
     private fun layoutWithInvestment(): List<BottomTab> {
@@ -32,25 +32,29 @@ class LedgerTabsStoreTest {
         return BottomTabs.add(withoutBalances, investment)!!
     }
 
-    @Test fun tabsAreSavedInsideTheLedgerFolderAndReadBack() {
-        val (workspace, _) = workspaceWith("personal")
+    @Test fun tabsAreSavedInAppStateNotInsideTheLedgerFolderAndReadBack() {
+        val root = tempRoot()
+        val ledger = ledgerDir(root, "personal")
+        val state = File(root, "state")
         val tabs = layoutWithInvestment()
-        val store = LedgerTabsStore(workspace)
+        val store = LedgerTabsStore(state)
         assertEquals(BottomTabs.DEFAULT, store.tabsOf("personal"))
 
         store.setTabs("personal", tabs)
 
         val file = store.fileFor("personal")
         assertTrue(file.isFile)
-        assertEquals(".beanbook-tabs", file.name)
+        assertEquals("personal", file.name)
+        assertFalse(File(ledger, LedgerTabsStore.LEGACY_FILE_NAME).exists())
         assertEquals(tabs, store.tabsOf("personal"))
-        // A fresh store, as after switching devices or restarting the app, reads the same layout.
-        assertEquals(tabs, LedgerTabsStore(workspace).tabsOf("personal"))
+        // A fresh store, as after restarting the app, reads the same layout.
+        assertEquals(tabs, LedgerTabsStore(state).tabsOf("personal"))
     }
 
     @Test fun defaultLayoutAndEmptyReportLeaveNoFile() {
-        val (workspace, _) = workspaceWith("personal")
-        val store = LedgerTabsStore(workspace)
+        val root = tempRoot()
+        val state = File(root, "state")
+        val store = LedgerTabsStore(state)
         store.setTabs("personal", layoutWithInvestment())
         store.setDefaultReport("personal", DefaultReport.BALANCE_SHEET.name)
         assertTrue(store.fileFor("personal").isFile)
@@ -64,11 +68,9 @@ class LedgerTabsStoreTest {
     }
 
     @Test fun eachLedgerKeepsItsOwnTabs() {
-        val (workspace, _) = workspaceWith("personal")
-        val other = workspace.projectDir("family")
-        other.mkdirs()
-        File(other, "main.beancount").writeText("2000-01-01 open Assets:Cash\n")
-        val store = LedgerTabsStore(workspace)
+        val root = tempRoot()
+        val state = File(root, "state")
+        val store = LedgerTabsStore(state)
         val tabs = layoutWithInvestment()
 
         store.setTabs("personal", tabs)
@@ -79,17 +81,35 @@ class LedgerTabsStoreTest {
         assertEquals(BottomTabs.DEFAULT, store.tabsOf("family"))
     }
 
-    @Test fun legacyAppSettingIsAdoptedOnceAndNeverOverwritesLedgerFile() {
-        val (workspace, _) = workspaceWith("personal")
-        val store = LedgerTabsStore(workspace)
+    @Test fun legacyLedgerFileIsAdoptedOnceAndNeverOverwritesLocalState() {
+        val root = tempRoot()
+        val ledger = ledgerDir(root, "personal")
+        val state = File(root, "state")
+        val store = LedgerTabsStore(state)
         val old = layoutWithInvestment()
+        val legacyFile = File(ledger, LedgerTabsStore.LEGACY_FILE_NAME)
+        legacyFile.writeText(
+            "version=1\ntabs=${BottomTabs.encode(old)}\nreport=${DefaultReport.DASHBOARDS.name}\n",
+        )
 
-        store.adoptLegacy("personal", old, DefaultReport.DASHBOARDS.name)
+        store.adoptLegacy("personal", legacyFile, null, "")
         assertEquals(old, store.tabsOf("personal"))
         assertEquals(DefaultReport.DASHBOARDS.name, store.defaultReportOf("personal"))
 
         store.setTabs("personal", BottomTabs.DEFAULT)
-        store.adoptLegacy("personal", old, DefaultReport.DASHBOARDS.name)
+        store.adoptLegacy("personal", legacyFile, null, "")
         assertEquals(BottomTabs.DEFAULT, store.tabsOf("personal"))
+    }
+
+    @Test fun legacyAppearanceSettingIsAdoptedWhenNoLedgerFileExists() {
+        val root = tempRoot()
+        val state = File(root, "state")
+        val store = LedgerTabsStore(state)
+        val old = layoutWithInvestment()
+
+        store.adoptLegacy("personal", null, old, DefaultReport.DASHBOARDS.name)
+
+        assertEquals(old, store.tabsOf("personal"))
+        assertEquals(DefaultReport.DASHBOARDS.name, store.defaultReportOf("personal"))
     }
 }
