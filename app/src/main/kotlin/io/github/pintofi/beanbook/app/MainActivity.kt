@@ -646,6 +646,10 @@ class MainActivity : ComponentActivity() {
                         onClearToken = { app.gitHubSync.clearToken() },
                         onSyncNow = { app.gitHubSync.syncNow(it) },
                         onRefreshStatus = { app.gitHubSync.refreshCloudStatus() },
+                        onStartSignIn = { app.gitHubSync.startGitHubSignIn(it) },
+                        onCancelSignIn = { app.gitHubSync.cancelGitHubSignIn() },
+                        onSignOut = { app.gitHubSync.signOutGitHub() },
+                        onRefreshRepos = { app.gitHubSync.refreshAuthorizedRepos() },
                     )
 
                     if (activeId == null || addingLedger) {
@@ -660,6 +664,10 @@ class MainActivity : ComponentActivity() {
                                 showTopBack = true,
                                 onBack = { onboardingGitHubSync = false },
                                 onRefreshStatus = gitHubSyncUi.onRefreshStatus,
+                                onStartSignIn = gitHubSyncUi.onStartSignIn,
+                                onCancelSignIn = gitHubSyncUi.onCancelSignIn,
+                                onSignOut = gitHubSyncUi.onSignOut,
+                                onRefreshRepos = gitHubSyncUi.onRefreshRepos,
                                 modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                             )
                             return@Surface

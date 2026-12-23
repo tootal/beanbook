@@ -61,6 +61,10 @@ data class GitHubSyncUi(
     val onClearToken: () -> Unit,
     val onSyncNow: (GitHubSyncConfig) -> Unit,
     val onRefreshStatus: () -> Unit = {},
+    val onStartSignIn: (customClientId: String) -> Unit = {},
+    val onCancelSignIn: () -> Unit = {},
+    val onSignOut: () -> Unit = {},
+    val onRefreshRepos: () -> Unit = {},
 )
 
 /**
@@ -78,6 +82,10 @@ fun GitHubSyncScreen(
     showTopBack: Boolean = false,
     onBack: () -> Unit = {},
     onRefreshStatus: () -> Unit = {},
+    onStartSignIn: (customClientId: String) -> Unit = {},
+    onCancelSignIn: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+    onRefreshRepos: () -> Unit = {},
 ) {
     val cfg = uiState.config
     val configured = uiState.isConfigured
@@ -101,8 +109,11 @@ fun GitHubSyncScreen(
     var requiredPluginsText by remember(cfg.requiredPlugins) {
         mutableStateOf(cfg.requiredPlugins.joinToString(", "))
     }
+    var customClientId by remember(cfg.customClientId) { mutableStateOf(cfg.customClientId) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var tokenInput by remember { mutableStateOf("") }
     var showToken by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     fun currentConfig() = GitHubSyncConfig(
         repo = repo.trim(),
@@ -114,7 +125,26 @@ fun GitHubSyncScreen(
         skipPlugins = GitHubSyncConfig.parseList(skipPluginsText),
         pythonDirs = GitHubSyncConfig.parseList(pythonDirsText),
         requiredPlugins = GitHubSyncConfig.parseList(requiredPluginsText),
+        customClientId = customClientId.trim(),
     )
+
+    fun openExternalUrl(url: String) {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun copyAndOpenDeviceFlow(userCode: String, verificationUri: String) {
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("GitHub device code", userCode))
+        openExternalUrl(verificationUri)
+    }
+
+    LaunchedEffect(uiState.hasOAuthToken) {
+        if (uiState.hasOAuthToken && uiState.authorizedRepos.isEmpty() && !uiState.reposLoading) {
+            onRefreshRepos()
+        }
+    }
 
     LaunchedEffect(configured, cfg.repo, cfg.branch, uiState.lastSyncedTree) {
         if (configured) onRefreshStatus()
@@ -184,6 +214,29 @@ fun GitHubSyncScreen(
             }
 
             if (!configured || configExpanded) {
+                FolioHeading(stringResource(R.string.gh_sync_account_heading))
+                FolioGroup {
+                    item {
+                        FolioBody {
+                            GitHubAccountSection(
+                                uiState = uiState,
+                                customClientId = customClientId,
+                                selectedRepo = repo,
+                                onStartSignIn = { onStartSignIn(customClientId) },
+                                onCancelSignIn = onCancelSignIn,
+                                onSignOut = onSignOut,
+                                onRefreshRepos = onRefreshRepos,
+                                onOpenInstallApp = { openExternalUrl(uiState.installAppUrl) },
+                                onCopyAndOpenDevice = { code, uri -> copyAndOpenDeviceFlow(code, uri) },
+                                onPickRepo = { picked ->
+                                    repo = picked.fullName
+                                    branch = picked.defaultBranch
+                                },
+                            )
+                        }
+                    }
+                }
+
                 FolioHeading(stringResource(R.string.gh_sync_repo_heading))
                 FolioGroup {
                     item {
@@ -224,55 +277,80 @@ fun GitHubSyncScreen(
                     }
                 }
 
-                FolioHeading(stringResource(R.string.gh_sync_token_heading))
-                FolioGroup {
-                    item {
-                        FolioBody {
-                            Text(
-                                stringResource(
-                                    if (uiState.hasToken) R.string.gh_sync_token_saved else R.string.gh_sync_token_missing,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            OutlinedTextField(
-                                value = tokenInput,
-                                onValueChange = { tokenInput = it },
-                                label = { Text(stringResource(R.string.gh_sync_pat_label)) },
-                                singleLine = true,
-                                visualTransformation = if (showToken) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                                trailingIcon = {
-                                    val toggleCd = stringResource(
-                                        if (showToken) R.string.gh_sync_hide_token_cd else R.string.gh_sync_show_token_cd,
-                                    )
-                                    IconButton(onClick = { showToken = !showToken }) {
-                                        Icon(
-                                            if (showToken) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                            contentDescription = toggleCd,
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val chars = tokenInput.trim().toCharArray()
-                                        tokenInput = ""
-                                        onSaveToken(chars)
+                val advancedSummary = when (uiState.authMode) {
+                    io.github.pintofi.beanbook.app.github.GitHubAuthMode.PAT -> stringResource(R.string.gh_sync_auth_mode_pat)
+                    io.github.pintofi.beanbook.app.github.GitHubAuthMode.OAUTH -> stringResource(R.string.gh_sync_auth_mode_oauth)
+                    io.github.pintofi.beanbook.app.github.GitHubAuthMode.NONE -> stringResource(R.string.gh_sync_auth_mode_none)
+                }
+                FolioToggleHeading(
+                    text = stringResource(R.string.gh_sync_advanced_heading),
+                    count = advancedSummary,
+                    expanded = advancedExpanded,
+                    onToggle = { advancedExpanded = !advancedExpanded },
+                )
+                if (advancedExpanded) {
+                    FolioGroup {
+                        item {
+                            FolioBody {
+                                Text(
+                                    stringResource(
+                                        if (uiState.hasPatToken) R.string.gh_sync_token_saved else R.string.gh_sync_token_missing,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                OutlinedTextField(
+                                    value = tokenInput,
+                                    onValueChange = { tokenInput = it },
+                                    label = { Text(stringResource(R.string.gh_sync_pat_label)) },
+                                    singleLine = true,
+                                    visualTransformation = if (showToken) {
+                                        VisualTransformation.None
+                                    } else {
+                                        PasswordVisualTransformation()
                                     },
-                                    enabled = tokenInput.isNotBlank() && !uiState.running,
-                                ) { Text(stringResource(R.string.gh_sync_save_token)) }
-                                if (uiState.hasToken) {
+                                    trailingIcon = {
+                                        val toggleCd = stringResource(
+                                            if (showToken) R.string.gh_sync_hide_token_cd else R.string.gh_sync_show_token_cd,
+                                        )
+                                        IconButton(onClick = { showToken = !showToken }) {
+                                            Icon(
+                                                if (showToken) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                contentDescription = toggleCd,
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
-                                        onClick = onClearToken,
-                                        enabled = !uiState.running,
-                                    ) { Text(stringResource(R.string.gh_sync_clear_token)) }
+                                        onClick = {
+                                            val chars = tokenInput.trim().toCharArray()
+                                            tokenInput = ""
+                                            onSaveToken(chars)
+                                        },
+                                        enabled = tokenInput.isNotBlank() && !uiState.running,
+                                    ) { Text(stringResource(R.string.gh_sync_save_token)) }
+                                    if (uiState.hasPatToken) {
+                                        OutlinedButton(
+                                            onClick = onClearToken,
+                                            enabled = !uiState.running,
+                                        ) { Text(stringResource(R.string.gh_sync_clear_token)) }
+                                    }
                                 }
+                                OutlinedTextField(
+                                    value = customClientId,
+                                    onValueChange = { customClientId = it },
+                                    label = { Text(stringResource(R.string.gh_sync_custom_client_id_label)) },
+                                    placeholder = { Text(io.github.pintofi.beanbook.core.data.github.GitHubAuthClient.DEFAULT_GITHUB_APP_CLIENT_ID) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    stringResource(R.string.gh_sync_custom_client_id_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -611,3 +689,181 @@ private fun formatTimestamp(epochMs: Long): String =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(epochMs))
+
+@Composable
+private fun GitHubAccountSection(
+    uiState: GitHubSyncUiState,
+    customClientId: String,
+    selectedRepo: String,
+    onStartSignIn: () -> Unit,
+    onCancelSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onRefreshRepos: () -> Unit,
+    onOpenInstallApp: () -> Unit,
+    onCopyAndOpenDevice: (userCode: String, verificationUri: String) -> Unit,
+    onPickRepo: (io.github.pintofi.beanbook.core.data.github.GitHubRepoSummary) -> Unit,
+) {
+    val deviceFlow = uiState.deviceFlow
+    when {
+        deviceFlow != null -> {
+            if (deviceFlow.requesting) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(
+                        stringResource(R.string.gh_sync_oauth_requesting),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            } else if (!deviceFlow.userCode.isNullOrBlank()) {
+                Text(
+                    stringResource(R.string.gh_sync_oauth_code_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    deviceFlow.userCode,
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Button(
+                    onClick = { onCopyAndOpenDevice(deviceFlow.userCode, deviceFlow.verificationUri) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.gh_sync_oauth_copy_and_open))
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(
+                        stringResource(R.string.gh_sync_oauth_waiting),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = onCancelSignIn,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.gh_sync_oauth_cancel))
+            }
+        }
+        uiState.hasOAuthToken -> {
+            val accountLabel = uiState.oauthLogin?.takeIf { it.isNotBlank() }?.let { "@$it" }
+                ?: stringResource(R.string.gh_sync_oauth_connected_generic)
+            Text(
+                stringResource(R.string.gh_sync_oauth_signed_in_as, accountLabel),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (uiState.authMode == io.github.pintofi.beanbook.app.github.GitHubAuthMode.PAT) {
+                Text(
+                    stringResource(R.string.gh_sync_oauth_inactive_using_pat),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenInstallApp) {
+                    Text(stringResource(R.string.gh_sync_oauth_manage_repos))
+                }
+                OutlinedButton(
+                    onClick = onSignOut,
+                    enabled = !uiState.running,
+                ) {
+                    Text(stringResource(R.string.gh_sync_oauth_sign_out))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    stringResource(R.string.gh_sync_oauth_repos_heading),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = onRefreshRepos,
+                    enabled = !uiState.reposLoading,
+                ) {
+                    Text(
+                        stringResource(
+                            if (uiState.reposLoading) R.string.gh_sync_oauth_repos_loading else R.string.gh_sync_oauth_repos_refresh,
+                        ),
+                    )
+                }
+            }
+            uiState.reposError?.let { err ->
+                Text(
+                    err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (uiState.authorizedRepos.isEmpty() && !uiState.reposLoading) {
+                Text(
+                    stringResource(R.string.gh_sync_oauth_repos_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                uiState.authorizedRepos.forEach { item ->
+                    val isSelected = selectedRepo.trim().equals(item.fullName, ignoreCase = true)
+                    val visibilityLabel = stringResource(
+                        if (item.isPrivate) R.string.gh_sync_repo_private else R.string.gh_sync_repo_public,
+                    )
+                    OutlinedButton(
+                        onClick = { onPickRepo(item) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (isSelected) "✓ ${item.fullName}" else item.fullName,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "$visibilityLabel · ${item.defaultBranch}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        else -> {
+            Text(
+                stringResource(
+                    if (uiState.hasPatToken) R.string.gh_sync_oauth_intro_with_pat else R.string.gh_sync_oauth_intro,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onStartSignIn,
+                enabled = !uiState.running,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.gh_sync_oauth_sign_in))
+            }
+            if (customClientId.isNotBlank()) {
+                Text(
+                    stringResource(R.string.gh_sync_oauth_using_custom_app),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

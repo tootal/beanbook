@@ -9,6 +9,9 @@ import java.net.URLEncoder
 import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 
+/** Thrown when GitHub rejects the provided credential with HTTP 401. */
+class GitHubUnauthorizedException(message: String) : IOException(message)
+
 /** One entry returned by GitHub's Git Trees API. */
 data class GitTreeNode(
     val path: String,
@@ -202,7 +205,11 @@ class HttpsGitHubTransport(
             }
             val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
             if (code !in HTTP_OK_START until HTTP_OK_END) {
-                throw HttpStatusException(code, formatHttpError(code, bytes))
+                val message = formatHttpError(code, bytes)
+                if (code == HTTP_UNAUTHORIZED) {
+                    throw GitHubUnauthorizedException(message)
+                }
+                throw HttpStatusException(code, message)
             }
             bytes
         } finally {

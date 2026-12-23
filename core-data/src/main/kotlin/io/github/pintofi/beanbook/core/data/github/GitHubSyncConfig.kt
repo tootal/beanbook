@@ -31,6 +31,8 @@ data class GitHubSyncConfig(
      * Each token is a catalogue id (`fava-dashboards`) or a Python module name (`fava_dashboards`).
      */
     val requiredPlugins: List<String> = emptyList(),
+    /** Optional custom GitHub App Client ID for Device Flow sign-in; empty uses the built-in app. */
+    val customClientId: String = "",
 ) {
     /** Validates fields and returns `(owner, repoName)` or throws [IllegalArgumentException]. */
     fun validatedOwnerAndRepo(): Pair<String, String> {

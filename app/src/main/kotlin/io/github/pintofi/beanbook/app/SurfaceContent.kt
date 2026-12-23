@@ -488,6 +488,10 @@ QuickAddScreen(
                                     onClearToken = ui.onClearToken,
                                     onSyncNow = ui.onSyncNow,
                                     onRefreshStatus = ui.onRefreshStatus,
+                                    onStartSignIn = ui.onStartSignIn,
+                                    onCancelSignIn = ui.onCancelSignIn,
+                                    onSignOut = ui.onSignOut,
+                                    onRefreshRepos = ui.onRefreshRepos,
                                 )
                             }
 
