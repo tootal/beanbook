@@ -304,6 +304,7 @@ class MainActivity : ComponentActivity() {
         mirrorEnabled = app.mirror.enabled
         app.templatesState.open(projectId)
         app.shareRulesState.open(projectId)
+        app.ledgerTabs.refresh(projectId)
         app.pluginsState.openProject(app.workspace.projectDir(projectId))
         app.packagesState.refresh()   // shared by every ledger; only needs what is on disk
         app.scriptRunner.onProjectOpened(app.workspace.mainFile(projectId))
@@ -455,9 +456,33 @@ class MainActivity : ComponentActivity() {
             val allowScreenshots by app.themeSettings.allowScreenshots.collectAsStateWithLifecycle()
             val defaultReports by app.themeSettings.defaultReports.collectAsStateWithLifecycle()
             val bottomTabsByProject by app.themeSettings.bottomTabs.collectAsStateWithLifecycle()
+            val ledgerTabConfigs by app.ledgerTabs.configs.collectAsStateWithLifecycle()
             val addEntryInMenu by app.themeSettings.addEntryInMenu.collectAsStateWithLifecycle()
             val themeProjectId by app.projectsState.activeId.collectAsStateWithLifecycle()
-            val defaultReport = defaultReports[themeProjectId].orEmpty()
+            val ledgerConfig = ledgerTabConfigs[themeProjectId]
+            val legacyTabs = bottomTabsByProject[themeProjectId]
+            val legacyReport = defaultReports[themeProjectId].orEmpty()
+            val currentTabs = ledgerConfig?.tabs ?: legacyTabs
+                ?: io.github.pintofi.beanbook.app.ui.BottomTabs.DEFAULT
+            val defaultReport = ledgerConfig?.defaultReport ?: legacyReport
+            androidx.compose.runtime.LaunchedEffect(
+                themeProjectId,
+                bottomTabsByProject,
+                defaultReports,
+                ledgerTabConfigs,
+            ) {
+                val id = themeProjectId ?: return@LaunchedEffect
+                if (ledgerTabConfigs[id] == null && (legacyTabs != null || legacyReport.isNotEmpty())) {
+                    app.ledgerTabs.adoptLegacy(id, legacyTabs, legacyReport)
+                    if (legacyTabs != null) {
+                        app.themeSettings.setBottomTabs(
+                            id,
+                            io.github.pintofi.beanbook.app.ui.BottomTabs.DEFAULT,
+                        )
+                    }
+                    if (legacyReport.isNotEmpty()) app.themeSettings.setDefaultReport(id, "")
+                }
+            }
             val themeProjects by app.projectsState.projects.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(allowScreenshots) {
                 applyScreenshotPolicy(allowScreenshots)
@@ -725,14 +750,13 @@ class MainActivity : ComponentActivity() {
                         hideWidgetAmounts = hideWidgetAmounts,
                         addEntryInMenu = addEntryInMenu,
                         navigation = io.github.pintofi.beanbook.app.ui.BottomTabsUi(
-                            tabs = bottomTabsByProject[themeProjectId]
-                                ?: io.github.pintofi.beanbook.app.ui.BottomTabs.DEFAULT,
+                            tabs = currentTabs,
                             defaultReport = defaultReport,
                             onDefaultReport = { key ->
-                                themeProjectId?.let { app.themeSettings.setDefaultReport(it, key) }
+                                themeProjectId?.let { app.ledgerTabs.setDefaultReport(it, key) }
                             },
                             onTabsChange = { tabs ->
-                                themeProjectId?.let { app.themeSettings.setBottomTabs(it, tabs) }
+                                themeProjectId?.let { app.ledgerTabs.setTabs(it, tabs) }
                             },
                         ),
                         onHideWidgetAmounts = { hide ->

@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.34] - 2026-12-23
+
+### Changed
+
+- Bottom tabs now belong to the ledger: the layout and the Reports tab target are saved in the ledger folder's `.beanbook-tabs` file, so they travel with backups, exports and Git. The Bottom tabs entry moved to More → Your ledger → Bottom tabs and also appears under the open ledger when tapping the ledger name. Existing app-wide tab settings are migrated into each ledger once.
+
 ## [1.0.33] - 2026-12-23
 
 ### Changed

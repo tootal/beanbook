@@ -313,6 +313,7 @@ QuickAddScreen(
                             onExport = projectsUi.onExport,
                             onDelete = projectsUi.onDelete,
                             onRename = projectsUi.onRename,
+                            onOpenBottomTabs = { onMoreSection(MoreSection.DEFAULT_REPORT) },
                             trash = projectsUi.trash,
                             busyMessage = projectsUi.message,
                         )

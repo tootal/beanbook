@@ -961,6 +961,7 @@ internal fun MoreMenu(
     val groups = listOf(
         yourLedgerHeading to listOf(
             MoreSection.PROJECTS,
+            MoreSection.DEFAULT_REPORT,
             MoreSection.ACCOUNTS,
             MoreSection.ENTRY_FILES,
             MoreSection.FILES,
@@ -971,7 +972,6 @@ internal fun MoreMenu(
         stringResource(R.string.more_group_add_to) to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
         thisAppHeading to listOf(
             MoreSection.APPEARANCE,
-            MoreSection.DEFAULT_REPORT,
             MoreSection.DIAGNOSTICS,
             MoreSection.STORAGE,
             MoreSection.LICENCES,

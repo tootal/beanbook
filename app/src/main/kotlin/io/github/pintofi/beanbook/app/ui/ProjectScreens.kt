@@ -65,6 +65,7 @@ import io.github.pintofi.beanbook.core.data.ProjectRename
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Output
+import androidx.compose.material.icons.outlined.Tune
 
 /** The trash as the project list needs it: what is in it, and what can be done to it. */
 class ProjectTrash(
@@ -106,6 +107,7 @@ fun ProjectPickerScreen(
     onDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
     onRename: (String, String) -> Unit = { _, _ -> },
+    onOpenBottomTabs: (() -> Unit)? = null,
     busyMessage: String? = null,
     trash: ProjectTrash = ProjectTrash(),
 ) {
@@ -214,6 +216,20 @@ fun ProjectPickerScreen(
             if (activeId != null) {
                 FolioHeading(stringResource(R.string.the_open_ledger))
                 FolioGroup {
+                    if (onOpenBottomTabs != null) {
+                        item {
+                            val title = stringResource(R.string.more_section_default_report)
+                            val detail = stringResource(R.string.more_desc_default_report)
+                            FolioRow(
+                                title = title,
+                                detail = detail,
+                                icon = Icons.Outlined.Tune,
+                                onClick = onOpenBottomTabs,
+                                opens = true,
+                                describe = stringResource(R.string.chrome_nav_cd, title, detail),
+                            )
+                        }
+                    }
                     item {
                         FolioRow(
                             title = stringResource(R.string.export_a_copy),

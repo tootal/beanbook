@@ -240,6 +240,7 @@ class BeancountApplication : Application() {
     /** After a restore has replaced the preference files: read them again, so they show and are not written over. */
     private fun reloadPreferences() {
         themeSettings.reload()
+        ledgerTabs.reloadAll()
         io.github.pintofi.beanbook.app.ui.ValuationPreference(this).reload()
     }
 
@@ -361,6 +362,14 @@ class BeancountApplication : Application() {
      */
     val themeSettings: io.github.pintofi.beanbook.app.ui.theme.ThemeSettings by lazy {
         io.github.pintofi.beanbook.app.ui.theme.ThemeSettings(filesDir.resolve("state"))
+    }
+
+    /**
+     * The bottom tab layout and Reports tab target for each ledger. Kept inside the ledger
+     * folder, so it belongs to the ledger rather than to this installation.
+     */
+    val ledgerTabs: io.github.pintofi.beanbook.app.ui.LedgerTabsStore by lazy {
+        io.github.pintofi.beanbook.app.ui.LedgerTabsStore(workspace)
     }
 
     /** When to mention, once, that the project accepts donations. */
