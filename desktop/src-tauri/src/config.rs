@@ -26,10 +26,28 @@ pub struct AppConfig {
     pub minimize_to_tray: bool,
     #[serde(default = "default_true")]
     pub poll_watcher: bool,
+    #[serde(default = "default_true")]
+    pub fixed_port: bool,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default)]
+    pub default_report: String,
+    #[serde(default)]
+    pub sidebar_collapsed: bool,
 }
 
 fn default_true() -> bool {
     true
+}
+
+fn default_theme() -> String {
+    "system".to_string()
+}
+
+fn default_language() -> String {
+    "zh-CN".to_string()
 }
 
 impl Default for AppConfig {
@@ -40,6 +58,11 @@ impl Default for AppConfig {
             custom_python: None,
             minimize_to_tray: true,
             poll_watcher: true,
+            fixed_port: true,
+            theme: default_theme(),
+            language: default_language(),
+            default_report: String::new(),
+            sidebar_collapsed: false,
         }
     }
 }
@@ -161,8 +184,32 @@ mod tests {
         );
         assert!(!loaded.minimize_to_tray);
         assert!(loaded.poll_watcher);
+        assert!(loaded.fixed_port);
+        assert_eq!(loaded.theme, "system");
+        assert_eq!(loaded.language, "zh-CN");
+        assert_eq!(loaded.default_report, "");
+        assert!(!loaded.sidebar_collapsed);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn deserializes_legacy_config_with_new_defaults() {
+        let legacy = r#"{
+            "ledgers": [],
+            "active_ledger": null,
+            "custom_python": null,
+            "minimize_to_tray": false,
+            "poll_watcher": true
+        }"#;
+        let loaded: AppConfig = serde_json::from_str(legacy).expect("legacy json should parse");
+        assert!(!loaded.minimize_to_tray);
+        assert!(loaded.poll_watcher);
+        assert!(loaded.fixed_port);
+        assert_eq!(loaded.theme, "system");
+        assert_eq!(loaded.language, "zh-CN");
+        assert_eq!(loaded.default_report, "");
+        assert!(!loaded.sidebar_collapsed);
     }
 
     #[test]

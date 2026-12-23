@@ -1,4 +1,5 @@
 use crate::config::app_data_dir;
+use crate::diagnostics;
 use crate::python_env::apply_no_window;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,7 @@ pub struct EngineManager {
     start_lock: Mutex<()>,
     inner: Mutex<Option<RunningProcess>>,
     pub status: Mutex<EngineStatus>,
+    session_token: Mutex<Option<String>>,
 }
 
 pub fn engine_dir() -> PathBuf {
@@ -197,9 +199,72 @@ impl EngineManager {
                 let _ = proc.child.wait();
             }
         }
+        if let Ok(mut tok) = self.session_token.lock() {
+            *tok = None;
+        }
         if let Ok(mut st) = self.status.lock() {
             *st = EngineStatus::default();
         }
+    }
+
+    pub fn current_token(&self) -> Option<String> {
+        self.session_token.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn control_api(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, String> {
+        let port = self
+            .current_status()
+            .port
+            .ok_or_else(|| "引擎尚未启动，无法执行控制操作".to_string())?;
+        let token = self
+            .current_token()
+            .ok_or_else(|| "引擎会话令牌不可用".to_string())?;
+        let clean_path = path.trim_start_matches('/');
+        let url = format!("http://127.0.0.1:{port}/__beanbook_api/{clean_path}");
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .no_proxy()
+            .build()
+            .map_err(|e| format!("无法创建本地控制客户端: {e}"))?;
+
+        let mut req = match method {
+            "GET" => client.get(&url),
+            "POST" => client.post(&url),
+            other => return Err(format!("不支持的方法: {other}")),
+        };
+        req = req.header("X-Beanbook-Token", &token);
+        if let Some(payload) = body {
+            let text = serde_json::to_string(&payload).map_err(|e| format!("序列化失败: {e}"))?;
+            req = req
+                .header("Content-Type", "application/json; charset=utf-8")
+                .body(text);
+        }
+
+        let resp = req.send().map_err(|e| format!("请求本地引擎 API 失败: {e}"))?;
+        let status = resp.status();
+        let raw = resp
+            .text()
+            .map_err(|e| format!("读取本地引擎响应失败: {e}"))?;
+        let parsed: serde_json::Value = serde_json::from_str(&raw)
+            .unwrap_or_else(|_| serde_json::json!({ "ok": status.is_success(), "error": raw }));
+        if !status.is_success() {
+            let msg = parsed["error"]
+                .as_str()
+                .unwrap_or("本地引擎操作失败")
+                .to_string();
+            diagnostics::log_event(
+                "WARN",
+                "control-api",
+                &format!("{method} /{clean_path} -> {status}: {msg}"),
+            );
+            return Err(msg);
+        }
+        Ok(parsed)
     }
 
     pub fn start(
@@ -209,6 +274,7 @@ impl EngineManager {
         ledger_path: &str,
         plugin_dirs: Option<&str>,
         poll_watcher: bool,
+        fixed_port: bool,
     ) -> Result<EngineStatus, String> {
         let _start_guard = self.start_lock.lock().map_err(|_| "启动锁失败")?;
         self.stop();
@@ -216,6 +282,11 @@ impl EngineManager {
         let rust_started = Instant::now();
         let launcher = extract_engine_files(&engine_dir())?;
         let token = generate_token();
+        diagnostics::log_event(
+            "INFO",
+            "engine",
+            &format!("starting ledger={ledger_path} python={python_path} poll={poll_watcher} fixed_port={fixed_port}"),
+        );
 
         {
             let mut st = self.status.lock().map_err(|_| "状态锁失败")?;
@@ -246,6 +317,9 @@ impl EngineManager {
         if !poll_watcher {
             cmd.arg("--no-poll-watcher");
         }
+        if !fixed_port {
+            cmd.arg("--preferred-port").arg("0");
+        }
         cmd.env("PYTHONUTF8", "1");
         cmd.env("PYTHONIOENCODING", "utf-8");
         apply_no_window(&mut cmd);
@@ -269,6 +343,10 @@ impl EngineManager {
             std::thread::spawn(move || {
                 let reader = BufReader::new(err_stream);
                 for line in reader.lines().map_while(Result::ok) {
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty() {
+                        diagnostics::log_event("WARN", "python-stderr", trimmed);
+                    }
                     if let Ok(mut b) = buf_clone.lock() {
                         if b.len() < 8192 {
                             b.push_str(&line);
@@ -351,9 +429,24 @@ impl EngineManager {
                 python_path
             );
             append_startup_log_to(&startup_log_path(), &log_line);
+            diagnostics::log_event(
+                "INFO",
+                "engine",
+                &format!(
+                    "ready port={}({}) total_ms={} rust_wall_ms={} versions={}",
+                    status.port.unwrap_or(0),
+                    status.port_mode.as_deref().unwrap_or("unknown"),
+                    status.total_ms.unwrap_or(0),
+                    rust_wall_ms,
+                    status.versions.as_deref().unwrap_or("unknown")
+                ),
+            );
 
             if let Ok(mut guard) = self.inner.lock() {
                 *guard = Some(RunningProcess { child, stdin });
+            }
+            if let Ok(mut tok) = self.session_token.lock() {
+                *tok = Some(token);
             }
             if let Ok(mut st) = self.status.lock() {
                 *st = status.clone();
@@ -380,6 +473,7 @@ impl EngineManager {
     }
 
     fn set_error(&self, app: &AppHandle, message: &str) {
+        diagnostics::log_event("ERROR", "engine", message);
         if let Ok(mut st) = self.status.lock() {
             *st = EngineStatus {
                 status: "error".to_string(),
