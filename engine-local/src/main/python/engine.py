@@ -633,7 +633,7 @@ _PAYROLL_BQL = " ".join((
     "ENTRY_META('payroll_period') AS payroll_period, ENTRY_META('employer') AS employer "
     "WHERE account ~ '^Income:01-劳务报酬:01-实习工资' "
     "OR account ~ '^Income:02-工资薪金:' "
-    "OR ((narration ~ '工资' OR narration ~ '奖' OR narration ~ '社保养老保险费用' OR narration ~ '华南理工大学') AND ("
+    "OR ((narration ~ '工资' OR narration ~ '奖' OR narration ~ '社保养老保险费用' OR narration ~ '华南理工大学') AND ( "
     "account ~ '^Assets:02-受限资产:01-公积金:02-个人缴纳部分' "
     "OR account ~ '^Assets:02-受限资产:02-医疗保险' "
     "OR account ~ '^Assets:02-受限资产:03-养老保险' "
@@ -642,7 +642,7 @@ _PAYROLL_BQL = " ".join((
     "OR account ~ '^Assets:01-流动资产:' "
     "OR account ~ '^Assets:03-投资资产:05-字节跳动期权' "
     "OR account ~ '^Income:04-红包' "
-    "OR account ~ '^Expenses:08-人情:03-捐款'"
+    "OR account ~ '^Expenses:08-人情:03-捐款' "
     ")) ORDER BY date ASC"
 ).split())
 
@@ -660,9 +660,9 @@ def _parse_income_bql(query):
     """
     import re
 
-    text = _normalised_query(query)
-    if text == _PAYROLL_BQL:
+    if "".join(query.split()) == "".join(_PAYROLL_BQL.split()):
         return ("payroll", None)
+    text = _normalised_query(query)
     m = re.fullmatch(
         r"SELECT year, month, CONVERT\(SUM\(weight\), 'CNY', LAST\(date\)\) AS value "
         r"WHERE account ~ '([^']+)' GROUP BY year, month",
