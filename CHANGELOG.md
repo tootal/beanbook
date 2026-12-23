@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.57] - 2026-12-24
+
+### Changed
+
+- Reduced the release APK further by dropping Python's bundled OpenSSL/CA bundle (Python plugins that need HTTPS are not supported in this build) and replacing the CameraX scanner with the system camera/gallery pickers.
+- Added an import-only `ssl` shim when Python OpenSSL is absent, so Fava's watcher dependencies still import and start normally.
+
 ## [1.0.56] - 2026-12-24
 
 ### Changed
