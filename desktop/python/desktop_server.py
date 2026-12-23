@@ -4,13 +4,15 @@ Reuses ``engine-local/src/main/python/*.py`` directly (TokenGate, content-hash
 Beancount cache, dashboard BQL query cache, source_saves routing) without
 requiring Chaquopy or Android APIs.
 
-Protocol:
-  * Starts Fava on 127.0.0.1:<ephemeral port> behind TokenGate.
-  * Exposes a one-time ``/__beanbook_auth?token=<t>&next=/<slug>/`` endpoint
-    that sets the HttpOnly SameSite=Strict cookie and redirects into Fava.
-  * Writes a single flushed line ``BEANBOOK_READY:{...}`` to stdout.
-  * Monitors stdin; when the parent process closes stdin (or exits), stops
-    Fava cleanly and exits so no orphan process remains.
+Desktop optimizations:
+  * Prefers a fixed loopback port (default 18500) so WebView2 keeps its HTTP
+    and V8 bytecode caches across restarts; falls back to an ephemeral port if
+    busy.
+  * Patches ``FavaDashboards.js`` on the fly in WSGI to short-circuit Babel
+    when the config carries ``/* beanbook-precompiled-cjs */``, and serves it
+    with ETag / Cache-Control so repeated loads skip re-downloading and
+    re-transpiling.
+  * Reports per-phase startup timings (import_ms, fava_app_ms, total_ms).
 """
 
 from __future__ import annotations
@@ -20,16 +22,46 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sys
 import tempfile
 import threading
+import time
 import types
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
+_ENTRY_MONOTONIC = time.monotonic()
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
+
+_BABEL_TRANSFORM_RE = re.compile(
+    r'\(0,([A-Za-z0-9_$]+)\.transform\)\(([A-Za-z0-9_$]+),'
+    r'(\{sourceType:"module",filename:"dashboard\.tsx",'
+    r'presets:\["react","typescript"\],'
+    r'plugins:\["transform-modules-commonjs"\]\})\)'
+)
+_PRECOMPILED_MARKER = "beanbook-precompiled-cjs"
+_DASHBOARDS_CACHE_LOCK = threading.Lock()
+_DASHBOARDS_CACHE: dict[str, tuple[bytes, str, bool]] = {}
+
+
+def _patch_fava_dashboards_js(raw: bytes) -> tuple[bytes, bool]:
+    """Inject the precompiled-CJS Babel fast path when absent."""
+    text = raw.decode("utf-8", errors="ignore")
+    if _PRECOMPILED_MARKER in text:
+        return raw, True
+    patched, count = _BABEL_TRANSFORM_RE.subn(
+        r'(typeof \2==="string"&&\2.indexOf("/* beanbook-precompiled-cjs */")!==-1?'
+        r'{code:\2}:(0,\1.transform)(\2,\3))',
+        text,
+        count=1,
+    )
+    if count == 0:
+        return raw, False
+    return patched.encode("utf-8"), True
 
 
 def _ensure_cheroot_compat() -> None:
@@ -77,6 +109,43 @@ def _ensure_cheroot_compat() -> None:
     cheroot_mod.wsgi = wsgi_mod  # type: ignore[attr-defined]
     sys.modules["cheroot"] = cheroot_mod
     sys.modules["cheroot.wsgi"] = wsgi_mod
+
+
+def _install_preferred_port_server(preferred_port: int) -> dict[str, str]:
+    """Patch cheroot.wsgi.Server.prepare to try preferred_port before port 0."""
+    state = {"port_mode": "ephemeral"}
+    if preferred_port <= 0:
+        return state
+
+    import cheroot.wsgi as wsgi_mod
+
+    server_cls = wsgi_mod.Server
+    if getattr(server_cls, "_beanbook_preferred_port_wrapped", False):
+        return state
+
+    orig_prepare = server_cls.prepare
+
+    def _patched_prepare(self) -> None:
+        requested = self.bind_addr
+        if (
+            isinstance(requested, tuple)
+            and len(requested) == 2
+            and requested[1] == 0
+            and preferred_port > 0
+        ):
+            self.bind_addr = (requested[0], preferred_port)
+            try:
+                orig_prepare(self)
+                state["port_mode"] = "fixed"
+                return
+            except OSError:
+                self.bind_addr = requested
+        orig_prepare(self)
+        state["port_mode"] = "ephemeral"
+
+    server_cls.prepare = _patched_prepare  # type: ignore[method-assign]
+    server_cls._beanbook_preferred_port_wrapped = True  # type: ignore[attr-defined]
+    return state
 
 
 class DesktopWriteSink:
@@ -130,15 +199,18 @@ class DesktopWriteSink:
 
 
 def _install_auth_bootstrap(engine_mod) -> None:
-    """Wrap engine.TokenGate so /__beanbook_auth exchanges query token for cookie."""
+    """Wrap engine.TokenGate for cookie bootstrap and FavaDashboards.js fast path."""
     base_gate = engine_mod.TokenGate
     token_cookie = engine_mod.TOKEN_COOKIE
 
     class BootstrapTokenGate(base_gate):  # type: ignore[misc,valid-type]
         def __call__(self, environ, start_response):
+            path_info = environ.get("PATH_INFO", "")
+            method = environ.get("REQUEST_METHOD", "GET")
+
             if (
-                environ.get("PATH_INFO") == "/__beanbook_auth"
-                and environ.get("REQUEST_METHOD", "GET") == "GET"
+                path_info == "/__beanbook_auth"
+                and method == "GET"
                 and environ.get("HTTP_HOST", "") in self.expected_hosts
             ):
                 params = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=False)
@@ -165,7 +237,72 @@ def _install_auth_bootstrap(engine_mod) -> None:
                         ],
                     )
                     return [b""]
+
+            if (
+                method == "GET"
+                and path_info.endswith("/FavaDashboards.js")
+                and self._authorised(environ)
+            ):
+                return self._serve_patched_dashboards_js(environ, start_response, path_info)
+
             return super().__call__(environ, start_response)
+
+        def _serve_patched_dashboards_js(self, environ, start_response, cache_key: str):
+            with _DASHBOARDS_CACHE_LOCK:
+                cached = _DASHBOARDS_CACHE.get(cache_key)
+
+            if cached is None:
+                # Request uncompressed full body from downstream once.
+                upstream_env = dict(environ)
+                upstream_env.pop("HTTP_IF_NONE_MATCH", None)
+                upstream_env.pop("HTTP_IF_MODIFIED_SINCE", None)
+                upstream_env.pop("HTTP_ACCEPT_ENCODING", None)
+
+                captured: dict[str, object] = {"status": "500 Internal Server Error", "headers": []}
+
+                def _capture(status, headers, exc_info=None):
+                    captured["status"] = status
+                    captured["headers"] = list(headers)
+
+                chunks = super().__call__(upstream_env, _capture)
+                try:
+                    raw = b"".join(chunks)
+                finally:
+                    close = getattr(chunks, "close", None)
+                    if callable(close):
+                        close()
+
+                status_str = str(captured["status"])
+                if not status_str.startswith("200"):
+                    start_response(status_str, captured["headers"])  # type: ignore[arg-type]
+                    return [raw]
+
+                patched_bytes, fastpath_ok = _patch_fava_dashboards_js(raw)
+                etag = f'"bb-{hashlib.sha256(patched_bytes).hexdigest()[:16]}"'
+                with _DASHBOARDS_CACHE_LOCK:
+                    _DASHBOARDS_CACHE[cache_key] = (patched_bytes, etag, fastpath_ok)
+                cached = (patched_bytes, etag, fastpath_ok)
+
+            body, etag, fastpath_ok = cached
+            inm = environ.get("HTTP_IF_NONE_MATCH", "")
+            common_headers = [
+                ("Cache-Control", "public, max-age=86400"),
+                ("ETag", etag),
+                ("X-Beanbook-Babel-Fastpath", "1" if fastpath_ok else "0"),
+            ]
+            if inm and etag in inm:
+                start_response("304 Not Modified", common_headers)
+                return [b""]
+
+            start_response(
+                "200 OK",
+                [
+                    ("Content-Type", "application/javascript; charset=utf-8"),
+                    ("Content-Length", str(len(body))),
+                    *common_headers,
+                ],
+            )
+            return [body]
 
     engine_mod.TokenGate = BootstrapTokenGate
 
@@ -210,6 +347,12 @@ def main() -> int:
     parser.add_argument("--token", required=True, help="Per-process session token")
     parser.add_argument("--plugin-dirs", default="", help="Comma-separated plugin directories")
     parser.add_argument(
+        "--preferred-port",
+        type=int,
+        default=18500,
+        help="Preferred fixed loopback port (0 to disable)",
+    )
+    parser.add_argument(
         "--no-poll-watcher",
         action="store_true",
         help="Use watchfiles/OS watcher instead of polling",
@@ -217,9 +360,12 @@ def main() -> int:
     args = parser.parse_args()
 
     _ensure_cheroot_compat()
+    port_state = _install_preferred_port_server(args.preferred_port)
 
     try:
         import engine
+
+        import_ms = int((time.monotonic() - _ENTRY_MONOTONIC) * 1000)
 
         _install_auth_bootstrap(engine)
         engine.set_source_sink(DesktopWriteSink())
@@ -236,16 +382,20 @@ def main() -> int:
         encoded_slug = quote(slug, safe="") if slug else ""
         next_path = f"/{encoded_slug}/" if encoded_slug else "/"
         auth_url = f"http://127.0.0.1:{port}/__beanbook_auth?token={quote(args.token, safe='')}&next={quote(next_path, safe='')}"
+        total_ms = int((time.monotonic() - _ENTRY_MONOTONIC) * 1000)
 
         _emit(
             "BEANBOOK_READY:",
             {
                 "port": port,
+                "port_mode": port_state["port_mode"],
                 "slug": slug,
                 "auth_url": auth_url,
                 "base_url": f"http://127.0.0.1:{port}{next_path}",
+                "import_ms": import_ms,
                 "fava_app_ms": int(info.get("fava_app_ms", "0")),
-                "total_ms": int(info.get("total_ms", "0")),
+                "total_ms": total_ms,
+                "babel_fastpath_enabled": True,
                 "versions": engine.versions(),
             },
         )

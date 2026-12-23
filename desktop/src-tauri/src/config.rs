@@ -9,6 +9,8 @@ pub struct LedgerEntry {
     #[serde(default)]
     pub python_override: Option<String>,
     #[serde(default)]
+    pub last_python: Option<String>,
+    #[serde(default)]
     pub plugin_dirs: Option<String>,
 }
 
@@ -119,6 +121,7 @@ pub fn add_or_select_ledger(cfg: &mut AppConfig, raw_path: &str) -> LedgerEntry 
         name: derive_ledger_name(&normalized),
         path: path_str.clone(),
         python_override: None,
+        last_python: None,
         plugin_dirs: None,
     };
     cfg.ledgers.push(entry.clone());
@@ -145,12 +148,17 @@ mod tests {
         let path = dir.join("config.json");
         let mut cfg = AppConfig::default();
         add_or_select_ledger(&mut cfg, r"C:\tmp\myledger\index.bean");
+        cfg.ledgers[0].last_python = Some(r"C:\tmp\myledger\.venv\Scripts\python.exe".to_string());
         cfg.minimize_to_tray = false;
 
         save_config_to(&path, &cfg).expect("save should succeed");
         let loaded = load_config_from(&path);
         assert_eq!(loaded.ledgers.len(), 1);
         assert_eq!(loaded.ledgers[0].name, "myledger (index)");
+        assert_eq!(
+            loaded.ledgers[0].last_python.as_deref(),
+            Some(r"C:\tmp\myledger\.venv\Scripts\python.exe")
+        );
         assert!(!loaded.minimize_to_tray);
         assert!(loaded.poll_watcher);
 
