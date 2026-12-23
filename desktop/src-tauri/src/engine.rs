@@ -46,6 +46,14 @@ const ENGINE_FILES: &[(&str, &str)] = &[
         include_str!("../../../engine-local/src/main/python/writer.py"),
     ),
     (
+        "_nossl.py",
+        include_str!("../../../engine-local/src/main/python/_nossl.py"),
+    ),
+    (
+        "github_sync.py",
+        include_str!("../../../engine-local/src/main/python/github_sync.py"),
+    ),
+    (
         "desktop_server.py",
         include_str!("../../python/desktop_server.py"),
     ),
@@ -152,6 +160,55 @@ pub fn extract_engine_files(target_dir: &Path) -> Result<PathBuf, String> {
         }
     }
     Ok(target_dir.join("desktop_server.py"))
+}
+
+/// Runs a single stdlib-only GitHub sync action via `desktop_server.py --github-cmd`.
+/// Payload is sent over stdin so tokens never appear on the process command line.
+pub fn run_github_helper(
+    python_path: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    use std::io::Write;
+    let launcher = extract_engine_files(&engine_dir())?;
+    let mut cmd = Command::new(python_path);
+    cmd.arg(&launcher)
+        .arg("--github-cmd")
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    apply_no_window(&mut cmd);
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("无法启动 Python GitHub 同步助手 ({python_path}): {e}"))?;
+    let body = serde_json::to_vec(&payload).map_err(|e| format!("请求序列化失败: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(&body)
+            .map_err(|e| format!("写入同步请求失败: {e}"))?;
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("等待 GitHub 同步助手失败: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    if stdout.is_empty() {
+        let msg = if stderr.is_empty() {
+            "GitHub 同步助手未返回输出".to_string()
+        } else {
+            format!("GitHub 同步助手异常退出：{stderr}")
+        };
+        diagnostics::log_event("ERROR", "github-sync", &msg);
+        return Err(msg);
+    }
+    let parsed: serde_json::Value = serde_json::from_str(&stdout).map_err(|e| {
+        let msg = format!("解析 GitHub 同步响应失败: {e} ({stdout})");
+        diagnostics::log_event("ERROR", "github-sync", &msg);
+        msg
+    })?;
+    Ok(parsed)
 }
 
 fn generate_token() -> String {
@@ -538,6 +595,8 @@ mod tests {
         assert!(dir.join("engine.py").is_file());
         assert!(dir.join("plugins.py").is_file());
         assert!(dir.join("source_saves.py").is_file());
+        assert!(dir.join("_nossl.py").is_file());
+        assert!(dir.join("github_sync.py").is_file());
         let _ = fs::remove_dir_all(&dir);
     }
 

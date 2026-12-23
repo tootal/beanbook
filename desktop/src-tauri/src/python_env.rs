@@ -107,6 +107,21 @@ pub fn collect_candidate_paths(
     out
 }
 
+pub fn find_any_python(ledger_path: Option<&str>, custom_python: Option<&str>) -> Option<String> {
+    if let Some(custom) = custom_python {
+        let trimmed = custom.trim();
+        if !trimmed.is_empty() && Path::new(trimmed).is_file() {
+            return Some(trimmed.to_string());
+        }
+    }
+    for (_, path) in collect_candidate_paths(ledger_path, custom_python) {
+        if path.is_file() {
+            return Some(path.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
 pub fn find_in_path(exe_name: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {

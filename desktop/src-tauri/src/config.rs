@@ -15,6 +15,56 @@ pub struct LedgerEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitHubConfig {
+    #[serde(default = "default_github_auth_mode")]
+    pub auth_mode: String, // "none" | "oauth" | "pat"
+    #[serde(default)]
+    pub oauth_login: Option<String>,
+    #[serde(default)]
+    pub repo: String,
+    #[serde(default = "default_branch")]
+    pub branch: String,
+    #[serde(default = "default_root_file")]
+    pub root_file: String,
+    #[serde(default)]
+    pub target_dir: String,
+    #[serde(default)]
+    pub custom_client_id: String,
+    #[serde(default)]
+    pub last_synced_tree: Option<String>,
+    #[serde(default)]
+    pub last_synced_at_ms: Option<i64>,
+}
+
+fn default_github_auth_mode() -> String {
+    "none".to_string()
+}
+
+fn default_branch() -> String {
+    "main".to_string()
+}
+
+fn default_root_file() -> String {
+    "index.bean".to_string()
+}
+
+impl Default for GitHubConfig {
+    fn default() -> Self {
+        Self {
+            auth_mode: default_github_auth_mode(),
+            oauth_login: None,
+            repo: String::new(),
+            branch: default_branch(),
+            root_file: default_root_file(),
+            target_dir: String::new(),
+            custom_client_id: String::new(),
+            last_synced_tree: None,
+            last_synced_at_ms: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default)]
     pub ledgers: Vec<LedgerEntry>,
@@ -38,6 +88,8 @@ pub struct AppConfig {
     pub default_report: String,
     #[serde(default)]
     pub sidebar_collapsed: bool,
+    #[serde(default)]
+    pub github: GitHubConfig,
 }
 
 fn default_true() -> bool {
@@ -66,6 +118,7 @@ impl Default for AppConfig {
             language: default_language(),
             default_report: String::new(),
             sidebar_collapsed: false,
+            github: GitHubConfig::default(),
         }
     }
 }

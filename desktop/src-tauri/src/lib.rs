@@ -1,5 +1,6 @@
 mod commands;
 mod config;
+mod credentials;
 mod diagnostics;
 mod engine;
 mod python_env;
@@ -181,6 +182,16 @@ pub fn run() {
             commands::git_status,
             commands::git_pull,
             commands::git_push,
+            commands::git_commit,
+            commands::github_get_state,
+            commands::github_save_config,
+            commands::github_save_pat,
+            commands::github_clear_auth,
+            commands::github_device_start,
+            commands::github_device_poll,
+            commands::github_list_repos,
+            commands::github_cloud_status,
+            commands::github_sync_now,
         ])
         .setup(|app| {
             let init_w = 1280.0;

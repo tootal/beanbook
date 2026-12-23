@@ -1,6 +1,7 @@
 use crate::config::{
-    add_or_select_ledger, app_config_dir, app_data_dir, save_config, AppConfig,
+    add_or_select_ledger, app_config_dir, app_data_dir, save_config, AppConfig, GitHubConfig,
 };
+use crate::credentials::{self, GitHubCredentials};
 use crate::diagnostics;
 use crate::engine::{self, EngineManager, EngineStatus};
 use crate::python_env::{self, apply_no_window, PythonEnvReport};
@@ -783,6 +784,430 @@ pub async fn git_push(state: State<'_, AppState>) -> Result<CommandResult, Strin
     tauri::async_runtime::spawn_blocking(move || run_git(&dir, &["push"]))
         .await
         .map_err(|e| format!("Git push 失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn git_commit(
+    state: State<'_, AppState>,
+    message: String,
+) -> Result<CommandResult, String> {
+    let msg = message.trim().to_string();
+    if msg.is_empty() {
+        return Err("提交信息不能为空".to_string());
+    }
+    let dir = ledger_dir(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let add_res = run_git(&dir, &["add", "-A"])?;
+        if !add_res.ok {
+            return Ok(add_res);
+        }
+        run_git(&dir, &["commit", "-m", &msg])
+    })
+    .await
+    .map_err(|e| format!("Git commit 失败: {e}"))?
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitHubUiState {
+    pub config: GitHubConfig,
+    pub has_pat: bool,
+    pub has_oauth: bool,
+    pub has_token: bool,
+    pub install_app_url: String,
+    pub default_target_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GitHubSaveConfigInput {
+    pub repo: String,
+    pub branch: String,
+    pub root_file: String,
+    pub target_dir: String,
+    pub custom_client_id: String,
+}
+
+fn default_github_target_dir() -> String {
+    app_data_dir()
+        .join("ledgers")
+        .join("github-ledger")
+        .to_string_lossy()
+        .to_string()
+}
+
+fn github_manifest_path() -> String {
+    app_data_dir()
+        .join("github-sync")
+        .join("github-ledger.json")
+        .to_string_lossy()
+        .to_string()
+}
+
+fn active_github_token(auth_mode: &str, creds: &GitHubCredentials) -> Option<String> {
+    match auth_mode {
+        "oauth" => creds
+            .oauth_access_token
+            .clone()
+            .or_else(|| creds.pat.clone()),
+        "pat" => creds
+            .pat
+            .clone()
+            .or_else(|| creds.oauth_access_token.clone()),
+        _ => creds
+            .oauth_access_token
+            .clone()
+            .or_else(|| creds.pat.clone()),
+    }
+}
+
+fn find_helper_python(state: &AppState) -> Result<String, String> {
+    let (active, custom) = {
+        let cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        (cfg.active_ledger.clone(), cfg.custom_python.clone())
+    };
+    python_env::find_any_python(active.as_deref(), custom.as_deref())
+        .ok_or_else(|| "未检测到任何可用的 Python 3。请先在「设置中心 → Python 环境」指定路径或一键安装。".to_string())
+}
+
+fn call_github_with_refresh(
+    py_path: &str,
+    auth_mode: &str,
+    custom_client_id: &str,
+    mut build_payload: impl FnMut(Option<&str>) -> serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let mut creds = credentials::load_credentials();
+    let token = active_github_token(auth_mode, &creds);
+    let resp = engine::run_github_helper(py_path, build_payload(token.as_deref()))?;
+    if resp["ok"].as_bool() == Some(true) {
+        return Ok(resp["data"].clone());
+    }
+
+    // On 401 with OAuth refresh token, refresh once transparently and retry.
+    let unauthorized = resp["unauthorized"].as_bool() == Some(true);
+    if unauthorized {
+        if let Some(refresh_tok) = creds.oauth_refresh_token.clone() {
+            diagnostics::log_event("INFO", "github-sync", "access token expired, attempting refresh");
+            let refresh_resp = engine::run_github_helper(
+                py_path,
+                serde_json::json!({
+                    "action": "refresh_token",
+                    "client_id": custom_client_id,
+                    "refresh_token": refresh_tok,
+                }),
+            )?;
+            if refresh_resp["ok"].as_bool() == Some(true) {
+                let data = &refresh_resp["data"];
+                if let Some(new_access) = data["access_token"].as_str() {
+                    creds.oauth_access_token = Some(new_access.to_string());
+                    if let Some(new_ref) = data["refresh_token"].as_str() {
+                        if !new_ref.is_empty() {
+                            creds.oauth_refresh_token = Some(new_ref.to_string());
+                        }
+                    }
+                    let _ = credentials::save_credentials(&creds);
+                    let retry = engine::run_github_helper(py_path, build_payload(Some(new_access)))?;
+                    if retry["ok"].as_bool() == Some(true) {
+                        return Ok(retry["data"].clone());
+                    }
+                    return Err(retry["error"].as_str().unwrap_or("GitHub 请求失败").to_string());
+                }
+            }
+        }
+    }
+
+    Err(resp["error"].as_str().unwrap_or("GitHub 请求失败").to_string())
+}
+
+#[tauri::command]
+pub fn github_get_state(state: State<'_, AppState>) -> Result<GitHubUiState, String> {
+    let mut cfg = state
+        .config
+        .lock()
+        .map_err(|_| "配置锁失败")?
+        .github
+        .clone();
+    if cfg.target_dir.trim().is_empty() {
+        cfg.target_dir = default_github_target_dir();
+    }
+    let creds = credentials::load_credentials();
+    let has_pat = creds.pat.as_deref().is_some_and(|s| !s.is_empty());
+    let has_oauth = creds
+        .oauth_access_token
+        .as_deref()
+        .is_some_and(|s| !s.is_empty());
+    Ok(GitHubUiState {
+        has_token: active_github_token(&cfg.auth_mode, &creds).is_some(),
+        has_pat,
+        has_oauth,
+        install_app_url: "https://github.com/apps/beanbook-ledger-sync/installations/new"
+            .to_string(),
+        default_target_dir: default_github_target_dir(),
+        config: cfg,
+    })
+}
+
+#[tauri::command]
+pub fn github_save_config(
+    state: State<'_, AppState>,
+    input: GitHubSaveConfigInput,
+) -> Result<(), String> {
+    let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+    cfg.github.repo = input.repo.trim().to_string();
+    cfg.github.branch = if input.branch.trim().is_empty() {
+        "main".to_string()
+    } else {
+        input.branch.trim().to_string()
+    };
+    cfg.github.root_file = if input.root_file.trim().is_empty() {
+        "index.bean".to_string()
+    } else {
+        input.root_file.trim().to_string()
+    };
+    cfg.github.target_dir = input.target_dir.trim().to_string();
+    cfg.github.custom_client_id = input.custom_client_id.trim().to_string();
+    save_config(&cfg)
+}
+
+#[tauri::command]
+pub async fn github_save_pat(app: AppHandle, token: String) -> Result<GitHubUiState, String> {
+    let trimmed = token.trim().to_string();
+    if trimmed.is_empty() {
+        return Err("PAT 令牌不能为空".to_string());
+    }
+    let mut creds = credentials::load_credentials();
+    creds.pat = Some(trimmed);
+    credentials::save_credentials(&creds)?;
+    {
+        let state = app.state::<AppState>();
+        let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        cfg.github.auth_mode = "pat".to_string();
+        save_config(&cfg)?;
+    }
+    diagnostics::log_event("INFO", "github-sync", "saved PAT credential (DPAPI encrypted)");
+    github_get_state(app.state::<AppState>())
+}
+
+#[tauri::command]
+pub fn github_clear_auth(state: State<'_, AppState>) -> Result<(), String> {
+    credentials::clear_credentials();
+    let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+    cfg.github.auth_mode = "none".to_string();
+    cfg.github.oauth_login = None;
+    save_config(&cfg)?;
+    diagnostics::log_event("INFO", "github-sync", "cleared GitHub credentials");
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn github_device_start(
+    app: AppHandle,
+    custom_client_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let py = find_helper_python(&app.state::<AppState>())?;
+    let cid = custom_client_id.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        let resp = engine::run_github_helper(
+            &py,
+            serde_json::json!({
+                "action": "device_start",
+                "client_id": cid,
+            }),
+        )?;
+        if resp["ok"].as_bool() == Some(true) {
+            Ok(resp["data"].clone())
+        } else {
+            Err(resp["error"].as_str().unwrap_or("发起设备授权失败").to_string())
+        }
+    })
+    .await
+    .map_err(|e| format!("设备授权任务失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn github_device_poll(
+    app: AppHandle,
+    device_code: String,
+    custom_client_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let py = find_helper_python(&app.state::<AppState>())?;
+    let cid = custom_client_id.unwrap_or_default();
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let resp = engine::run_github_helper(
+            &py,
+            serde_json::json!({
+                "action": "device_poll",
+                "client_id": cid,
+                "device_code": device_code,
+            }),
+        )?;
+        if resp["ok"].as_bool() != Some(true) {
+            return Err(resp["error"].as_str().unwrap_or("轮询授权失败").to_string());
+        }
+        let data = resp["data"].clone();
+        if data["status"].as_str() == Some("authorized") {
+            let tok = &data["token"];
+            let access = tok["access_token"].as_str().unwrap_or("").to_string();
+            let refresh = tok["refresh_token"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_string());
+            let mut creds = credentials::load_credentials();
+            creds.oauth_access_token = Some(access.clone());
+            creds.oauth_refresh_token = refresh;
+            credentials::save_credentials(&creds)?;
+
+            let login = engine::run_github_helper(
+                &py,
+                serde_json::json!({
+                    "action": "user",
+                    "token": access,
+                }),
+            )
+            .ok()
+            .and_then(|u| u["data"]["login"].as_str().map(|s| s.to_string()));
+
+            {
+                let state = app_clone.state::<AppState>();
+                let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+                cfg.github.auth_mode = "oauth".to_string();
+                cfg.github.oauth_login = login.clone();
+                save_config(&cfg)?;
+            }
+            diagnostics::log_event(
+                "INFO",
+                "github-sync",
+                &format!("OAuth authorized login={}", login.as_deref().unwrap_or("unknown")),
+            );
+            return Ok(serde_json::json!({
+                "status": "authorized",
+                "login": login,
+            }));
+        }
+        Ok(data)
+    })
+    .await
+    .map_err(|e| format!("轮询任务失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn github_list_repos(app: AppHandle) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let py = find_helper_python(&state)?;
+    let (auth_mode, custom_cid) = {
+        let cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        (cfg.github.auth_mode.clone(), cfg.github.custom_client_id.clone())
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        call_github_with_refresh(&py, &auth_mode, &custom_cid, |tok| {
+            serde_json::json!({
+                "action": "list_repos",
+                "token": tok.unwrap_or(""),
+            })
+        })
+    })
+    .await
+    .map_err(|e| format!("拉取仓库列表失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn github_cloud_status(app: AppHandle) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let py = find_helper_python(&state)?;
+    let gh = state.config.lock().map_err(|_| "配置锁失败")?.github.clone();
+    if gh.repo.trim().is_empty() {
+        return Err("请先配置 GitHub 仓库（owner/repo）".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        call_github_with_refresh(&py, &gh.auth_mode, &gh.custom_client_id, |tok| {
+            serde_json::json!({
+                "action": "cloud_status",
+                "repo": gh.repo,
+                "branch": gh.branch,
+                "per_page": 10,
+                "token": tok,
+            })
+        })
+    })
+    .await
+    .map_err(|e| format!("获取云端状态失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn github_sync_now(app: AppHandle) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let py = find_helper_python(&state)?;
+    let gh = state.config.lock().map_err(|_| "配置锁失败")?.github.clone();
+    if gh.repo.trim().is_empty() {
+        return Err("请先配置 GitHub 仓库（owner/repo）".to_string());
+    }
+    let target_dir = if gh.target_dir.trim().is_empty() {
+        default_github_target_dir()
+    } else {
+        gh.target_dir.trim().to_string()
+    };
+    let manifest_path = github_manifest_path();
+    let app_clone = app.clone();
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        call_github_with_refresh(&py, &gh.auth_mode, &gh.custom_client_id, |tok| {
+            serde_json::json!({
+                "action": "sync",
+                "repo": gh.repo,
+                "branch": gh.branch,
+                "root_file": gh.root_file,
+                "target_dir": target_dir,
+                "manifest_path": manifest_path,
+                "token": tok,
+            })
+        })
+    })
+    .await
+    .map_err(|e| format!("同步任务失败: {e}"))??;
+
+    // Register synced ledger as active and persist tree metadata + plugin_dirs.
+    let tree_sha = result["tree_sha"].as_str().map(|s| s.to_string());
+    let synced_at_ms = result["synced_at_ms"].as_i64();
+    let effective_root_path = result["effective_root_path"]
+        .as_str()
+        .map(|s| s.to_string());
+    let plugin_dirs_joined = result["python_dirs"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .filter(|s| !s.is_empty());
+
+    {
+        let st = app_clone.state::<AppState>();
+        let mut cfg = st.config.lock().map_err(|_| "配置锁失败")?;
+        cfg.github.last_synced_tree = tree_sha.clone();
+        cfg.github.last_synced_at_ms = synced_at_ms;
+        if let Some(root_path) = effective_root_path.as_deref() {
+            let entry = add_or_select_ledger(&mut cfg, root_path);
+            if let Some(target) = cfg.ledgers.iter_mut().find(|l| l.path == entry.path) {
+                if let Some(pd) = plugin_dirs_joined {
+                    target.plugin_dirs = Some(pd);
+                }
+            }
+        }
+        save_config(&cfg)?;
+    }
+
+    diagnostics::log_event(
+        "INFO",
+        "github-sync",
+        &format!(
+            "sync complete tree={} downloaded={} skipped={} deleted={}",
+            tree_sha.as_deref().unwrap_or(""),
+            result["downloaded"].as_u64().unwrap_or(0),
+            result["skipped"].as_u64().unwrap_or(0),
+            result["deleted"].as_u64().unwrap_or(0),
+        ),
+    );
+    Ok(result)
 }
 
 #[tauri::command]

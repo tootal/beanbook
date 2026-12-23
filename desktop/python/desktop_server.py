@@ -902,8 +902,13 @@ def main() -> int:
     global _DISK_CACHE_DIR, _TRACKED_FILES, _LEDGER_FINGERPRINT, _FINGERPRINT_CACHE
 
     parser = argparse.ArgumentParser(description="Beanbook desktop Fava engine launcher")
-    parser.add_argument("--ledger", required=True, help="Path to main .bean/.beancount file")
-    parser.add_argument("--token", required=True, help="Per-process session token")
+    parser.add_argument(
+        "--github-cmd",
+        action="store_true",
+        help="Run a single stdlib-only GitHub sync JSON request from stdin and exit",
+    )
+    parser.add_argument("--ledger", required=False, default="", help="Path to main .bean/.beancount file")
+    parser.add_argument("--token", required=False, default="", help="Per-process session token")
     parser.add_argument("--plugin-dirs", default="", help="Comma-separated plugin directories")
     parser.add_argument(
         "--preferred-port",
@@ -917,6 +922,23 @@ def main() -> int:
         help="Use watchfiles/OS watcher instead of polling",
     )
     args = parser.parse_args()
+
+    if args.github_cmd:
+        # Lightweight helper mode: never imports fava, beancount, or engine.
+        import github_sync
+
+        try:
+            raw = sys.stdin.buffer.read().decode("utf-8-sig")
+            req = json.loads(raw) if raw.strip() else {}
+            resp = github_sync.handle_request(req)
+        except Exception as exc:  # noqa: BLE001
+            resp = {"ok": False, "error": str(exc)}
+        sys.stdout.buffer.write((json.dumps(resp, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+        return 0 if resp.get("ok") else 1
+
+    if not args.ledger or not args.token:
+        parser.error("--ledger and --token are required unless --github-cmd is set")
 
     _ensure_cheroot_compat()
     port_state = _install_preferred_port_server(args.preferred_port)
