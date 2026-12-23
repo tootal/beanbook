@@ -185,6 +185,7 @@ pub fn run() {
         .setup(|app| {
             let init_w = 1280.0;
             let init_h = 820.0;
+            let start_minimized = std::env::args().any(|a| a == "--minimized");
             let collapsed = app
                 .state::<AppState>()
                 .sidebar_collapsed
@@ -201,8 +202,19 @@ pub fn run() {
                 .title("Beanbook Desktop")
                 .inner_size(init_w, init_h)
                 .min_inner_size(900.0, 580.0)
+                .visible(!start_minimized)
                 .center()
                 .build()?;
+
+            // Start the active ledger engine immediately in parallel with WebView2 loading.
+            let should_autostart = app
+                .state::<AppState>()
+                .config
+                .lock()
+                .ok()
+                .and_then(|c| c.active_ledger.clone())
+                .map(|p| std::path::Path::new(&p).is_file())
+                .unwrap_or(false);
 
             // Chrome control shell webview (trusted Tauri IPC).
             let chrome_builder = WebviewBuilder::new("chrome", WebviewUrl::App("index.html".into()));
@@ -217,11 +229,17 @@ pub fn run() {
                 "fava",
                 WebviewUrl::External("about:blank".parse().expect("valid about:blank")),
             );
-            window.add_child(
+            let fava_wv = window.add_child(
                 fava_builder,
                 LogicalPosition::new(sidebar_w, TOPBAR_HEIGHT),
                 LogicalSize::new((init_w - sidebar_w).max(1.0), (init_h - TOPBAR_HEIGHT).max(1.0)),
             )?;
+            if should_autostart {
+                if let Ok(mut guard) = app.state::<AppState>().overlay_open.lock() {
+                    *guard = true;
+                }
+                let _ = fava_wv.hide();
+            }
 
             let handle_for_events = app.handle().clone();
             window.on_window_event(move |event| match event {
@@ -252,15 +270,6 @@ pub fn run() {
 
             setup_tray(app.handle())?;
 
-            // Start the active ledger engine immediately in parallel with WebView2 loading.
-            let should_autostart = app
-                .state::<AppState>()
-                .config
-                .lock()
-                .ok()
-                .and_then(|c| c.active_ledger.clone())
-                .map(|p| std::path::Path::new(&p).is_file())
-                .unwrap_or(false);
             if should_autostart {
                 app.state::<AppState>().engine.mark_starting(app.handle());
                 let handle = app.handle().clone();

@@ -22,9 +22,29 @@ function renderChrome() {
   if (closeBtn) closeBtn.textContent = t("返回账本", "Back to Ledger");
 }
 
+async function showSplash(subtitle = t("正在启动 Fava 引擎并加载账本数据…", "Starting Fava engine…")) {
+  const s = state.appState;
+  const active = s?.config?.ledgers?.find((l) => l.path === s.config.active_ledger);
+  el("splash-title").textContent = active
+    ? t(`正在打开 ${active.name}`, `Opening ${active.name}`)
+    : t("正在打开账本…", "Opening ledger…");
+  el("splash-sub").textContent = subtitle;
+  el("overlay").classList.add("hidden");
+  el("splash").classList.remove("hidden");
+  await invoke("set_overlay_open", { open: true });
+}
+
+async function hideSplash() {
+  el("splash").classList.add("hidden");
+  if (!state.activePanel) {
+    await invoke("set_overlay_open", { open: false });
+  }
+}
+
 async function openPanel(panel, title) {
   state.activePanel = panel;
   state.activeNav = `panel:${panel}`;
+  el("splash").classList.add("hidden");
   el("overlay-title").textContent = title;
   el("overlay").classList.remove("hidden");
   renderChrome();
@@ -37,6 +57,7 @@ async function closePanel() {
     state.activeNav = "fava:home";
   }
   el("overlay").classList.add("hidden");
+  el("splash").classList.add("hidden");
   renderChrome();
   await invoke("set_overlay_open", { open: false });
 }
@@ -106,7 +127,8 @@ async function startActiveLedgerAndClose() {
     await showSettingsPanel(ctx, "python", t("未找到可用的 Python（需含 beancount 与 fava）。可手动指定或点击一键安装。", "No usable Python found (needs beancount and fava)."));
     return;
   }
-  await closePanel();
+  state.activePanel = null;
+  await showSplash();
   try {
     await invoke("start_engine");
   } catch (err) {
@@ -118,13 +140,16 @@ function wireEvents() {
   el("btn-close-overlay").addEventListener("click", closePanel);
   el("btn-home").addEventListener("click", () => handleNavigate("fava:home"));
   el("btn-reload").addEventListener("click", async () => {
-    await closePanel();
+    state.activePanel = null;
+    await showSplash(t("正在重新加载账本…", "Reloading ledger…"));
     await invoke("reload_engine");
   });
 
   el("ledger-select").addEventListener("change", async (e) => {
     const val = e.target.value;
     if (!val) return;
+    state.activePanel = null;
+    await showSplash(t("正在切换并加载账本…", "Switching ledger…"));
     await invoke("switch_ledger", { path: val });
     await refreshState();
   });
@@ -141,7 +166,8 @@ function wireEvents() {
     }
     if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "r") {
       e.preventDefault();
-      await closePanel();
+      state.activePanel = null;
+      await showSplash(t("正在重新加载账本…", "Reloading ledger…"));
       await invoke("reload_engine");
       return;
     }
@@ -160,7 +186,17 @@ function wireEvents() {
     if (!state.appState) await refreshState();
     state.appState.engine = event.payload;
     renderChrome();
-    if (event.payload.status === "error" && !state.activePanel) {
+    if (event.payload.status === "starting" && !state.activePanel) {
+      await showSplash();
+    } else if (event.payload.status === "ready" && !state.activePanel) {
+      const ms = event.payload.total_ms ? `（${event.payload.total_ms} ms）` : "";
+      el("splash-sub").textContent = t(`引擎已就绪${ms}，正在呈现看板…`, `Engine ready${ms}…`);
+      setTimeout(() => {
+        if (!state.activePanel && state.appState?.engine?.status === "ready") {
+          hideSplash();
+        }
+      }, 250);
+    } else if (event.payload.status === "error" && !state.activePanel) {
       await showErrorPanel(event.payload.message || t("未知错误", "Unknown error"));
     }
   });
@@ -195,7 +231,11 @@ async function init() {
     return;
   }
   const st = s.engine?.status;
-  if (st === "starting" || st === "ready") {
+  if (st === "starting") {
+    await showSplash();
+    return;
+  }
+  if (st === "ready") {
     await closePanel();
     return;
   }

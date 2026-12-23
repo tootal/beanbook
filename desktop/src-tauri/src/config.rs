@@ -26,6 +26,8 @@ pub struct AppConfig {
     pub minimize_to_tray: bool,
     #[serde(default = "default_true")]
     pub poll_watcher: bool,
+    #[serde(default)]
+    pub launch_at_startup: bool,
     #[serde(default = "default_true")]
     pub fixed_port: bool,
     #[serde(default = "default_theme")]
@@ -58,6 +60,7 @@ impl Default for AppConfig {
             custom_python: None,
             minimize_to_tray: true,
             poll_watcher: true,
+            launch_at_startup: false,
             fixed_port: true,
             theme: default_theme(),
             language: default_language(),
@@ -173,6 +176,7 @@ mod tests {
         add_or_select_ledger(&mut cfg, r"C:\tmp\myledger\index.bean");
         cfg.ledgers[0].last_python = Some(r"C:\tmp\myledger\.venv\Scripts\python.exe".to_string());
         cfg.minimize_to_tray = false;
+        cfg.launch_at_startup = true;
 
         save_config_to(&path, &cfg).expect("save should succeed");
         let loaded = load_config_from(&path);
@@ -184,6 +188,7 @@ mod tests {
         );
         assert!(!loaded.minimize_to_tray);
         assert!(loaded.poll_watcher);
+        assert!(loaded.launch_at_startup);
         assert!(loaded.fixed_port);
         assert_eq!(loaded.theme, "system");
         assert_eq!(loaded.language, "zh-CN");

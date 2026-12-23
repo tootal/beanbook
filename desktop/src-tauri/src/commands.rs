@@ -54,6 +54,8 @@ pub struct CommandResult {
 pub struct PreferencesInput {
     pub minimize_to_tray: bool,
     pub poll_watcher: bool,
+    #[serde(default)]
+    pub launch_at_startup: bool,
     pub fixed_port: bool,
     pub theme: String,
     pub language: String,
@@ -339,14 +341,58 @@ pub fn set_custom_python(
     save_config(&cfg)
 }
 
+fn apply_windows_autostart(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let value_name = "BeanbookDesktop";
+        let mut cmd = Command::new("reg.exe");
+        if enabled {
+            let exe = std::env::current_exe()
+                .map_err(|e| format!("无法获取当前程序路径: {e}"))?;
+            let data = format!("\"{}\" --minimized", exe.display());
+            cmd.args([
+                "add",
+                key,
+                "/v",
+                value_name,
+                "/t",
+                "REG_SZ",
+                "/d",
+                &data,
+                "/f",
+            ]);
+        } else {
+            cmd.args(["delete", key, "/v", value_name, "/f"]);
+        }
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        apply_no_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("调用 reg.exe 失败: {e}"))?;
+        // Deleting a non-existent Run entry returns non-zero; ignore that safely.
+        if enabled && !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(format!("写入开机自启失败: {err}"));
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = enabled;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn update_preferences(
     state: State<'_, AppState>,
     prefs: PreferencesInput,
 ) -> Result<(), String> {
+    apply_windows_autostart(prefs.launch_at_startup)?;
     let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
     cfg.minimize_to_tray = prefs.minimize_to_tray;
     cfg.poll_watcher = prefs.poll_watcher;
+    cfg.launch_at_startup = prefs.launch_at_startup;
     cfg.fixed_port = prefs.fixed_port;
     cfg.theme = match prefs.theme.as_str() {
         "light" | "dark" | "system" => prefs.theme,

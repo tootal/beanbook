@@ -98,8 +98,8 @@ pub fn append_startup_log_to(path: &Path, line: &str) {
         .map(|s| s.lines().map(|l| l.to_string()).collect())
         .unwrap_or_default();
     lines.push(line.to_string());
-    if lines.len() > 100 {
-        let keep_from = lines.len() - 100;
+    if lines.len() > 150 {
+        let keep_from = lines.len() - 150;
         lines = lines.split_off(keep_from);
     }
     let _ = fs::write(path, format!("{}\n", lines.join("\n")));
@@ -322,6 +322,10 @@ impl EngineManager {
         }
         cmd.env("PYTHONUTF8", "1");
         cmd.env("PYTHONIOENCODING", "utf-8");
+        cmd.env(
+            "BEANBOOK_DESKTOP_CACHE_DIR",
+            app_data_dir().join("cache").join("responses"),
+        );
         apply_no_window(&mut cmd);
 
         let mut child = cmd.spawn().map_err(|e| {
@@ -384,14 +388,50 @@ impl EngineManager {
             line.clear();
         }
 
-        // Keep draining stdout so prints from plugins/Fava never hit BrokenPipeError.
+        // Drain stdout and record structured request timing lines into startup.log.
         std::thread::spawn(move || {
-            let mut discard = String::new();
-            while let Ok(n) = reader.read_line(&mut discard) {
+            let mut buf = String::new();
+            while let Ok(n) = reader.read_line(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                discard.clear();
+                if let Some(json_str) = buf.trim_end().strip_prefix("BEANBOOK_REQ:") {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json_str) {
+                        let method = v["method"].as_str().unwrap_or("GET");
+                        let path = v["path"].as_str().unwrap_or("");
+                        let cache = v["cache"].as_str().unwrap_or("?");
+                        let status = v["status"].as_i64().unwrap_or(0);
+                        let ms = v["ms"].as_u64().unwrap_or(0);
+                        let bytes = v["bytes"].as_u64().unwrap_or(0);
+                        let q = v["q"].as_str().unwrap_or("");
+                        let line = if q.is_empty() {
+                            format!(
+                                "[{}] REQ {} {} status={} cache={} ms={} bytes={}",
+                                unix_timestamp_secs(),
+                                method,
+                                path,
+                                status,
+                                cache,
+                                ms,
+                                bytes
+                            )
+                        } else {
+                            format!(
+                                "[{}] REQ {} {} status={} cache={} ms={} bytes={} q={}",
+                                unix_timestamp_secs(),
+                                method,
+                                path,
+                                status,
+                                cache,
+                                ms,
+                                bytes,
+                                q
+                            )
+                        };
+                        append_startup_log_to(&startup_log_path(), &line);
+                    }
+                }
+                buf.clear();
             }
         });
 
@@ -502,18 +542,18 @@ mod tests {
     }
 
     #[test]
-    fn startup_log_caps_at_100_lines_and_clears() {
+    fn startup_log_caps_at_150_lines_and_clears() {
         let dir =
             std::env::temp_dir().join(format!("beanbook-log-test-{}", rand::random::<u32>()));
         let log_file = dir.join("logs").join("startup.log");
-        for i in 0..105 {
+        for i in 0..160 {
             append_startup_log_to(&log_file, &format!("line-{i}"));
         }
         let content = read_startup_logs_from(&log_file);
         let lines: Vec<&str> = content.lines().collect();
-        assert_eq!(lines.len(), 100);
-        assert_eq!(lines[0], "line-5");
-        assert_eq!(lines[99], "line-104");
+        assert_eq!(lines.len(), 150);
+        assert_eq!(lines[0], "line-10");
+        assert_eq!(lines[149], "line-159");
 
         clear_startup_logs_at(&log_file);
         assert!(read_startup_logs_from(&log_file).is_empty());

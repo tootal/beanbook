@@ -90,6 +90,10 @@ async function renderGeneralPane(pane, ctx, banner) {
         <input type="checkbox" id="chk-fixed-port" ${cfg.fixed_port !== false ? "checked" : ""} />
         <span>${escapeHtml(t("优先使用固定本地端口 18500（复用 WebView2 缓存，加快启动）", "Prefer fixed loopback port 18500 (faster cached reloads)"))}</span>
       </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="chk-autostart" ${cfg.launch_at_startup ? "checked" : ""} />
+        <span>${escapeHtml(t("开机自动静默启动到系统托盘（日常打开可实现秒开）", "Launch silently to tray at Windows startup"))}</span>
+      </label>
     </div>
 
     <div class="section">
@@ -121,6 +125,7 @@ async function renderGeneralPane(pane, ctx, banner) {
     const prefs = {
       minimize_to_tray: el("chk-tray").checked,
       poll_watcher: el("chk-poll").checked,
+      launch_at_startup: el("chk-autostart").checked,
       fixed_port: el("chk-fixed-port").checked,
       theme: el("pref-theme").value,
       language: el("pref-lang").value,
