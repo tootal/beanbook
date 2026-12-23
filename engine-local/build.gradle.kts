@@ -120,7 +120,7 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
     inputs.property("keptFavaTranslations", keptFavaTranslations.joinToString(","))
     inputs.property("prunedFavaSourceMaps", prunedFavaSourceMaps.toString())
     inputs.property("prunedRegexTests", prunedRegexTests.toString())
-    inputs.property("personalTrimVersion", "3")
+    inputs.property("personalTrimVersion", "4")
     val variant = Regex("install(.*)PythonRequirements").matchEntire(name)!!.groupValues[1]
         .replaceFirstChar { it.lowercase() }
     val commonPackages = layout.buildDirectory.dir("python/pip/$variant/common")
@@ -192,20 +192,11 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
             }
         }
         // Personal branch size trim v2:
-        // 4. Drop unused transitive packages (chardet, bs4, soupsieve, beangulp examples).
-        //    keep anyio (imported by watchfiles) and pytz Python modules (imported by babel).
-        listOf("chardet", "bs4", "soupsieve", "examples").forEach { dirName ->
-            val dir = File(common, dirName)
-            if (dir.isDirectory) dir.deleteRecursively()
-        }
-        common.listFiles()?.forEach { entry ->
-            if (entry.isDirectory && entry.name.endsWith(".dist-info") &&
-                (entry.name.startsWith("chardet-") ||
-                    entry.name.startsWith("beautifulsoup4-") ||
-                    entry.name.startsWith("soupsieve-"))) {
-                entry.deleteRecursively()
-            }
-        }
+        // 4. Drop beangulp example importers only. Keep chardet (beangulp/__init__ imports
+        //    cache, which imports chardet at module load and is reached from fava.core) and
+        //    bs4/soupsieve (the ledger's bank-statement importers use BeautifulSoup with
+        //    html.parser). keep anyio (imported by watchfiles) and pytz modules.
+        File(common, "examples").takeIf { it.isDirectory }?.deleteRecursively()
         // 5. Trim pytz/zoneinfo to metadata files, UTC/GMT/Etc/*, and common zones.
         val pytzZoneinfo = File(common, "pytz/zoneinfo")
         if (pytzZoneinfo.isDirectory) {
@@ -242,8 +233,8 @@ tasks.matching { it.name.matches(Regex("install.*PythonRequirements")) }.configu
         }
         File(common, "werkzeug/debug").takeIf { it.isDirectory }?.deleteRecursively()
         listOf(
-            "werkzeug/test.py", "werkzeug/test.pyc",
-            "click/testing.py", "click/testing.pyc",
+            // werkzeug/__init__ imports .test.Client at module load, so werkzeug/test must
+            // stay. flask.testing needs click.testing and werkzeug.test, keep that pair.
             "click/shell_completion.py", "click/shell_completion.pyc",
             "anyio/_backends/_trio.py", "anyio/_backends/_trio.pyc",
         ).forEach { rel ->

@@ -2,6 +2,12 @@
 
 本文件是 `CHANGELOG.md` 的中文翻译，章节标题保留英文以便应用识别；版本号、日期、分组和条目数与英文版保持一一对应。
 
+## [1.0.56] - 2026-12-24
+
+### Changed
+
+- 继续精简 release APK 到约 20 MB：压缩 `classes.dex`，裁剪未使用的 Python 标准库模块和包内工具文件，Fava 只保留应用实际使用的翻译与字体资源；保留 `chardet`、`beautifulsoup4`、`soupsieve` 和 `werkzeug.test` 等运行时依赖，确保 Fava 和银行账单导入器正常工作。
+
 ## [1.0.55] - 2026-12-24
 
 ### Added

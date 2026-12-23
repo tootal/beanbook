@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.56] - 2026-12-24
+
+### Changed
+
+- Further reduced release APK size to about 20 MB by compressing `classes.dex`, trimming unused Python standard-library modules and package tooling, and keeping only the Fava translation/font assets used by the app. Runtime-required packages (`chardet`, `beautifulsoup4`, `soupsieve` and `werkzeug.test`) remain bundled so Fava and the statement importers keep working.
+
 ## [1.0.55] - 2026-12-24
 
 ### Added
