@@ -20,7 +20,7 @@ class OverlayAssetsTest {
     private val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
 
     @Test fun theFavaDashboardsOverlayAcceptsPrecompiledConfig() {
-        val path = "overlays/fava_dashboards-2.0.2/FavaDashboards.js"
+        val path = "overlays/fava_dashboards-2.0.2/fava_dashboards/FavaDashboards.js"
         val text = assets.open(path).bufferedReader().use { it.readText() }
 
         assertTrue("overlay lost the precompiled marker", text.contains("beanbook-precompiled-cjs"))

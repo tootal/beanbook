@@ -2,6 +2,13 @@
 
 本文件是 `CHANGELOG.md` 的中文翻译，章节标题保留英文以便应用识别；版本号、日期、分组和条目数与英文版保持一一对应。
 
+## [1.0.42] - 2026-12-23
+
+### Fixed
+
+- 修复 fava-dashboards 覆盖文件写到了包目录外（`site/FavaDashboards.js` 而非 `site/fava_dashboards/FavaDashboards.js`）导致预编译快路径从未生效的问题，看板加载不再每次运行 Babel 编译。
+- 当 Fava 的历史回调覆盖记录的 URL 时，看板标签切换现在改用常驻 WebView 的实际扩展页面地址，恢复看板间页内切换；整页加载会记录未走页内切换的原因。
+
 ## [1.0.41] - 2026-12-23
 
 ### Fixed

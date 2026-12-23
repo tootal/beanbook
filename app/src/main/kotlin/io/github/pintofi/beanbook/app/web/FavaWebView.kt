@@ -749,11 +749,17 @@ fun FavaWebView(
             // Before the load, so the first request to a new origin is already allowed.
             (view.webViewClient as? AllowlistWebViewClient)?.allowlist = allowlist
             if (requestChanged || sessionChanged) {
-                val currentPage = page?.currentUrl ?: page?.requested ?: view.url
-                if (page != null &&
+                // The extension route is what identifies the retained dashboard document. A
+                // late history callback from Fava can overwrite `currentUrl` with a route
+                // that has no dashboard query, so fall back to the last address this app
+                // requested and the WebView's own URL before deciding to reload everything.
+                val currentPage = listOf(page?.currentUrl, view.url, page?.requested)
+                    .firstOrNull { DashboardNavigation.documentKey(it) != null }
+                    ?: page?.currentUrl ?: page?.requested ?: view.url
+                val inPage = page != null &&
                     !sessionChanged &&
                     DashboardNavigation.canSwitchInPage(currentPage, url)
-                ) {
+                if (inPage) {
                     // Same fava-dashboards document: update its router in the page instead of
                     // reloading the WebView, so the compiled dashboard config is kept.
                     page.requested = url
@@ -793,7 +799,16 @@ fun FavaWebView(
                     documentLoading = true
                     pageUrl = url
                     loaded = false
-                    Diagnostics.i(TIMING_TAG, "request full ${timingPageLabel(url)}")
+                    val why = when {
+                        page == null -> "unretained"
+                        sessionChanged -> "session"
+                        DashboardNavigation.documentKey(url) == null -> "not-dashboard"
+                        else -> "different-document"
+                    }
+                    Diagnostics.i(
+                        TIMING_TAG,
+                        "request full ${timingPageLabel(url)} reason=$why from=${timingPageLabel(currentPage)}",
+                    )
                     view.loadUrl(url)
                 }
             } else {

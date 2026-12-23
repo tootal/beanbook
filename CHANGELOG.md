@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.42] - 2026-12-23
+
+### Fixed
+
+- Fixed the fava-dashboards overlay being written outside the package directory (`site/FavaDashboards.js` instead of `site/fava_dashboards/FavaDashboards.js`), so the precompiled dashboard path is actually served and Babel is no longer run on every dashboard load.
+- Dashboard tab switches now use the retained WebView's real extension URL when Fava's history callbacks overwrite the tracked URL, restoring in-page navigation between dashboards, and full loads log why in-page navigation was not used.
+
 ## [1.0.41] - 2026-12-23
 
 ### Fixed
