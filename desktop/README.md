@@ -23,3 +23,7 @@ cargo build --release
 ```
 
 产物位于 `desktop/src-tauri/target/release/beanbook-desktop.exe`（纯绿色单文件，直接双击运行，无需安装包）。
+
+## 演进规划与架构文档
+
+- [Windows 桌面端架构选型与跨端复用演进路线](../docs/desktop-roadmap.md)：架构选型（ADR）、硬性边界（单 EXE `< 10 MB`、零新增第三方 Python 依赖、懒加载）、Android vs Windows 全量功能对照矩阵、渐进式重构协议与 Phase 1–3 推进台账。
