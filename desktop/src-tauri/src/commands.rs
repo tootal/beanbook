@@ -165,15 +165,60 @@ pub fn set_custom_python(
     save_config(&cfg)
 }
 
+fn apply_windows_autostart(enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+        let value_name = "BeanbookDesktop";
+        let mut cmd = Command::new("reg.exe");
+        if enabled {
+            let exe = std::env::current_exe()
+                .map_err(|e| format!("无法获取当前程序路径: {e}"))?;
+            let data = format!("\"{}\" --minimized", exe.display());
+            cmd.args([
+                "add",
+                key,
+                "/v",
+                value_name,
+                "/t",
+                "REG_SZ",
+                "/d",
+                &data,
+                "/f",
+            ]);
+        } else {
+            cmd.args(["delete", key, "/v", value_name, "/f"]);
+        }
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        apply_no_window(&mut cmd);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("调用 reg.exe 失败: {e}"))?;
+        // Deleting a non-existent Run entry returns non-zero; ignore that safely.
+        if enabled && !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(format!("写入开机自启失败: {err}"));
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = enabled;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn update_preferences(
     state: State<'_, AppState>,
     minimize_to_tray: bool,
     poll_watcher: bool,
+    launch_at_startup: bool,
 ) -> Result<(), String> {
+    apply_windows_autostart(launch_at_startup)?;
     let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
     cfg.minimize_to_tray = minimize_to_tray;
     cfg.poll_watcher = poll_watcher;
+    cfg.launch_at_startup = launch_at_startup;
     save_config(&cfg)
 }
 

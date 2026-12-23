@@ -12,7 +12,13 @@ Desktop optimizations:
     when the config carries ``/* beanbook-precompiled-cjs */``, and serves it
     with ETag / Cache-Control so repeated loads skip re-downloading and
     re-transpiling.
-  * Reports per-phase startup timings (import_ms, fava_app_ms, total_ms).
+  * Persists a fingerprint-scoped disk cache for ``/api/query``,
+    ``/extension/FavaDashboards/{query,v2_config,v2_ledger}``, and
+    ``/extension/FavaInvest/*`` so repeated cold starts skip recomputing
+    multi-second BQL and investment summaries while invalidating immediately on
+    any ledger or dashboard file change.
+  * Emits ``BEANBOOK_READY:{...}`` and per-request ``BEANBOOK_REQ:{...}`` lines
+    to stdout for Rust-side logging into ``startup.log``.
 """
 
 from __future__ import annotations
@@ -46,6 +52,179 @@ _BABEL_TRANSFORM_RE = re.compile(
 _PRECOMPILED_MARKER = "beanbook-precompiled-cjs"
 _DASHBOARDS_CACHE_LOCK = threading.Lock()
 _DASHBOARDS_CACHE: dict[str, tuple[bytes, str, bool]] = {}
+
+_DISK_CACHE_DIR: Path | None = None
+_LEDGER_FINGERPRINT: str = ""
+_FINGERPRINT_LOCK = threading.Lock()
+_FINGERPRINT_CACHE: tuple[float, list[str], str] | None = None  # (checked_at, files, fp)
+_FINGERPRINT_TTL_SEC = 1.0
+_TRACKED_FILES: list[str] = []
+
+
+def _default_cache_dir() -> Path:
+    configured = os.environ.get("BEANBOOK_DESKTOP_CACHE_DIR", "").strip()
+    if configured:
+        return Path(configured)
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        return Path(local_app) / "BeanbookDesktop" / "cache" / "responses"
+    return Path(tempfile.gettempdir()) / "beanbook-desktop-cache"
+
+
+def _compute_files_fingerprint(files: list[str]) -> str:
+    digest = hashlib.sha256()
+    for raw in sorted(set(files)):
+        digest.update(raw.encode("utf-8") + b"\0")
+        try:
+            st = os.stat(raw)
+            digest.update(f"{st.st_mtime_ns}:{st.st_size}\0".encode("ascii"))
+        except OSError:
+            digest.update(b"missing\0")
+    return digest.hexdigest()[:16]
+
+
+def _collect_tracked_files(flask_app, ledger_path: Path) -> list[str]:
+    files: set[str] = {str(ledger_path)}
+    try:
+        ledgers = flask_app.config.get("LEDGERS") or {}
+        if hasattr(ledgers, "items"):
+            for _slug, ledger in ledgers.items():
+                opts = getattr(ledger, "options", None) or {}
+                for inc in opts.get("include") or ():
+                    files.add(str(inc))
+    except Exception:  # noqa: BLE001
+        pass
+
+    base_dir = ledger_path.parent
+    for extra in (
+        base_dir / "dashboards.tsx",
+        base_dir / "dashboards.ts",
+        base_dir / "dashboards.yaml",
+        base_dir / "dashboards" / "dashboards.tsx",
+    ):
+        if extra.is_file():
+            files.add(str(extra))
+    return sorted(files)
+
+
+def _current_fingerprint() -> str:
+    global _FINGERPRINT_CACHE
+    now = time.monotonic()
+    with _FINGERPRINT_LOCK:
+        if _FINGERPRINT_CACHE is not None and (now - _FINGERPRINT_CACHE[0]) < _FINGERPRINT_TTL_SEC:
+            return _FINGERPRINT_CACHE[2]
+        fp = _compute_files_fingerprint(_TRACKED_FILES)
+        _FINGERPRINT_CACHE = (now, _TRACKED_FILES, fp)
+        return fp
+
+
+def _prune_stale_disk_cache(cache_dir: Path, keep_fp: str) -> None:
+    def _runner() -> None:
+        try:
+            if not cache_dir.is_dir():
+                return
+            prefix = f"{keep_fp}_"
+            for entry in cache_dir.iterdir():
+                if entry.is_file() and entry.name.endswith(".cache") and not entry.name.startswith(prefix):
+                    try:
+                        entry.unlink()
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+    threading.Thread(target=_runner, name="beanbook-cache-prune", daemon=True).start()
+
+
+def _is_cacheable_path(path_info: str) -> bool:
+    if path_info.endswith("/api/query"):
+        return True
+    if path_info.endswith("/extension/FavaDashboards/query"):
+        return True
+    if path_info.endswith("/extension/FavaDashboards/v2_config"):
+        return True
+    if path_info.endswith("/extension/FavaDashboards/v2_ledger"):
+        return True
+    if "/extension/FavaInvest/" in path_info:
+        return True
+    return False
+
+
+def _is_logged_path(path_info: str) -> bool:
+    if _is_cacheable_path(path_info):
+        return True
+    if path_info.endswith("/extension/FavaDashboards/"):
+        return True
+    if path_info.endswith("/extension_js_module/FavaDashboards.js"):
+        return True
+    return False
+
+
+def _short_query_label(query_string: str) -> str:
+    if not query_string:
+        return ""
+    params = parse_qs(query_string, keep_blank_values=False)
+    for key in ("query_string", "bql"):
+        vals = params.get(key)
+        if vals and vals[0]:
+            compact = re.sub(r"\s+", " ", vals[0]).strip()
+            return compact[:60]
+    return query_string[:60]
+
+
+def _short_path_label(path_info: str) -> str:
+    for marker in (
+        "/api/query",
+        "/extension/FavaDashboards/query",
+        "/extension/FavaDashboards/v2_config",
+        "/extension/FavaDashboards/v2_ledger",
+        "/extension/FavaDashboards/",
+        "/extension_js_module/FavaDashboards.js",
+    ):
+        if path_info.endswith(marker):
+            return marker
+    idx = path_info.find("/extension/FavaInvest/")
+    if idx != -1:
+        return path_info[idx:]
+    return path_info[-48:]
+
+
+def _read_disk_cache(cache_file: Path) -> tuple[str, bytes] | None:
+    try:
+        raw = cache_file.read_bytes()
+    except OSError:
+        return None
+    nl = raw.find(b"\n")
+    if nl <= 0:
+        return None
+    try:
+        meta = json.loads(raw[:nl].decode("utf-8"))
+        content_type = str(meta.get("content_type") or "application/json")
+    except Exception:  # noqa: BLE001
+        return None
+    return content_type, raw[nl + 1 :]
+
+
+def _write_disk_cache(cache_file: Path, content_type: str, body: bytes) -> None:
+    try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        header = json.dumps({"content_type": content_type}).encode("utf-8") + b"\n"
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=".bbcache-", suffix=".tmp", dir=str(cache_file.parent)
+        )
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(header)
+                handle.write(body)
+            os.replace(tmp_name, cache_file)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+    except OSError:
+        pass
 
 
 def _patch_fava_dashboards_js(raw: bytes) -> tuple[bytes, bool]:
@@ -198,8 +377,45 @@ class DesktopWriteSink:
             return f"error: {exc}"
 
 
+_EMIT_LOCK = threading.Lock()
+
+
+def _emit(prefix: str, payload: dict[str, object]) -> None:
+    line = f"{prefix}{json.dumps(payload, ensure_ascii=False)}\n"
+    encoded = line.encode("utf-8")
+    with _EMIT_LOCK:
+        sys.stdout.buffer.write(encoded)
+        sys.stdout.buffer.flush()
+
+
+def _emit_req(
+    method: str,
+    path_info: str,
+    query_string: str,
+    status: int,
+    cache_state: str,
+    elapsed_ms: int,
+    num_bytes: int,
+) -> None:
+    try:
+        _emit(
+            "BEANBOOK_REQ:",
+            {
+                "method": method,
+                "path": _short_path_label(path_info),
+                "cache": cache_state,
+                "status": status,
+                "ms": elapsed_ms,
+                "bytes": num_bytes,
+                "q": _short_query_label(query_string),
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _install_auth_bootstrap(engine_mod) -> None:
-    """Wrap engine.TokenGate for cookie bootstrap and FavaDashboards.js fast path."""
+    """Wrap engine.TokenGate for cookie bootstrap, Babel fast path, and disk cache."""
     base_gate = engine_mod.TokenGate
     token_cookie = engine_mod.TOKEN_COOKIE
 
@@ -207,13 +423,14 @@ def _install_auth_bootstrap(engine_mod) -> None:
         def __call__(self, environ, start_response):
             path_info = environ.get("PATH_INFO", "")
             method = environ.get("REQUEST_METHOD", "GET")
+            query_string = environ.get("QUERY_STRING", "")
 
             if (
                 path_info == "/__beanbook_auth"
                 and method == "GET"
                 and environ.get("HTTP_HOST", "") in self.expected_hosts
             ):
-                params = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=False)
+                params = parse_qs(query_string, keep_blank_values=False)
                 supplied = (params.get("token") or [""])[0]
                 if supplied and hmac.compare_digest(
                     supplied.encode("utf-8"), self._token.encode("utf-8")
@@ -238,20 +455,146 @@ def _install_auth_bootstrap(engine_mod) -> None:
                     )
                     return [b""]
 
-            if (
-                method == "GET"
-                and path_info.endswith("/FavaDashboards.js")
-                and self._authorised(environ)
-            ):
-                return self._serve_patched_dashboards_js(environ, start_response, path_info)
+            if method == "GET" and self._authorised(environ):
+                if path_info.endswith("/FavaDashboards.js"):
+                    return self._serve_patched_dashboards_js(
+                        environ, start_response, path_info, query_string
+                    )
+                if _is_cacheable_path(path_info) and _DISK_CACHE_DIR is not None:
+                    return self._serve_disk_cached(
+                        environ, start_response, path_info, query_string
+                    )
+                if _is_logged_path(path_info):
+                    return self._serve_timed(
+                        environ, start_response, path_info, query_string
+                    )
 
             return super().__call__(environ, start_response)
 
-        def _serve_patched_dashboards_js(self, environ, start_response, cache_key: str):
+        def _serve_timed(self, environ, start_response, path_info: str, query_string: str):
+            t0 = time.monotonic()
+            meta = {"status": 500, "bytes": 0}
+
+            def _wrap_start(status, headers, exc_info=None):
+                try:
+                    meta["status"] = int(str(status).split(" ", 1)[0])
+                except ValueError:
+                    meta["status"] = 0
+                return start_response(status, headers, exc_info)
+
+            chunks = super().__call__(environ, _wrap_start)
+            try:
+                body = b"".join(chunks)
+            finally:
+                close = getattr(chunks, "close", None)
+                if callable(close):
+                    close()
+            meta["bytes"] = len(body)
+            _emit_req(
+                "GET",
+                path_info,
+                query_string,
+                meta["status"],
+                "BYPASS",
+                int((time.monotonic() - t0) * 1000),
+                meta["bytes"],
+            )
+            return [body]
+
+        def _serve_disk_cached(self, environ, start_response, path_info: str, query_string: str):
+            t0 = time.monotonic()
+            fp = _current_fingerprint()
+            key_hash = hashlib.sha256(f"{path_info}\0{query_string}".encode("utf-8")).hexdigest()[:24]
+            assert _DISK_CACHE_DIR is not None
+            cache_file = _DISK_CACHE_DIR / f"{fp}_{key_hash}.cache"
+
+            cached = _read_disk_cache(cache_file)
+            if cached is not None:
+                content_type, body = cached
+                start_response(
+                    "200 OK",
+                    [
+                        ("Content-Type", content_type),
+                        ("Content-Length", str(len(body))),
+                        ("X-Beanbook-Cache", "HIT"),
+                        ("Cache-Control", "no-store"),
+                    ],
+                )
+                _emit_req(
+                    "GET",
+                    path_info,
+                    query_string,
+                    200,
+                    "HIT",
+                    int((time.monotonic() - t0) * 1000),
+                    len(body),
+                )
+                return [body]
+
+            # Ask downstream for uncompressed bytes so we store canonical response data.
+            upstream_env = dict(environ)
+            upstream_env.pop("HTTP_ACCEPT_ENCODING", None)
+            captured: dict[str, object] = {"status": "500 Internal Server Error", "headers": []}
+
+            def _capture(status, headers, exc_info=None):
+                captured["status"] = status
+                captured["headers"] = list(headers)
+
+            chunks = super().__call__(upstream_env, _capture)
+            try:
+                body = b"".join(chunks)
+            finally:
+                close = getattr(chunks, "close", None)
+                if callable(close):
+                    close()
+
+            status_str = str(captured["status"])
+            headers = list(captured["headers"])  # type: ignore[arg-type]
+            try:
+                status_code = int(status_str.split(" ", 1)[0])
+            except ValueError:
+                status_code = 0
+
+            content_type = "application/json"
+            for hk, hv in headers:
+                if str(hk).lower() == "content-type":
+                    content_type = str(hv)
+                    break
+
+            if status_code == 200:
+                _write_disk_cache(cache_file, content_type, body)
+                out_headers = [
+                    (hk, hv)
+                    for hk, hv in headers
+                    if str(hk).lower() not in ("content-length", "content-encoding")
+                ]
+                out_headers.append(("Content-Length", str(len(body))))
+                out_headers.append(("X-Beanbook-Cache", "MISS"))
+                start_response(status_str, out_headers)
+            else:
+                start_response(status_str, headers)
+
+            _emit_req(
+                "GET",
+                path_info,
+                query_string,
+                status_code,
+                "MISS" if status_code == 200 else "ERR",
+                int((time.monotonic() - t0) * 1000),
+                len(body),
+            )
+            return [body]
+
+        def _serve_patched_dashboards_js(
+            self, environ, start_response, cache_key: str, query_string: str
+        ):
+            t0 = time.monotonic()
             with _DASHBOARDS_CACHE_LOCK:
                 cached = _DASHBOARDS_CACHE.get(cache_key)
 
+            cache_state = "MEM"
             if cached is None:
+                cache_state = "MISS"
                 # Request uncompressed full body from downstream once.
                 upstream_env = dict(environ)
                 upstream_env.pop("HTTP_IF_NONE_MATCH", None)
@@ -292,6 +635,15 @@ def _install_auth_bootstrap(engine_mod) -> None:
             ]
             if inm and etag in inm:
                 start_response("304 Not Modified", common_headers)
+                _emit_req(
+                    "GET",
+                    cache_key,
+                    query_string,
+                    304,
+                    "304",
+                    int((time.monotonic() - t0) * 1000),
+                    0,
+                )
                 return [b""]
 
             start_response(
@@ -301,6 +653,15 @@ def _install_auth_bootstrap(engine_mod) -> None:
                     ("Content-Length", str(len(body))),
                     *common_headers,
                 ],
+            )
+            _emit_req(
+                "GET",
+                cache_key,
+                query_string,
+                200,
+                cache_state,
+                int((time.monotonic() - t0) * 1000),
+                len(body),
             )
             return [body]
 
@@ -314,12 +675,6 @@ def _parse_kv(diag: str) -> dict[str, str]:
             key, val = item.split("=", 1)
             result[key] = val
     return result
-
-
-def _emit(prefix: str, payload: dict[str, object]) -> None:
-    line = f"{prefix}{json.dumps(payload, ensure_ascii=False)}\n"
-    sys.stdout.buffer.write(line.encode("utf-8"))
-    sys.stdout.buffer.flush()
 
 
 def _watch_stdin(engine_mod) -> None:
@@ -342,6 +697,8 @@ def _watch_stdin(engine_mod) -> None:
 
 
 def main() -> int:
+    global _DISK_CACHE_DIR, _TRACKED_FILES, _LEDGER_FINGERPRINT, _FINGERPRINT_CACHE
+
     parser = argparse.ArgumentParser(description="Beanbook desktop Fava engine launcher")
     parser.add_argument("--ledger", required=True, help="Path to main .bean/.beancount file")
     parser.add_argument("--token", required=True, help="Per-process session token")
@@ -361,6 +718,7 @@ def main() -> int:
 
     _ensure_cheroot_compat()
     port_state = _install_preferred_port_server(args.preferred_port)
+    _DISK_CACHE_DIR = _default_cache_dir()
 
     try:
         import engine
@@ -370,12 +728,22 @@ def main() -> int:
         _install_auth_bootstrap(engine)
         engine.set_source_sink(DesktopWriteSink())
 
+        ledger_resolved = Path(args.ledger).resolve()
         diag = engine.start(
-            ledger_path=str(Path(args.ledger).resolve()),
+            ledger_path=str(ledger_resolved),
             token=args.token,
             poll_watcher=not args.no_poll_watcher,
             plugin_dirs=args.plugin_dirs,
         )
+        gate = engine._state.get("gate")
+        flask_app = getattr(gate, "_app", None)
+        if flask_app is not None:
+            _TRACKED_FILES = _collect_tracked_files(flask_app, ledger_resolved)
+            _LEDGER_FINGERPRINT = _compute_files_fingerprint(_TRACKED_FILES)
+            with _FINGERPRINT_LOCK:
+                _FINGERPRINT_CACHE = (time.monotonic(), _TRACKED_FILES, _LEDGER_FINGERPRINT)
+            _prune_stale_disk_cache(_DISK_CACHE_DIR, _LEDGER_FINGERPRINT)
+
         info = _parse_kv(diag)
         port = int(info["port"])
         slug = info.get("slug", "")
@@ -396,6 +764,8 @@ def main() -> int:
                 "fava_app_ms": int(info.get("fava_app_ms", "0")),
                 "total_ms": total_ms,
                 "babel_fastpath_enabled": True,
+                "disk_cache_fp": _LEDGER_FINGERPRINT,
+                "tracked_files": len(_TRACKED_FILES),
                 "versions": engine.versions(),
             },
         )

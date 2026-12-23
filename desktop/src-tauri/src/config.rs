@@ -26,6 +26,8 @@ pub struct AppConfig {
     pub minimize_to_tray: bool,
     #[serde(default = "default_true")]
     pub poll_watcher: bool,
+    #[serde(default)]
+    pub launch_at_startup: bool,
 }
 
 fn default_true() -> bool {
@@ -40,6 +42,7 @@ impl Default for AppConfig {
             custom_python: None,
             minimize_to_tray: true,
             poll_watcher: true,
+            launch_at_startup: false,
         }
     }
 }
@@ -150,6 +153,7 @@ mod tests {
         add_or_select_ledger(&mut cfg, r"C:\tmp\myledger\index.bean");
         cfg.ledgers[0].last_python = Some(r"C:\tmp\myledger\.venv\Scripts\python.exe".to_string());
         cfg.minimize_to_tray = false;
+        cfg.launch_at_startup = true;
 
         save_config_to(&path, &cfg).expect("save should succeed");
         let loaded = load_config_from(&path);
@@ -161,6 +165,7 @@ mod tests {
         );
         assert!(!loaded.minimize_to_tray);
         assert!(loaded.poll_watcher);
+        assert!(loaded.launch_at_startup);
 
         let _ = fs::remove_dir_all(&dir);
     }
