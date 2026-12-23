@@ -258,6 +258,7 @@ async function showSettingsPanel(banner = "") {
     })
     .join("");
 
+  const startupLogs = await invoke("get_startup_logs");
   const logHtml = state.setupLogs.length
     ? `<pre class="output" id="setup-log">${escapeHtml(state.setupLogs.join("\n"))}</pre>`
     : `<pre class="output hidden" id="setup-log"></pre>`;
@@ -301,6 +302,15 @@ async function showSettingsPanel(banner = "") {
       <div class="row">
         <button class="btn-ghost" id="btn-save-prefs">保存偏好</button>
       </div>
+    </div>
+
+    <div class="section">
+      <div class="row">
+        <div class="section-title grow">启动性能日志</div>
+        <button class="btn-ghost" id="btn-refresh-logs">刷新</button>
+        <button class="btn-ghost" id="btn-clear-logs">清空</button>
+      </div>
+      <pre class="output" id="startup-log-view">${escapeHtml(startupLogs || "暂无启动记录。")}</pre>
     </div>
   `;
 
@@ -348,6 +358,16 @@ async function showSettingsPanel(banner = "") {
       pollWatcher: el("chk-poll").checked,
     });
     await showSettingsPanel("偏好设置已保存。");
+  });
+
+  el("btn-refresh-logs").addEventListener("click", async () => {
+    const latest = await invoke("get_startup_logs");
+    el("startup-log-view").textContent = latest || "暂无启动记录。";
+  });
+
+  el("btn-clear-logs").addEventListener("click", async () => {
+    await invoke("clear_startup_logs");
+    el("startup-log-view").textContent = "暂无启动记录。";
   });
 }
 
@@ -447,6 +467,18 @@ function wireEvents() {
 
 async function init() {
   wireEvents();
+  await refreshState();
+  const s = state.appState;
+  if (!s || !s.config.active_ledger) {
+    await showLedgersPanel("请先添加一个主账本文件（.bean / .beancount）。");
+    return;
+  }
+  const st = s.engine?.status;
+  if (st === "starting" || st === "ready") {
+    // Rust already launched the engine in parallel with WebView2.
+    await closePanel();
+    return;
+  }
   await startActiveLedgerAndClose();
 }
 

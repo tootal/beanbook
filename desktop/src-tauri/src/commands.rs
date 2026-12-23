@@ -1,5 +1,5 @@
 use crate::config::{add_or_select_ledger, save_config, AppConfig};
-use crate::engine::{EngineManager, EngineStatus};
+use crate::engine::{self, EngineManager, EngineStatus};
 use crate::python_env::{self, apply_no_window, PythonEnvReport};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -179,7 +179,7 @@ pub fn update_preferences(
 
 pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, String> {
     let state = app.state::<AppState>();
-    let (ledger_path, plugin_dirs, custom_py, poll_watcher) = {
+    let (ledger_path, plugin_dirs, override_py, last_py, custom_py, poll_watcher) = {
         let cfg = state.config.lock().map_err(|_| "配置锁失败")?;
         let active = cfg
             .active_ledger
@@ -187,29 +187,80 @@ pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, Str
             .ok_or_else(|| "尚未选择账本文件".to_string())?;
         let entry = cfg.ledgers.iter().find(|l| l.path == active);
         let plugins = entry.and_then(|l| l.plugin_dirs.clone());
-        let py = entry
-            .and_then(|l| l.python_override.clone())
-            .or_else(|| cfg.custom_python.clone());
-        (active, plugins, py, cfg.poll_watcher)
+        let override_py = entry.and_then(|l| l.python_override.clone());
+        let last_py = entry.and_then(|l| l.last_python.clone());
+        (active, plugins, override_py, last_py, cfg.custom_python.clone(), cfg.poll_watcher)
     };
 
     if !Path::new(&ledger_path).is_file() {
         return Err(format!("账本文件不存在: {ledger_path}"));
     }
 
-    let report = python_env::detect_python_env(Some(&ledger_path), custom_py.as_deref());
-    let selected = report.selected.ok_or_else(|| {
-        "未找到可用的 Python 环境（需要安装 beancount 与 fava）。请在设置中指定或一键安装。"
-            .to_string()
-    })?;
+    // Fast path: reuse remembered Python directly with 0ms subprocess probing.
+    let fast_candidate = [override_py.as_deref(), last_py.as_deref(), custom_py.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|p| !p.is_empty() && Path::new(p).is_file())
+        .map(|s| s.to_string());
 
-    let status = state.engine.start(
-        app,
-        &selected.path,
-        &ledger_path,
-        plugin_dirs.as_deref(),
-        poll_watcher,
-    )?;
+    let (chosen_py, status) = if let Some(py_path) = fast_candidate {
+        match state.engine.start(
+            app,
+            &py_path,
+            &ledger_path,
+            plugin_dirs.as_deref(),
+            poll_watcher,
+        ) {
+            Ok(st) => (py_path, st),
+            Err(_) => {
+                // Fall back to full environment detection if remembered Python broke.
+                let report = python_env::detect_python_env(
+                    Some(&ledger_path),
+                    override_py.as_deref().or(custom_py.as_deref()),
+                );
+                let selected = report.selected.ok_or_else(|| {
+                    "未找到可用的 Python 环境（需要安装 beancount 与 fava）。请在设置中指定或一键安装。"
+                        .to_string()
+                })?;
+                let st = state.engine.start(
+                    app,
+                    &selected.path,
+                    &ledger_path,
+                    plugin_dirs.as_deref(),
+                    poll_watcher,
+                )?;
+                (selected.path, st)
+            }
+        }
+    } else {
+        let report = python_env::detect_python_env(
+            Some(&ledger_path),
+            override_py.as_deref().or(custom_py.as_deref()),
+        );
+        let selected = report.selected.ok_or_else(|| {
+            "未找到可用的 Python 环境（需要安装 beancount 与 fava）。请在设置中指定或一键安装。"
+                .to_string()
+        })?;
+        let st = state.engine.start(
+            app,
+            &selected.path,
+            &ledger_path,
+            plugin_dirs.as_deref(),
+            poll_watcher,
+        )?;
+        (selected.path, st)
+    };
+
+    // Persist last working Python for instant subsequent launches.
+    if let Ok(mut cfg) = state.config.lock() {
+        if let Some(entry) = cfg.ledgers.iter_mut().find(|l| l.path == ledger_path) {
+            if entry.last_python.as_deref() != Some(chosen_py.as_str()) {
+                entry.last_python = Some(chosen_py);
+                let _ = save_config(&cfg);
+            }
+        }
+    }
 
     if let Some(auth_url) = status.auth_url.clone() {
         if let Some(fava_wv) = app.get_webview("fava") {
@@ -222,7 +273,21 @@ pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, Str
 }
 
 #[tauri::command]
+pub fn get_startup_logs() -> String {
+    engine::read_startup_logs_from(&engine::startup_log_path())
+}
+
+#[tauri::command]
+pub fn clear_startup_logs() {
+    engine::clear_startup_logs_at(&engine::startup_log_path());
+}
+
+#[tauri::command]
 pub async fn start_engine(app: AppHandle) -> Result<EngineStatus, String> {
+    let existing = app.state::<AppState>().engine.current_status();
+    if existing.status == "starting" || existing.status == "ready" {
+        return Ok(existing);
+    }
     tauri::async_runtime::spawn_blocking(move || start_active_engine_internal(&app))
         .await
         .map_err(|e| format!("启动任务失败: {e}"))?
@@ -230,7 +295,9 @@ pub async fn start_engine(app: AppHandle) -> Result<EngineStatus, String> {
 
 #[tauri::command]
 pub async fn reload_engine(app: AppHandle) -> Result<EngineStatus, String> {
-    start_engine(app).await
+    tauri::async_runtime::spawn_blocking(move || start_active_engine_internal(&app))
+        .await
+        .map_err(|e| format!("重载任务失败: {e}"))?
 }
 
 #[tauri::command]
@@ -241,7 +308,9 @@ pub async fn switch_ledger(app: AppHandle, path: String) -> Result<EngineStatus,
         cfg.active_ledger = Some(path);
         save_config(&cfg)?;
     }
-    start_engine(app).await
+    tauri::async_runtime::spawn_blocking(move || start_active_engine_internal(&app))
+        .await
+        .map_err(|e| format!("切换账本任务失败: {e}"))?
 }
 
 #[tauri::command]

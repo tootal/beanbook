@@ -119,6 +119,13 @@ pub fn run() {
     };
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_window("main") {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
@@ -137,6 +144,8 @@ pub fn run() {
             commands::switch_ledger,
             commands::navigate_fava_home,
             commands::run_bean_check,
+            commands::get_startup_logs,
+            commands::clear_startup_logs,
             commands::git_status,
             commands::git_pull,
             commands::git_push,
@@ -202,6 +211,23 @@ pub fn run() {
             });
 
             setup_tray(app.handle())?;
+
+            // Start the active ledger engine immediately in parallel with WebView2 loading.
+            let should_autostart = app
+                .state::<AppState>()
+                .config
+                .lock()
+                .ok()
+                .and_then(|c| c.active_ledger.clone())
+                .map(|p| std::path::Path::new(&p).is_file())
+                .unwrap_or(false);
+            if should_autostart {
+                app.state::<AppState>().engine.mark_starting(app.handle());
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _ = commands::start_active_engine_internal(&handle);
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

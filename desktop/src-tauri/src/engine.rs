@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 /// Embedded single-source-of-truth Python engine files from Beanbook Android's engine-local.
@@ -53,11 +54,14 @@ const ENGINE_FILES: &[(&str, &str)] = &[
 pub struct EngineStatus {
     pub status: String, // "idle" | "starting" | "ready" | "error"
     pub port: Option<u16>,
+    pub port_mode: Option<String>,
     pub slug: Option<String>,
     pub auth_url: Option<String>,
     pub base_url: Option<String>,
     pub python_path: Option<String>,
     pub versions: Option<String>,
+    pub import_ms: Option<u64>,
+    pub fava_app_ms: Option<u64>,
     pub total_ms: Option<u64>,
     pub message: Option<String>,
 }
@@ -67,15 +71,52 @@ impl Default for EngineStatus {
         Self {
             status: "idle".to_string(),
             port: None,
+            port_mode: None,
             slug: None,
             auth_url: None,
             base_url: None,
             python_path: None,
             versions: None,
+            import_ms: None,
+            fava_app_ms: None,
             total_ms: None,
             message: None,
         }
     }
+}
+
+pub fn startup_log_path() -> PathBuf {
+    app_data_dir().join("logs").join("startup.log")
+}
+
+pub fn append_startup_log_to(path: &Path, line: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut lines: Vec<String> = fs::read_to_string(path)
+        .map(|s| s.lines().map(|l| l.to_string()).collect())
+        .unwrap_or_default();
+    lines.push(line.to_string());
+    if lines.len() > 100 {
+        let keep_from = lines.len() - 100;
+        lines = lines.split_off(keep_from);
+    }
+    let _ = fs::write(path, format!("{}\n", lines.join("\n")));
+}
+
+pub fn read_startup_logs_from(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_default()
+}
+
+pub fn clear_startup_logs_at(path: &Path) {
+    let _ = fs::remove_file(path);
+}
+
+fn unix_timestamp_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 struct RunningProcess {
@@ -85,6 +126,7 @@ struct RunningProcess {
 
 #[derive(Default)]
 pub struct EngineManager {
+    start_lock: Mutex<()>,
     inner: Mutex<Option<RunningProcess>>,
     pub status: Mutex<EngineStatus>,
 }
@@ -128,6 +170,17 @@ impl EngineManager {
             .unwrap_or_default()
     }
 
+    pub fn mark_starting(&self, app: &AppHandle) {
+        if let Ok(mut st) = self.status.lock() {
+            *st = EngineStatus {
+                status: "starting".to_string(),
+                message: Some("正在加载账本…".to_string()),
+                ..Default::default()
+            };
+            let _ = app.emit("engine-status", st.clone());
+        }
+    }
+
     pub fn stop(&self) {
         if let Ok(mut guard) = self.inner.lock() {
             if let Some(mut proc) = guard.take() {
@@ -157,8 +210,10 @@ impl EngineManager {
         plugin_dirs: Option<&str>,
         poll_watcher: bool,
     ) -> Result<EngineStatus, String> {
+        let _start_guard = self.start_lock.lock().map_err(|_| "启动锁失败")?;
         self.stop();
 
+        let rust_started = Instant::now();
         let launcher = extract_engine_files(&engine_dir())?;
         let token = generate_token();
 
@@ -263,17 +318,39 @@ impl EngineManager {
         });
 
         if let Some(v) = ready_payload {
+            let rust_wall_ms = rust_started.elapsed().as_millis() as u64;
             let status = EngineStatus {
                 status: "ready".to_string(),
                 port: v["port"].as_u64().map(|p| p as u16),
+                port_mode: v["port_mode"].as_str().map(|s| s.to_string()),
                 slug: v["slug"].as_str().map(|s| s.to_string()),
                 auth_url: v["auth_url"].as_str().map(|s| s.to_string()),
                 base_url: v["base_url"].as_str().map(|s| s.to_string()),
                 python_path: Some(python_path.to_string()),
                 versions: v["versions"].as_str().map(|s| s.to_string()),
+                import_ms: v["import_ms"].as_u64(),
+                fava_app_ms: v["fava_app_ms"].as_u64(),
                 total_ms: v["total_ms"].as_u64(),
                 message: None,
             };
+
+            let ledger_name = Path::new(ledger_path)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(ledger_path);
+            let log_line = format!(
+                "[{}] READY ledger={} port={}({}) import_ms={} fava_app_ms={} engine_total_ms={} rust_wall_ms={} python={}",
+                unix_timestamp_secs(),
+                ledger_name,
+                status.port.unwrap_or(0),
+                status.port_mode.as_deref().unwrap_or("unknown"),
+                status.import_ms.unwrap_or(0),
+                status.fava_app_ms.unwrap_or(0),
+                status.total_ms.unwrap_or(0),
+                rust_wall_ms,
+                python_path
+            );
+            append_startup_log_to(&startup_log_path(), &log_line);
 
             if let Ok(mut guard) = self.inner.lock() {
                 *guard = Some(RunningProcess { child, stdin });
@@ -327,6 +404,25 @@ mod tests {
         assert!(dir.join("engine.py").is_file());
         assert!(dir.join("plugins.py").is_file());
         assert!(dir.join("source_saves.py").is_file());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn startup_log_caps_at_100_lines_and_clears() {
+        let dir =
+            std::env::temp_dir().join(format!("beanbook-log-test-{}", rand::random::<u32>()));
+        let log_file = dir.join("logs").join("startup.log");
+        for i in 0..105 {
+            append_startup_log_to(&log_file, &format!("line-{i}"));
+        }
+        let content = read_startup_logs_from(&log_file);
+        let lines: Vec<&str> = content.lines().collect();
+        assert_eq!(lines.len(), 100);
+        assert_eq!(lines[0], "line-5");
+        assert_eq!(lines[99], "line-104");
+
+        clear_startup_logs_at(&log_file);
+        assert!(read_startup_logs_from(&log_file).is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 }
