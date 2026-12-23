@@ -28,8 +28,10 @@ class MorePagesTest {
         "Remote" to "ui/RemoteScreen.kt",
         "Share on Wi-Fi" to "ui/SharingScreen.kt",
         "Plugins" to "ui/PluginsScreen.kt",
+        "GitHub Sync" to "ui/GitHubSyncScreen.kt",
         "Appearance" to "ui/AppearanceScreen.kt",
         "Licences" to "ui/LicencesScreen.kt",
+        "Storage" to "ui/StorageScreen.kt",
         "About" to "about/AboutSection.kt",
     )
 
@@ -41,12 +43,14 @@ class MorePagesTest {
         "Scripts" to "a notice and one primary action, the same shape as Plugins' notice and Backup's button; " +
             "its kept scripts are folios",
         "Diagnostics" to "a log read like ledger lines, with its actions above it",
+        "Default report" to "a radio group of report destinations inside a folio, where each option is a selectable row",
     )
 
     private fun sections(): List<String> {
         val source = File(main, "LedgerApp.kt").readText()
-        val body = source.substringAfter("enum class MoreSection(val label: String) {").substringBefore("}")
-        return Regex("""[A-Z_]+\("([^"]+)"\)""").findAll(body).map { it.groupValues[1] }.toList()
+        val body = source.substringAfter("enum class MoreSection(").substringBefore("\n}")
+        // Entries carry a label followed by the string resource for it: PROJECTS("Ledgers", R.string...).
+        return Regex("""[A-Z_]+\("([^"]+)"""").findAll(body).map { it.groupValues[1] }.toList()
     }
 
     @Test

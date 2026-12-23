@@ -98,6 +98,7 @@ internal enum class MoreSection(
     SCRIPTS("Scripts", R.string.more_section_scripts),
     LICENCES("Licences", R.string.more_section_licences),
     DIAGNOSTICS("Diagnostics", R.string.more_section_diagnostics),
+    STORAGE("Storage", R.string.more_section_storage),
     ABOUT("About", R.string.more_section_about),
 }
 

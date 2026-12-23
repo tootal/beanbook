@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
@@ -943,6 +944,7 @@ internal fun MoreMenu(
         MoreSection.SCRIPTS to stringResource(R.string.more_desc_scripts),
         MoreSection.LICENCES to stringResource(R.string.more_desc_licences),
         MoreSection.DIAGNOSTICS to stringResource(R.string.more_desc_diagnostics),
+        MoreSection.STORAGE to stringResource(R.string.more_desc_storage),
         MoreSection.ABOUT to stringResource(R.string.more_desc_about),
     )
 
@@ -971,6 +973,7 @@ internal fun MoreMenu(
             MoreSection.APPEARANCE,
             MoreSection.DEFAULT_REPORT,
             MoreSection.DIAGNOSTICS,
+            MoreSection.STORAGE,
             MoreSection.LICENCES,
             MoreSection.ABOUT,
         ),
@@ -1192,5 +1195,6 @@ internal fun iconFor(section: MoreSection): ImageVector = when (section) {
     MoreSection.SCRIPTS -> Icons.Filled.Terminal
     MoreSection.LICENCES -> Icons.Filled.Gavel
     MoreSection.DIAGNOSTICS -> Icons.Filled.BugReport
+    MoreSection.STORAGE -> Icons.Filled.Inventory
     MoreSection.ABOUT -> Icons.Filled.Info
 }

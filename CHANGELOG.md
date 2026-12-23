@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.31] - 2026-12-23
+
+### Added
+
+- Added a Storage screen under More → This app → Storage that shows phone storage use, Beanbook's private data total, each ledger's size split into ledger files and documents, cache and deleted-document sizes, and lets you safely clear caches or permanently empty deleted documents.
+
 ## [1.0.30] - 2026-12-23
 
 ### Changed

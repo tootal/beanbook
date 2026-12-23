@@ -87,12 +87,16 @@ class ProjectRegistry(
     fun summaries(): List<ProjectSummary> =
         workspace.listProjects().map { summarise(it) }.sortedByDescending { it.lastModified }
 
+    /** The ledger's title, or its id when it has none yet. */
+    fun titleOf(projectId: String): String =
+        readTitle(workspace.mainFile(projectId)) ?: projectId
+
     fun summarise(projectId: String): ProjectSummary {
         val dir = workspace.projectDir(projectId)
         val files = dir.walkTopDown().filter { it.isFile }.toList()
         return ProjectSummary(
             id = projectId,
-            title = readTitle(workspace.mainFile(projectId)) ?: projectId,
+            title = titleOf(projectId),
             mainFile = workspace.mainFile(projectId),
             fileCount = files.size,
             totalBytes = files.sumOf { it.length() },

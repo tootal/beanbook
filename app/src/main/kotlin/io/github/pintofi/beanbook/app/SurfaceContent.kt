@@ -321,6 +321,10 @@ QuickAddScreen(
                             onOpenLicences = { onMoreSection(MoreSection.LICENCES) },
                         )
 
+                        MoreSection.STORAGE -> io.github.pintofi.beanbook.app.ui.StorageScreen(
+                            modifier = Modifier.padding(padding),
+                        )
+
                         MoreSection.LICENCES -> io.github.pintofi.beanbook.app.ui.LicencesScreen()
 
                         MoreSection.DIAGNOSTICS -> io.github.pintofi.beanbook.app.ui.DiagnosticsScreen(
