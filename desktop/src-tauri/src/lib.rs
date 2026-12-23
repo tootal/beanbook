@@ -1,5 +1,6 @@
 mod commands;
 mod config;
+mod diagnostics;
 mod engine;
 mod python_env;
 
@@ -16,8 +17,10 @@ use tauri::{
 };
 
 const TOPBAR_HEIGHT: f64 = 44.0;
+const SIDEBAR_EXPANDED_WIDTH: f64 = 184.0;
+const SIDEBAR_COLLAPSED_WIDTH: f64 = 52.0;
 
-pub fn layout_webviews(app: &AppHandle, overlay_open: bool) {
+pub fn layout_webviews(app: &AppHandle, overlay_open: bool, sidebar_collapsed: bool) {
     let Some(window) = app.get_window("main") else {
         return;
     };
@@ -28,19 +31,26 @@ pub fn layout_webviews(app: &AppHandle, overlay_open: bool) {
     let logical = phys_size.to_logical::<f64>(scale);
     let w = logical.width.max(1.0);
     let h = logical.height.max(TOPBAR_HEIGHT + 1.0);
+    let sidebar_w = if sidebar_collapsed {
+        SIDEBAR_COLLAPSED_WIDTH
+    } else {
+        SIDEBAR_EXPANDED_WIDTH
+    };
 
+    // Chrome always fills the window so it renders topbar + left sidebar + overlay content.
     if let Some(chrome) = app.get_webview("chrome") {
-        let chrome_h = if overlay_open { h } else { TOPBAR_HEIGHT };
         let _ = chrome.set_position(LogicalPosition::new(0.0, 0.0));
-        let _ = chrome.set_size(LogicalSize::new(w, chrome_h));
+        let _ = chrome.set_size(LogicalSize::new(w, h));
     }
 
     if let Some(fava) = app.get_webview("fava") {
         if overlay_open {
             let _ = fava.hide();
         } else {
-            let _ = fava.set_position(LogicalPosition::new(0.0, TOPBAR_HEIGHT));
-            let _ = fava.set_size(LogicalSize::new(w, (h - TOPBAR_HEIGHT).max(1.0)));
+            let fava_w = (w - sidebar_w).max(1.0);
+            let fava_h = (h - TOPBAR_HEIGHT).max(1.0);
+            let _ = fava.set_position(LogicalPosition::new(sidebar_w, TOPBAR_HEIGHT));
+            let _ = fava.set_size(LogicalSize::new(fava_w, fava_h));
             let _ = fava.show();
         }
     }
@@ -111,11 +121,18 @@ fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    diagnostics::log_event(
+        "INFO",
+        "app",
+        &format!("Beanbook Desktop {} starting", env!("CARGO_PKG_VERSION")),
+    );
     let initial_config = load_config();
+    let initial_collapsed = initial_config.sidebar_collapsed;
     let app_state = AppState {
         config: Mutex::new(initial_config),
         engine: Arc::new(EngineManager::default()),
         overlay_open: Mutex::new(false),
+        sidebar_collapsed: Mutex::new(initial_collapsed),
     };
 
     let app = tauri::Builder::default()
@@ -131,21 +148,36 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             commands::set_overlay_open,
+            commands::set_sidebar_collapsed,
             commands::detect_python_env,
             commands::install_managed_env,
             commands::pick_and_add_ledger,
             commands::pick_python_exe,
+            commands::pick_directory,
             commands::remove_ledger,
+            commands::update_ledger_settings,
             commands::open_ledger_folder,
+            commands::open_path_in_explorer,
             commands::set_custom_python,
             commands::update_preferences,
             commands::start_engine,
             commands::reload_engine,
             commands::switch_ledger,
             commands::navigate_fava_home,
+            commands::navigate_fava_path,
             commands::run_bean_check,
             commands::get_startup_logs,
             commands::clear_startup_logs,
+            commands::get_about_info,
+            commands::get_diagnostics_logs,
+            commands::clear_diagnostics_logs,
+            commands::build_diagnostics_report,
+            commands::export_diagnostics_report,
+            commands::get_storage_info,
+            commands::clear_storage_cache,
+            commands::share_status,
+            commands::share_start,
+            commands::share_stop,
             commands::git_status,
             commands::git_pull,
             commands::git_push,
@@ -154,11 +186,22 @@ pub fn run() {
             let init_w = 1280.0;
             let init_h = 820.0;
             let start_minimized = std::env::args().any(|a| a == "--minimized");
+            let collapsed = app
+                .state::<AppState>()
+                .sidebar_collapsed
+                .lock()
+                .map(|g| *g)
+                .unwrap_or(false);
+            let sidebar_w = if collapsed {
+                SIDEBAR_COLLAPSED_WIDTH
+            } else {
+                SIDEBAR_EXPANDED_WIDTH
+            };
 
             let window = WindowBuilder::new(app, "main")
                 .title("Beanbook Desktop")
                 .inner_size(init_w, init_h)
-                .min_inner_size(860.0, 560.0)
+                .min_inner_size(900.0, 580.0)
                 .visible(!start_minimized)
                 .center()
                 .build()?;
@@ -173,15 +216,12 @@ pub fn run() {
                 .map(|p| std::path::Path::new(&p).is_file())
                 .unwrap_or(false);
 
-            // Chrome control bar webview (trusted Tauri IPC).
-            // When auto-starting a ledger, open chrome full-height immediately so the
-            // user sees the warm skeleton splash instead of an about:blank white flash.
-            let chrome_init_h = if should_autostart { init_h } else { TOPBAR_HEIGHT };
+            // Chrome control shell webview (trusted Tauri IPC).
             let chrome_builder = WebviewBuilder::new("chrome", WebviewUrl::App("index.html".into()));
             window.add_child(
                 chrome_builder,
                 LogicalPosition::new(0.0, 0.0),
-                LogicalSize::new(init_w, chrome_init_h),
+                LogicalSize::new(init_w, init_h),
             )?;
 
             // Isolated Fava webview (no Tauri IPC capabilities granted).
@@ -191,8 +231,8 @@ pub fn run() {
             );
             let fava_wv = window.add_child(
                 fava_builder,
-                LogicalPosition::new(0.0, TOPBAR_HEIGHT),
-                LogicalSize::new(init_w, init_h - TOPBAR_HEIGHT),
+                LogicalPosition::new(sidebar_w, TOPBAR_HEIGHT),
+                LogicalSize::new((init_w - sidebar_w).max(1.0), (init_h - TOPBAR_HEIGHT).max(1.0)),
             )?;
             if should_autostart {
                 if let Ok(mut guard) = app.state::<AppState>().overlay_open.lock() {
@@ -204,13 +244,10 @@ pub fn run() {
             let handle_for_events = app.handle().clone();
             window.on_window_event(move |event| match event {
                 WindowEvent::Resized(_) => {
-                    let open = handle_for_events
-                        .state::<AppState>()
-                        .overlay_open
-                        .lock()
-                        .map(|g| *g)
-                        .unwrap_or(false);
-                    layout_webviews(&handle_for_events, open);
+                    let state = handle_for_events.state::<AppState>();
+                    let open = state.overlay_open.lock().map(|g| *g).unwrap_or(false);
+                    let collapsed = state.sidebar_collapsed.lock().map(|g| *g).unwrap_or(false);
+                    layout_webviews(&handle_for_events, open, collapsed);
                 }
                 WindowEvent::CloseRequested { api, .. } => {
                     let minimize = handle_for_events

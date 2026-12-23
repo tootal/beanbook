@@ -26,9 +26,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
+import socket
 import sys
 import tempfile
 import threading
@@ -52,6 +54,187 @@ _BABEL_TRANSFORM_RE = re.compile(
 _PRECOMPILED_MARKER = "beanbook-precompiled-cjs"
 _DASHBOARDS_CACHE_LOCK = threading.Lock()
 _DASHBOARDS_CACHE: dict[str, tuple[bytes, str, bool]] = {}
+_MAX_API_BODY_BYTES = 65536
+_SHARE_STATE_LOCK = threading.Lock()
+_SHARE_STATE: dict[str, object] = {}
+
+
+def _is_private_ipv4(ip_str: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    return isinstance(addr, ipaddress.IPv4Address) and addr.is_private and not addr.is_loopback
+
+
+def _detect_private_ipv4() -> str:
+    """Best-effort detection of this machine's LAN IPv4 address without sending packets."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("10.255.255.255", 1))
+        ip = sock.getsockname()[0]
+        if _is_private_ipv4(ip):
+            return ip
+    except OSError:
+        pass
+    finally:
+        sock.close()
+
+    try:
+        _, _, addrs = socket.gethostbyname_ex(socket.gethostname())
+        for ip in addrs:
+            if _is_private_ipv4(ip):
+                return ip
+    except OSError:
+        pass
+    return ""
+
+
+def _read_json_body(environ) -> dict[str, object]:
+    raw_len = (environ.get("CONTENT_LENGTH") or "0").strip()
+    try:
+        length = int(raw_len)
+    except ValueError as exc:
+        raise ValueError("invalid Content-Length") from exc
+    if length < 0 or length > _MAX_API_BODY_BYTES:
+        raise ValueError(f"request body too large (max {_MAX_API_BODY_BYTES} bytes)")
+    if length == 0:
+        return {}
+    data = environ["wsgi.input"].read(length)
+    if not data:
+        return {}
+    parsed = json.loads(data.decode("utf-8"))
+    if not isinstance(parsed, dict):
+        raise ValueError("JSON body must be an object")
+    return parsed
+
+
+def _json_response(start_response, status: str, payload: dict[str, object]):
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    start_response(
+        status,
+        [
+            ("Content-Type", "application/json; charset=utf-8"),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", "no-store"),
+        ],
+    )
+    return [body]
+
+
+def _handle_share_api(engine_mod, environ, start_response, path_info: str, method: str):
+    if path_info == "/__beanbook_api/share/status" and method == "GET":
+        import sharing
+
+        stats = sharing.stats()
+        with _SHARE_STATE_LOCK:
+            info = dict(_SHARE_STATE)
+        active = stats.startswith("share=on")
+        if not active:
+            info = {}
+        return _json_response(
+            start_response,
+            "200 OK",
+            {
+                "active": active,
+                "stats": stats,
+                "host": info.get("host"),
+                "port": info.get("port"),
+                "url": info.get("url"),
+                "username": info.get("username"),
+                "allow_edits": bool(info.get("allow_edits", False)),
+                "detected_host": _detect_private_ipv4(),
+            },
+        )
+
+    if path_info == "/__beanbook_api/share/start" and method == "POST":
+        try:
+            body = _read_json_body(environ)
+            host = str(body.get("host") or "").strip() or _detect_private_ipv4()
+            if not host:
+                return _json_response(
+                    start_response,
+                    "400 Bad Request",
+                    {"ok": False, "error": "未能自动探测到局域网 IPv4 地址，请手动填写主机 IP"},
+                )
+            raw_port = body.get("port", 5001)
+            port = int(raw_port) if raw_port is not None and str(raw_port).strip() != "" else 5001
+            if port < 0 or port > 65535:
+                return _json_response(
+                    start_response,
+                    "400 Bad Request",
+                    {"ok": False, "error": "端口必须在 0–65535 之间"},
+                )
+            username = str(body.get("username") or "").strip()
+            password = str(body.get("password") or "")
+            allow_edits = bool(body.get("allow_edits", False))
+            if not username or not password:
+                return _json_response(
+                    start_response,
+                    "400 Bad Request",
+                    {"ok": False, "error": "用户名和密码不能为空"},
+                )
+
+            import sharing
+
+            pw_hash = sharing.hash_password(password)
+            diag = engine_mod.share_start(
+                host=host,
+                port=port,
+                username=username,
+                password_hash=pw_hash,
+                allow_edits=allow_edits,
+            )
+            kv = _parse_kv(diag)
+            bound_host = kv.get("host", host)
+            bound_port = int(kv.get("port", str(port)))
+            slug = str(engine_mod._state.get("slug", ""))
+            encoded_slug = quote(slug, safe="") if slug else ""
+            suffix = f"/{encoded_slug}/" if encoded_slug else "/"
+            url = f"http://{bound_host}:{bound_port}{suffix}"
+            with _SHARE_STATE_LOCK:
+                _SHARE_STATE.clear()
+                _SHARE_STATE.update(
+                    {
+                        "host": bound_host,
+                        "port": bound_port,
+                        "url": url,
+                        "username": username,
+                        "allow_edits": allow_edits,
+                    }
+                )
+            return _json_response(
+                start_response,
+                "200 OK",
+                {
+                    "ok": True,
+                    "host": bound_host,
+                    "port": bound_port,
+                    "url": url,
+                    "username": username,
+                    "allow_edits": allow_edits,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001
+            with _SHARE_STATE_LOCK:
+                _SHARE_STATE.clear()
+            return _json_response(
+                start_response,
+                "400 Bad Request",
+                {"ok": False, "error": str(exc)},
+            )
+
+    if path_info == "/__beanbook_api/share/stop" and method == "POST":
+        engine_mod.share_stop()
+        with _SHARE_STATE_LOCK:
+            _SHARE_STATE.clear()
+        return _json_response(start_response, "200 OK", {"ok": True})
+
+    return _json_response(
+        start_response,
+        "404 Not Found",
+        {"ok": False, "error": f"unknown control route: {method} {path_info}"},
+    )
 
 _DISK_CACHE_DIR: Path | None = None
 _LEDGER_FINGERPRINT: str = ""
@@ -454,6 +637,25 @@ def _install_auth_bootstrap(engine_mod) -> None:
                         ],
                     )
                     return [b""]
+
+            if path_info.startswith("/__beanbook_api/"):
+                if environ.get("HTTP_HOST", "") not in self.expected_hosts:
+                    return _json_response(
+                        start_response,
+                        "403 Forbidden",
+                        {"ok": False, "error": "forbidden host"},
+                    )
+                header_token = environ.get("HTTP_X_BEANBOOK_TOKEN", "")
+                token_ok = bool(header_token) and hmac.compare_digest(
+                    header_token.encode("utf-8"), self._token.encode("utf-8")
+                )
+                if not (token_ok or self._authorised(environ)):
+                    return _json_response(
+                        start_response,
+                        "401 Unauthorized",
+                        {"ok": False, "error": "unauthorized"},
+                    )
+                return _handle_share_api(engine_mod, environ, start_response, path_info, method)
 
             if method == "GET" and self._authorised(environ):
                 if path_info.endswith("/FavaDashboards.js"):

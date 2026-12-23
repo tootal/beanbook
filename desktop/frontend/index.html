@@ -4,146 +4,150 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Beanbook Desktop</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles/tokens.css" />
+  <link rel="stylesheet" href="styles/app.css" />
 </head>
 <body>
-  <header class="topbar" id="topbar">
-    <div class="brand" title="Beanbook Desktop">
-      <svg class="brand-icon" viewBox="0 0 512 512" aria-hidden="true">
-        <rect width="512" height="512" rx="112" fill="#6B4A2F"/>
-        <g fill="none" stroke-linecap="round">
-          <path d="M211,150 H148 Q126,150 126,172 V340 Q126,362 148,362 H211" stroke="#FFF3E0" stroke-width="27"/>
-          <path d="M301,150 H364 Q386,150 386,172 V340 Q386,362 364,362 H301" stroke="#F3C17C" stroke-width="27"/>
-          <path d="M213,235 H299" stroke="#FFF3E0" stroke-width="22"/>
-          <path d="M213,285 H299" stroke="#F3C17C" stroke-width="22"/>
-        </g>
-      </svg>
-      <span class="brand-name">Beanbook</span>
-    </div>
-
-    <div class="ledger-switcher">
-      <select id="ledger-select" title="切换账本"></select>
-      <span id="engine-badge" class="badge badge-idle">未启动</span>
-    </div>
-
-    <div class="actions">
-      <button id="btn-home" class="btn-icon" title="回到 Fava 首页">首页</button>
-      <button id="btn-reload" class="btn-icon" title="重新加载账本">重载</button>
-      <button id="btn-check" class="btn-icon" title="运行 bean-check 校验">校验</button>
-      <button id="btn-git" class="btn-icon" title="Git 同步">Git</button>
-      <button id="btn-ledgers" class="btn-icon" title="账本管理">账本</button>
-      <button id="btn-settings" class="btn-icon" title="设置与 Python 环境">设置</button>
-    </div>
-  </header>
-
-  <section class="splash hidden" id="splash" aria-live="polite">
-    <div class="fava-skel-header">
-      <div class="fava-skel-brand">
-        <div class="splash-spinner" aria-hidden="true"></div>
-        <div class="fava-skel-title-wrap">
-          <span class="splash-title" id="splash-title">正在打开账本…</span>
-          <span class="splash-sub" id="splash-sub">正在启动 Fava 引擎并加载账本数据</span>
-        </div>
+  <div class="shell">
+    <header class="topbar" id="topbar">
+      <div class="brand" title="Beanbook Desktop">
+        <svg class="brand-icon" viewBox="0 0 512 512" aria-hidden="true">
+          <rect width="512" height="512" rx="112" fill="#6B4A2F"/>
+          <g fill="none" stroke-linecap="round">
+            <path d="M211,150 H148 Q126,150 126,172 V340 Q126,362 148,362 H211" stroke="#FFF3E0" stroke-width="27"/>
+            <path d="M301,150 H364 Q386,150 386,172 V340 Q386,362 364,362 H301" stroke="#F3C17C" stroke-width="27"/>
+            <path d="M213,235 H299" stroke="#FFF3E0" stroke-width="22"/>
+            <path d="M213,285 H299" stroke="#F3C17C" stroke-width="22"/>
+          </g>
+        </svg>
+        <span class="brand-name">Beanbook</span>
       </div>
-      <div class="fava-skel-filters" aria-hidden="true">
-        <div class="fava-filter-pill w-pill-sm"></div>
-        <div class="fava-filter-pill w-pill-sm"></div>
-        <div class="fava-filter-pill w-pill-lg"></div>
+
+      <div class="ledger-switcher">
+        <select id="ledger-select" title="切换账本"></select>
+        <span id="engine-badge" class="badge badge-idle">未启动</span>
+      </div>
+
+      <div class="actions">
+        <button id="btn-home" class="btn-icon" title="回到默认报表">首页</button>
+        <button id="btn-reload" class="btn-icon" title="重新加载账本 (Ctrl+R)">重载</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar" id="sidebar" aria-label="导航栏"></aside>
+      <div class="content-area">
+        <section class="splash hidden" id="splash" aria-live="polite">
+          <div class="fava-skel-header">
+            <div class="fava-skel-brand">
+              <div class="splash-spinner" aria-hidden="true"></div>
+              <div class="fava-skel-title-wrap">
+                <span class="splash-title" id="splash-title">正在打开账本…</span>
+                <span class="splash-sub" id="splash-sub">正在启动 Fava 引擎并加载账本数据</span>
+              </div>
+            </div>
+            <div class="fava-skel-filters" aria-hidden="true">
+              <div class="fava-filter-pill w-pill-sm"></div>
+              <div class="fava-filter-pill w-pill-sm"></div>
+              <div class="fava-filter-pill w-pill-lg"></div>
+            </div>
+          </div>
+
+          <div class="fava-skel-body">
+            <aside class="fava-skel-sidebar" aria-hidden="true">
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-75"></div>
+                <div class="sk-nav-item w-80"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-50"></div>
+                <div class="sk-nav-item w-65"></div>
+                <div class="sk-nav-item w-50"></div>
+                <div class="sk-nav-item w-50"></div>
+                <div class="sk-nav-item w-40"></div>
+                <div class="sk-nav-item sub w-75"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-60"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-55"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item w-45"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+                <div class="sk-nav-item w-35"></div>
+              </div>
+              <div class="sk-nav-sep"></div>
+              <div class="sk-nav-group">
+                <div class="sk-nav-item nav-active w-65"></div>
+                <div class="sk-nav-item sub nav-active-sub w-40"></div>
+                <div class="sk-nav-item sub w-40"></div>
+                <div class="sk-nav-item sub w-40"></div>
+                <div class="sk-nav-item sub w-40"></div>
+              </div>
+            </aside>
+
+            <div class="fava-skel-main" aria-hidden="true">
+              <div class="dash-top-row">
+                <div class="dash-heading">
+                  <div class="sk sk-heading"></div>
+                  <div class="sk sk-subhead"></div>
+                </div>
+                <div class="dash-ccy">
+                  <div class="sk sk-ccy-label"></div>
+                  <div class="sk sk-ccy-box"></div>
+                </div>
+              </div>
+
+              <div class="splash-grid">
+                <div class="skel-card"><div class="sk sk-k-title w-35"></div><div class="sk sk-k-val w-65"></div><div class="sk sk-k-meta w-80"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-35"></div><div class="sk sk-k-val w-45"></div><div class="sk sk-k-meta w-90"></div><div class="sk sk-k-meta w-65"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-40"></div><div class="sk sk-k-val w-20"></div><div class="sk sk-k-meta w-85"></div><div class="sk sk-k-meta w-55"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-30"></div><div class="sk sk-k-val w-55"></div><div class="sk sk-k-meta w-85"></div><div class="sk sk-k-meta w-50"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-40"></div><div class="sk sk-k-val w-60"></div><div class="sk sk-k-meta w-80"></div><div class="sk sk-k-meta w-60"></div></div>
+                <div class="skel-card"><div class="sk sk-k-title w-45"></div><div class="sk sk-k-val w-60"></div><div class="sk sk-k-meta w-65"></div><div class="sk sk-k-meta w-55"></div></div>
+              </div>
+
+              <div class="skel-chart">
+                <div class="sk sk-chart-title"></div>
+                <div class="skel-legend">
+                  <div class="sk sk-leg"></div>
+                  <div class="sk sk-leg"></div>
+                  <div class="sk sk-leg"></div>
+                </div>
+                <div class="skel-chart-lines">
+                  <div class="grid-line"></div>
+                  <div class="grid-line"></div>
+                  <div class="grid-line"></div>
+                  <div class="grid-line"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <main class="overlay hidden" id="overlay">
+          <div class="overlay-card" id="overlay-card">
+            <div class="overlay-header">
+              <h2 id="overlay-title">面板</h2>
+              <button id="btn-close-overlay" class="btn-ghost" title="关闭并返回账本 (Esc)">返回账本</button>
+            </div>
+            <div class="overlay-body" id="overlay-body"></div>
+          </div>
+        </main>
       </div>
     </div>
-
-    <div class="fava-skel-body">
-      <aside class="fava-skel-sidebar" aria-hidden="true">
-        <div class="nav-group">
-          <div class="nav-item w-75"></div>
-          <div class="nav-item w-80"></div>
-        </div>
-        <div class="nav-sep"></div>
-        <div class="nav-group">
-          <div class="nav-item w-50"></div>
-          <div class="nav-item w-65"></div>
-          <div class="nav-item w-50"></div>
-          <div class="nav-item w-50"></div>
-          <div class="nav-item w-40"></div>
-          <div class="nav-item sub w-75"></div>
-        </div>
-        <div class="nav-sep"></div>
-        <div class="nav-group">
-          <div class="nav-item w-60"></div>
-        </div>
-        <div class="nav-sep"></div>
-        <div class="nav-group">
-          <div class="nav-item w-35"></div>
-          <div class="nav-item w-35"></div>
-          <div class="nav-item w-55"></div>
-          <div class="nav-item w-35"></div>
-          <div class="nav-item w-35"></div>
-        </div>
-        <div class="nav-sep"></div>
-        <div class="nav-group">
-          <div class="nav-item w-45"></div>
-          <div class="nav-item w-35"></div>
-          <div class="nav-item w-35"></div>
-          <div class="nav-item w-35"></div>
-        </div>
-        <div class="nav-sep"></div>
-        <div class="nav-group">
-          <div class="nav-item nav-active w-65"></div>
-          <div class="nav-item sub nav-active-sub w-40"></div>
-          <div class="nav-item sub w-40"></div>
-          <div class="nav-item sub w-40"></div>
-          <div class="nav-item sub w-40"></div>
-        </div>
-      </aside>
-
-      <div class="fava-skel-main" aria-hidden="true">
-        <div class="dash-top-row">
-          <div class="dash-heading">
-            <div class="sk sk-heading"></div>
-            <div class="sk sk-subhead"></div>
-          </div>
-          <div class="dash-ccy">
-            <div class="sk sk-ccy-label"></div>
-            <div class="sk sk-ccy-box"></div>
-          </div>
-        </div>
-
-        <div class="splash-grid">
-          <div class="skel-card"><div class="sk sk-k-title w-35"></div><div class="sk sk-k-val w-65"></div><div class="sk sk-k-meta w-80"></div></div>
-          <div class="skel-card"><div class="sk sk-k-title w-35"></div><div class="sk sk-k-val w-45"></div><div class="sk sk-k-meta w-90"></div><div class="sk sk-k-meta w-65"></div></div>
-          <div class="skel-card"><div class="sk sk-k-title w-40"></div><div class="sk sk-k-val w-20"></div><div class="sk sk-k-meta w-85"></div><div class="sk sk-k-meta w-55"></div></div>
-          <div class="skel-card"><div class="sk sk-k-title w-30"></div><div class="sk sk-k-val w-55"></div><div class="sk sk-k-meta w-85"></div><div class="sk sk-k-meta w-50"></div></div>
-          <div class="skel-card"><div class="sk sk-k-title w-40"></div><div class="sk sk-k-val w-60"></div><div class="sk sk-k-meta w-80"></div><div class="sk sk-k-meta w-60"></div></div>
-          <div class="skel-card"><div class="sk sk-k-title w-45"></div><div class="sk sk-k-val w-60"></div><div class="sk sk-k-meta w-65"></div><div class="sk sk-k-meta w-55"></div></div>
-        </div>
-
-        <div class="skel-chart">
-          <div class="sk sk-chart-title"></div>
-          <div class="skel-legend">
-            <div class="sk sk-leg"></div>
-            <div class="sk sk-leg"></div>
-            <div class="sk sk-leg"></div>
-          </div>
-          <div class="skel-chart-lines">
-            <div class="grid-line"></div>
-            <div class="grid-line"></div>
-            <div class="grid-line"></div>
-            <div class="grid-line"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <main class="overlay hidden" id="overlay">
-    <div class="overlay-card" id="overlay-card">
-      <div class="overlay-header">
-        <h2 id="overlay-title">面板</h2>
-        <button id="btn-close-overlay" class="btn-ghost" title="关闭并返回账本">返回账本</button>
-      </div>
-      <div class="overlay-body" id="overlay-body"></div>
-    </div>
-  </main>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>

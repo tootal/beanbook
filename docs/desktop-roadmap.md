@@ -230,13 +230,13 @@ desktop/frontend/
 
 > 目标：立起适合 Windows 的双栏设置中心与模块化前端，补齐可观测性与已嵌入但未暴露的基础能力。
 
-- [ ] 拆分 `desktop/frontend/app.js` 为模块化原生 ES Modules（`api/`、`components/`、`panels/`、`styles/`），无前端打包依赖
-- [ ] 实现顶部紧凑栏 + 左侧可折叠导航 + 宽屏双栏设置中心骨架与基础快捷键（`Ctrl+,`、`Ctrl+R`、`Ctrl+Shift+C`、`Esc`）
-- [ ] **关于页面**：展示客户端版本、编译模式、Python / Beancount / Fava 运行时版本（复用 `engine.versions()`）、仓库地址与反馈入口、开源许可列表
-- [ ] **完整诊断日志**：Rust 侧持久化运行期日志环（启动耗时、引擎 stdout/stderr、Git 输出、异常），支持按级别筛选、脱敏、一键复制及导出报告文件
-- [ ] **偏好与账本配置补齐**：外观主题（浅色/深色/跟随系统并联动 Fava）、界面语言、默认打开报表路径、固定端口开关、账本级 `plugin_dirs` 配置界面
-- [ ] **存储与缓存管理**：展示托管环境/引擎目录/WebView2 缓存/日志目录体积，支持一键打开目录与清理缓存
-- [ ] **局域网 Wi-Fi 共享**：在 `desktop_server.py` 暴露已嵌入的 `sharing.py`（`start` / `stop` / `stats`），桌面端提供开关、认证配置、局域网地址与二维码
+- [x] 拆分 `desktop/frontend/app.js` 为模块化原生 ES Modules（`api/`、`components/`、`panels/`、`styles/`），无前端打包依赖
+- [x] 实现顶部紧凑栏 + 左侧可折叠导航 + 宽屏双栏设置中心骨架与基础快捷键（`Ctrl+,`、`Ctrl+R`、`Ctrl+Shift+C`、`Esc`）
+- [x] **关于页面**：展示客户端版本、编译模式、Python / Beancount / Fava 运行时版本（复用 `engine.versions()`）、仓库地址与反馈入口、开源许可列表
+- [x] **完整诊断日志**：Rust 侧持久化运行期日志环（启动耗时、引擎 stdout/stderr、Git 输出、异常），支持按级别筛选、脱敏、一键复制及导出报告文件
+- [x] **偏好与账本配置补齐**：外观主题（浅色/深色/跟随系统并联动 Fava）、界面语言、默认打开报表路径、固定端口开关、账本级 `plugin_dirs` 配置界面
+- [x] **存储与缓存管理**：展示托管环境/引擎目录/WebView2 缓存/日志目录体积，支持一键打开目录与清理缓存
+- [x] **局域网 Wi-Fi 共享**：在 `desktop_server.py` 暴露已嵌入的 `sharing.py`（`start` / `stop` / `stats`），桌面端提供开关、认证配置、局域网地址（二维码待按需补充）
 
 **Phase 1 验收标准**：
 - `cargo test`、`cargo build --release` 通过，产物体积 `< 10 MB`；
