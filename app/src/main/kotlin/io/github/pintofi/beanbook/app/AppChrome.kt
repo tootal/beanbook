@@ -140,7 +140,7 @@ internal fun LedgerTopBar(
     healthy: Boolean = health?.contains(Strings.get(R.string.health_no_errors)) == true,
     /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
     onAddEntry: (() -> Unit)? = null,
-    /** Shares the diagnostics report directly; null leaves the shortcut out of the bar. */
+    /** Shares the diagnostics report directly from the Diagnostics row; null leaves it out. */
     onShareDiagnostics: (() -> Unit)? = null,
     /** Opens Diagnostics from the + menu; null leaves the row out of the menu. */
     onOpenDiagnostics: (() -> Unit)? = null,
@@ -327,22 +327,13 @@ internal fun LedgerTopBar(
                     Icon(Icons.Filled.FilterList, contentDescription = null)
                 }
             }
-            val shareReport = onShareDiagnostics
-            if (shareReport != null) {
-                val shareCd = stringResource(R.string.share_report_cd)
-                IconButton(
-                    onClick = shareReport,
-                    modifier = Modifier.semantics { contentDescription = shareCd },
-                ) {
-                    Icon(Icons.Filled.Share, contentDescription = null)
-                }
-            }
-            if (onAddEntry != null || onOpenDiagnostics != null ||
+            if (onAddEntry != null || onOpenDiagnostics != null || onShareDiagnostics != null ||
                 githubSync?.state?.isConfigured == true || onOpenAbout != null
             ) {
                 TopBarMenuAction(
                     onAddEntry = onAddEntry,
                     onOpenDiagnostics = onOpenDiagnostics,
+                    onShareDiagnostics = onShareDiagnostics,
                     githubSync = githubSync,
                     onOpenGitHubSync = onOpenGitHubSync,
                     onOpenAbout = onOpenAbout,
@@ -424,6 +415,10 @@ private data class TopBarMenuItem(
     val onClick: () -> Unit,
     /** When set, the trailing label becomes its own button instead of joining the row's tap. */
     val onTrailingClick: (() -> Unit)? = null,
+    /** Optional one-tap icon at the end of the row, separate from opening the row. */
+    val trailingIcon: ImageVector? = null,
+    val trailingIconDescription: String? = null,
+    val onTrailingIconClick: (() -> Unit)? = null,
 )
 
 /**
@@ -437,6 +432,7 @@ private data class TopBarMenuItem(
 private fun TopBarMenuAction(
     onAddEntry: (() -> Unit)?,
     onOpenDiagnostics: (() -> Unit)?,
+    onShareDiagnostics: (() -> Unit)?,
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi?,
     onOpenGitHubSync: (() -> Unit)?,
     onOpenAbout: (() -> Unit)?,
@@ -446,6 +442,7 @@ private fun TopBarMenuAction(
     val syncLabel = stringResource(R.string.gh_sync_menu_title)
     val syncDatePattern = stringResource(R.string.gh_sync_menu_date_pattern)
     val diagnosticsLabel = stringResource(R.string.more_section_diagnostics)
+    val shareCd = stringResource(R.string.share_report_cd)
     val aboutLabel = stringResource(R.string.more_section_about)
     val aboutVersionWithBuild = stringResource(
         R.string.about_version_with_build,
@@ -595,7 +592,15 @@ private fun TopBarMenuAction(
                 TopBarMenuItem(
                     title = diagnosticsLabel,
                     icon = Icons.Filled.BugReport,
-                    showChevron = true,
+                    showChevron = onShareDiagnostics == null,
+                    trailingIcon = onShareDiagnostics?.let { Icons.Filled.Share },
+                    trailingIconDescription = shareCd,
+                    onTrailingIconClick = onShareDiagnostics?.let { share ->
+                        {
+                            open = false
+                            share()
+                        }
+                    },
                     onClick = {
                         open = false
                         onOpenDiagnostics()
@@ -671,7 +676,11 @@ private fun TopBarMenu(
     val container = MaterialTheme.colorScheme.inverseSurface
     val content = MaterialTheme.colorScheme.inverseOnSurface
     val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
-    val menuWidth = if (items.any { it.subtitle != null }) 236.dp else 136.dp
+    val menuWidth = when {
+        items.any { it.subtitle != null } -> 236.dp
+        items.any { it.onTrailingIconClick != null } -> 184.dp
+        else -> 136.dp
+    }
     androidx.compose.foundation.layout.Column(
         horizontalAlignment = if (ltr) androidx.compose.ui.Alignment.End else androidx.compose.ui.Alignment.Start,
     ) {
@@ -716,6 +725,7 @@ private fun TopBarMenu(
                             .heightIn(min = if (item.subtitle != null) 64.dp else 48.dp),
                     ) {
                         val hasTrailingButton = item.trailingLabel != null && item.onTrailingClick != null
+                        val hasTrailingIcon = item.trailingIcon != null && item.onTrailingIconClick != null
                         val rowVertical = if (item.subtitle != null) 9.dp else 10.dp
                         Row(
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -724,7 +734,7 @@ private fun TopBarMenu(
                                 .clickable(enabled = item.enabled, role = Role.Button, onClick = item.onClick)
                                 .padding(
                                     start = 18.dp,
-                                    end = if (hasTrailingButton) 8.dp else 18.dp,
+                                    end = if (hasTrailingButton || hasTrailingIcon) 6.dp else 18.dp,
                                     top = rowVertical,
                                     bottom = rowVertical,
                                 )
@@ -780,13 +790,32 @@ private fun TopBarMenu(
                                 }
                                 TopBarMenuTrailing.NONE -> Unit
                             }
-                            if (item.showChevron) {
+                            if (item.showChevron && !hasTrailingIcon) {
                                 androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
                                 Icon(
                                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                     contentDescription = null,
                                     tint = content.copy(alpha = 0.6f),
                                     modifier = Modifier.width(16.dp).height(16.dp),
+                                )
+                            }
+                        }
+                        if (hasTrailingIcon) {
+                            val icon = item.trailingIcon!!
+                            val cd = item.trailingIconDescription
+                            IconButton(
+                                onClick = item.onTrailingIconClick!!,
+                                modifier = Modifier
+                                    .padding(end = 4.dp)
+                                    .width(44.dp)
+                                    .height(44.dp)
+                                    .semantics { if (cd != null) contentDescription = cd },
+                            ) {
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                    tint = content.copy(alpha = 0.86f),
+                                    modifier = Modifier.width(20.dp).height(20.dp),
                                 )
                             }
                         }

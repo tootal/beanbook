@@ -600,8 +600,8 @@ internal fun LedgerApp(
         snackbarHost = { if (!adding) UndoBar() },
         topBar = {
             // The sync, Diagnostics and About rows live inside the + menu, which every
-            // non-form screen carries; the quick share icon shares the same report as the
-            // Diagnostics screen's button.
+            // non-form screen carries; the Diagnostics row's share icon shares the same
+            // report as the Diagnostics screen's button.
             val barMenu = !adding
             val barSync = githubSync.takeIf { barMenu }
             LedgerTopBar(

@@ -202,8 +202,9 @@ class AddFormChromeTest {
         assertEquals(1, opened)
     }
 
-    @Test fun theShareShortcutSharesTheDiagnosticsReport() {
+    @Test fun theShareShortcutSitsInsideThePlusMenuNotTheTopBar() {
         var shared = 0
+        var diagnostics = 0
         compose.setContent {
             MaterialTheme {
                 LedgerTopBar(
@@ -212,14 +213,19 @@ class AddFormChromeTest {
                     sectionTitle = null,
                     onBack = {},
                     onSwitchProject = {},
+                    onOpenDiagnostics = { diagnostics++ },
                     onShareDiagnostics = { shared++ },
                 )
             }
         }
+        val shareCd = compose.activity.getString(R.string.share_report_cd)
+        compose.onNodeWithContentDescription(shareCd).assertDoesNotExist()
         compose.onNodeWithContentDescription(
-            compose.activity.getString(R.string.share_report_cd),
+            compose.activity.getString(R.string.nav_more_options_cd),
         ).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(shareCd).assertIsDisplayed().performClick()
         assertEquals(1, shared)
+        assertEquals(0, diagnostics)
     }
 
     @Test fun newEntryIsFirstWhenOfferedInTheMenu() {
