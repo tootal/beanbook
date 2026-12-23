@@ -101,7 +101,8 @@ class EngineManager(
             if (result is EngineStatus.Failed) {
                 logWarn(TAG, "engine failed to start: ${result.message}")
             } else {
-                logInfo(TAG, "engine started")
+                val startup = (result as? EngineStatus.Serving)?.startupMillis
+                logInfo(TAG, "engine started" + (startup?.let { " startup_ms=$it" } ?: ""))
             }
         }
     }

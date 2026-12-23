@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.50] - 2026-12-23
+
+### Changed
+
+- Beancount's parse cache is also validated by file content: a sync or Git operation that only changes timestamps no longer re-parses all 80k entries, while real edits still reload.
+- Engine startup logs now include the startup duration so slow first opens can be attributed to a phase.
+
 ## [1.0.49] - 2026-12-23
 
 ### Changed

@@ -199,6 +199,112 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     )
 
 
+def _use_content_hashed_load_cache(loader) -> None:
+    """Validate Beancount's pickle cache by file content, not only mtimes.
+
+    Beancount's `compute_input_hash` folds in each include's mtime and size. A sync or a
+    checkout that rewrites the same text changes the mtime, so every launch after it parses
+    all 80k entries again (6 s on the phone) even though the native snapshot's content hash
+    says nothing changed. Keep Beancount's original mtime hash for compatibility with caches
+    written before this patch, and also remember a SHA-256 of the content: when mtimes move
+    but the bytes are identical the cache still hits; when bytes change the hash differs and
+    the ledger is reloaded. The small sidecar lets an older cache adopt the content hash
+    without rewriting the large pickle on its first hit.
+    """
+    if getattr(loader, "_beanbook_content_cache_installed", False):
+        return
+    import hashlib
+    import os
+    import tempfile
+
+    original_needs_refresh = loader.needs_refresh
+    original_load = loader._load
+
+    def content_hash(files) -> str:
+        digest = hashlib.sha256()
+        for name in sorted(str(item) for item in files):
+            digest.update(name.encode("utf-8") + b"\0")
+            try:
+                stat = os.stat(name)
+                digest.update(str(stat.st_size).encode("ascii") + b"\0")
+                with open(name, "rb") as handle:
+                    for chunk in iter(lambda: handle.read(1 << 20), b""):
+                        digest.update(chunk)
+            except OSError:
+                digest.update(b"\0missing")
+        return digest.hexdigest()
+
+    def sidecar(files):
+        directories = []
+        configured = os.environ.get("BEANBOOK_LOADER_CACHE_DIR")
+        if configured:
+            directories.append(configured)
+        if hasattr(sys, "getandroidapilevel"):
+            directories.append(os.path.join(tempfile.gettempdir(), "loader-cache"))
+        directories.append(os.path.join(tempfile.gettempdir(), "beanbook-loader-content"))
+        directory = directories[0]
+        try:
+            os.makedirs(directory, exist_ok=True)
+        except OSError:
+            return None
+        key = hashlib.sha256("\0".join(sorted(str(f) for f in files)).encode("utf-8")).hexdigest()[:24]
+        return Path(directory) / f"content-{key}"
+
+    def read_sidecar(files):
+        path = sidecar(files)
+        if path is None:
+            return None
+        try:
+            value = path.read_text(encoding="ascii").strip()
+            return value or None
+        except OSError:
+            return None
+
+    def write_sidecar(files, value: str) -> None:
+        path = sidecar(files)
+        if path is None:
+            return
+        try:
+            temporary = path.with_name(path.name + ".part")
+            temporary.write_text(value, encoding="ascii")
+            temporary.replace(path)
+        except OSError:
+            pass
+
+    def needs_refresh(options_map) -> bool:
+        if options_map is None:
+            return True
+        files = options_map.get("include") or []
+        stored = options_map.get("_beanbook_content_hash") or read_sidecar(files)
+        stale = original_needs_refresh(options_map)
+        if not stale:
+            if stored is None:
+                # Legacy cache whose mtime hash still matches; record its content hash so a
+                # later touch that leaves bytes alone does not force a full parse.
+                write_sidecar(files, content_hash(files))
+            return False
+        if stored is None:
+            return True
+        if content_hash(files) != stored:
+            return True
+        options_map["_beanbook_content_hash"] = stored
+        write_sidecar(files, stored)
+        return False
+
+    def load_with_content_hash(sources, *args, **kwargs):
+        entries, errors, options_map = original_load(sources, *args, **kwargs)
+        try:
+            files = options_map.get("include") or []
+            value = content_hash(files)
+            options_map["_beanbook_content_hash"] = value
+            write_sidecar(files, value)
+        except Exception:  # noqa: BLE001 - bookkeeping must never fail a load
+            pass
+        return entries, errors, options_map
+
+    loader.needs_refresh = needs_refresh
+    loader._load = load_with_content_hash
+    loader._beanbook_content_cache_installed = True  # type: ignore[attr-defined]
 def _install_dashboard_query_cache() -> None:
     """Keep fava-dashboards BQL answers for the loaded ledger and filter.
 
@@ -263,6 +369,8 @@ def _use_cached_fava_loads() -> None:
     try:
         from beancount import loader
         import fava.beans.load as fava_load
+
+        _use_content_hashed_load_cache(loader)
 
         def load_file(beancount_file_path: str, *, is_encrypted: bool = False):
             # `loader.load_file` handles encrypted files itself and validates the cache.
