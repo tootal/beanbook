@@ -679,12 +679,14 @@ QuickAddScreen(
                     // whatever the file's default-page option asks for; picking a report from the
                     // list overrides it from then on.
                     val extensionHealth = ledger?.extensionHealth.orEmpty()
+                    // While Fava is still loading, an empty health map is unknown. Keep a
+                    // pinned dashboards route instead of falling back as if the plugin were absent.
+                    val dashboardsAvailable = ledger?.extensionHealthComplete == false ||
+                        io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(extensionHealth)
                     val openingPath = navigation.customReportPath?.takeIf { it.isNotBlank() }
                         ?: io.github.pintofi.beanbook.app.ui.DefaultReport.available(
                             key = navigation.defaultReport,
-                            hasDashboards = io.github.pintofi.beanbook.app.ui.dashboardsExtensionLoaded(
-                                extensionHealth,
-                            ),
+                            hasDashboards = dashboardsAvailable,
                         ).path
                     // A custom tab list has no ledger-default report to fall back to. If a
                     // transient recomposition drops the selected tab's path, keep the last

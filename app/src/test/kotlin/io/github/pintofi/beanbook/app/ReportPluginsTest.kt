@@ -13,6 +13,7 @@ class ReportPluginsTest {
     private fun ledger(
         health: Map<String, String?> = emptyMap(),
         defaultPage: String? = null,
+        healthComplete: Boolean = true,
     ) = LedgerSnapshot(
         title = "Test",
         operatingCurrencies = emptyList(),
@@ -24,6 +25,7 @@ class ReportPluginsTest {
         includedFiles = emptyList(),
         loadMillis = 0,
         extensionHealth = health,
+        extensionHealthComplete = healthComplete,
         defaultPage = defaultPage,
     )
 
@@ -199,5 +201,36 @@ class ReportPluginsTest {
         assertTrue(dashboardsExtensionLoaded(mapOf("fava_dashboards" to null)))
         assertFalse(dashboardsExtensionLoaded(mapOf("fava_dashboards" to "No module named 'yaml'")))
         assertFalse(dashboardsExtensionLoaded(emptyMap()))
+    }
+
+    @Test
+    fun `unknown extension health is not reported as a missing plugin`() {
+        val loading = ledger(healthComplete = false)
+        assertNull(
+            reportPluginProblem(
+                page = "extension/FavaDashboards/",
+                ledger = loading,
+                catalogue = dashboards,
+                installed = mapOf("fava-dashboards" to "2.0.2"),
+                canInstall = true,
+                safeMode = false,
+            ),
+        )
+        assertTrue(
+            requiredPluginProblems(
+                requiredPlugins = listOf("fava-dashboards"),
+                ledger = loading,
+                catalogue = dashboards,
+                installed = mapOf("fava-dashboards" to "2.0.2"),
+                canInstall = true,
+                safeMode = false,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun `an unknown health answer does not claim dashboards are loaded`() {
+        assertFalse(dashboardsExtensionLoaded(emptyMap(), complete = false))
+        assertFalse(dashboardsExtensionLoaded(mapOf("fava_dashboards" to null), complete = false))
     }
 }

@@ -72,6 +72,12 @@ data class LedgerSnapshot(
      */
     val extensionHealth: Map<String, String?> = emptyMap(),
     /**
+     * Whether [extensionHealth] is Fava's final answer. A snapshot read while Fava is still
+     * loading the ledger carries an empty map and `false`: that is "not known yet", not
+     * "the ledger loaded none of its extensions", and must not be shown as a missing plugin.
+     */
+    val extensionHealthComplete: Boolean = true,
+    /**
      * The ledger's `default-page` Fava option, trimmed to a relative path, when it sets one.
      * Reports reads this to tell that its landing page is an extension route and name the
      * plugin to install, instead of opening a route Fava never mounted and getting a 404.

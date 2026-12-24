@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import kotlinx.coroutines.launch
@@ -96,6 +97,10 @@ class LedgerState(
         reader.read(ledgerPath, pluginDirs = "", allowBridge = allowBridge)
 
     fun load(ledgerPath: String) {
+        load(ledgerPath, healthRetry = 0)
+    }
+
+    private fun load(ledgerPath: String, healthRetry: Int) {
         // Another ledger: the last one's figures and accounts are not this one's, and a form built on them would
         // save with the wrong accounts and layout.
         if (ledgerPath != lastPath) _snapshot.value = null
@@ -120,6 +125,16 @@ class LedgerState(
                                 "accounts=${snapshot.accounts.size} errors=${snapshot.errors.size} " +
                                 "load_ms=${snapshot.loadMillis}",
                         )
+                        // Fava was still loading when this snapshot was read, so extension health is
+                        // "not known yet". Ask again shortly, a few times only, rather than leaving
+                        // the app on an answer that can never become known from this snapshot.
+                        if (!snapshot.extensionHealthComplete && healthRetry < MAX_HEALTH_RETRIES) {
+                            Diagnostics.i(TAG, "extension health incomplete; retrying ${healthRetry + 1}")
+                            scope.launch {
+                                delay(HEALTH_RETRY_DELAY_MS)
+                                if (started == generation) load(ledgerPath, healthRetry + 1)
+                            }
+                        }
                     }
                     .onFailure { error ->
                         // A ledger that cannot be parsed at all is different from a ledger
@@ -161,5 +176,7 @@ class LedgerState(
 
     private companion object {
         const val TAG = "LedgerState"
+        const val HEALTH_RETRY_DELAY_MS = 1_500L
+        const val MAX_HEALTH_RETRIES = 3
     }
 }

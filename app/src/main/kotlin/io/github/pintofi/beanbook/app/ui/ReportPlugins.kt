@@ -25,9 +25,18 @@ data class ReportPluginProblem(
         (catalogueId != null && catalogueId == other.catalogueId) || module == other.module
 }
 
-/** Whether the ledger declared fava-dashboards and Fava loaded it without error. */
-fun dashboardsExtensionLoaded(extensionHealth: Map<String, String?>): Boolean =
-    DefaultReport.DASHBOARDS_EXTENSION in extensionHealth &&
+/**
+ * Whether the ledger declared fava-dashboards and Fava loaded it without error.
+ *
+ * When [complete] is false the ledger snapshot was taken before Fava finished loading, so an
+ * empty health map says nothing about the plugin; callers must not treat it as absent.
+ */
+fun dashboardsExtensionLoaded(
+    extensionHealth: Map<String, String?>,
+    complete: Boolean = true,
+): Boolean =
+    complete &&
+        DefaultReport.DASHBOARDS_EXTENSION in extensionHealth &&
         extensionHealth[DefaultReport.DASHBOARDS_EXTENSION] == null
 
 /**
@@ -49,6 +58,8 @@ fun reportPluginProblem(
     if (!clean.startsWith("extension/")) return null
     val route = clean.removePrefix("extension/").substringBefore('/').trim()
     if (route.isEmpty()) return null
+    // Fava has not finished loading yet: an empty health map is unknown, not a missing plugin.
+    if (ledger != null && !ledger.extensionHealthComplete) return null
 
     val health = ledger?.extensionHealth.orEmpty()
     val matched = catalogueEntryForRoute(route, catalogue)
@@ -79,6 +90,9 @@ fun requiredPluginProblems(
     canInstall: Boolean,
     safeMode: Boolean,
 ): List<ReportPluginProblem> {
+    // The snapshot arrived before Fava reported its extensions; leave the notice out until a
+    // later snapshot knows the answer, rather than claiming an installed plugin was not loaded.
+    if (ledger != null && !ledger.extensionHealthComplete) return emptyList()
     val health = ledger?.extensionHealth.orEmpty()
     return requiredPlugins.map { it.trim() }.filter { it.isNotEmpty() }.distinct().mapNotNull { token ->
         val entry = catalogue.entries.firstOrNull { candidate ->

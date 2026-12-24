@@ -211,6 +211,7 @@ class LedgerReader(
         extensionHealth = root.optJSONObject("extension_health").let { health ->
             health?.keys()?.asSequence()?.associateWith { health.optStringOrNull(it) }.orEmpty()
         },
+        extensionHealthComplete = root.optBoolean("extension_health_complete", true),
         defaultPage = root.optJSONObject("fava_options")?.optStringOrNull("default_page")
             ?.trim()?.takeIf { it.isNotEmpty() },
         plugins = root.optJSONArray("plugins").map {

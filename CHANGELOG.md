@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.65] - 2026-12-24
+
+### Fixed
+
+- Stop showing a false "report plugin unavailable" notice after a ledger update when the first snapshot was read before Fava finished loading its extensions: an unknown extension-health answer is no longer treated as "plugin not loaded", and the app retries the snapshot briefly until Fava reports its final extension status.
+
 ## [1.0.64] - 2026-12-24
 
 ### Fixed
