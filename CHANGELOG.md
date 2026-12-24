@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.62] - 2026-12-24
+
+### Fixed
+
+- Stop a dashboard swipe from horizontally panning the whole page first and cropping/flashing its content: the dashboard viewport can no longer scroll horizontally, and the swipe handler takes over from the first horizontal movement instead of letting the browser pan first.
+- Swipes now follow the finger and slide the outgoing dashboard away before entering the adjacent tab; an incomplete swipe or an edge tab settles back, while a table that actually scrolls horizontally keeps its own gesture without blocking tab switches when it fits.
+
 ## [1.0.61] - 2026-12-24
 
 ### Fixed

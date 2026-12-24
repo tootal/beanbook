@@ -116,10 +116,11 @@ class DashboardNavigationTest {
         assertTrue(script.contains("bcaTabInForward"))
         assertTrue(script.contains("bcaTabInBack"))
         assertTrue(script.contains("prefers-reduced-motion"))
+        assertTrue("dashboard viewport must not pan horizontally during a swipe", script.contains("overflow-x:clip"))
     }
 
     @Test
-    fun `swipe script uses ordered dashboard urls and ignores vertical drags`() {
+    fun `swipe script follows the finger and ignores vertical drags`() {
         val script = FavaTheme.tabSwipeScript(listOf(overview, investments))
         assertTrue(script.contains("__bcaTabUrls"))
         assertTrue(script.contains("dashboard=_overview-"))
@@ -128,8 +129,13 @@ class DashboardNavigationTest {
         assertTrue(script.contains("touchmove"))
         assertTrue(script.contains("passive: false"))
         assertTrue(script.contains("preventDefault"))
-        assertTrue(script.contains("Math.abs(dy) >= Math.abs(dx)"))
+        assertTrue(script.contains("Math.abs(dy) > Math.abs(dx)"))
         assertTrue(script.contains("__bcaNavigateInPage"))
+        assertTrue("the dragging dashboard should track the finger", script.contains("translate3d("))
+        assertTrue(script.contains("style.transform"))
+        assertTrue(script.contains("touchcancel"))
+        assertTrue("a quick short swipe should still switch tabs", script.contains("velocity >= 0.28"))
+        assertTrue("swipe navigation should leave a timing/diagnostic marker", script.contains("tab-swipe"))
     }
 
     @Test

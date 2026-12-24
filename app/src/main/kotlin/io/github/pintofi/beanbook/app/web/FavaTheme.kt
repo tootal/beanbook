@@ -150,6 +150,12 @@ object FavaTheme {
             // Controls at the app's control radius.
             append("button:not(.unset):not(.round),.button,input,select,textarea{border-radius:10px;}")
 
+            // The dashboard table/chart cards can be a little wider than the phone viewport.
+            // Without clipping the root viewport, a horizontal tab swipe first pans that overflow
+            // (cropping the page under the finger) before our gesture handler can take over.
+            // `clip` prevents viewport panning without making body a scroll container, so inner
+            // tables and tab strips with their own overflow-x:auto keep scrolling.
+            append("html,body{overflow-x:clip!important;max-width:100%;}body{overscroll-behavior-x:none;}#favaDashboardsApp{overflow-x:clip;}")
             // Reports already has a native top bar. Fava's logo, "ledger › report" breadcrumb,
             // reload button and its floating hamburger/+ row all repeat or compete with that
             // bar, so hide them. The filter row itself moves into the app's half-screen
@@ -681,7 +687,15 @@ object FavaTheme {
                   try { window.__bcaTabSwipeCleanup(); } catch (ignored) {}
                 }
                 var tabs = window.__bcaTabUrls;
-                var startX = 0, startY = 0, tracking = false, locked = false;
+                var startX = 0, startY = 0, startTime = 0, tracking = false, locked = false;
+                var dragRoot = null, dragOffset = 0, settleTimer = 0, navTimer = 0;
+                var savedTransform = '', savedTransition = '', savedWillChange = '';
+                function motionAllowed() {
+                  try {
+                    return !(window.matchMedia &&
+                      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                  } catch (ignored) { return true; }
+                }
                 function dashboardOf(href) {
                   try { return new URL(href, location.href).searchParams.get('dashboard') || ''; }
                   catch (ignored) { return ''; }
@@ -694,9 +708,13 @@ object FavaTheme {
                   }
                   return -1;
                 }
+                function dashboardRoot() {
+                  var app = document.getElementById('favaDashboardsApp');
+                  return app ? app.firstElementChild : null;
+                }
                 function blockedTarget(node) {
                   if (!node || !node.closest) return false;
-                  return !!node.closest('input,textarea,select,[contenteditable="true"],[data-bca-no-swipe],.fd-investment-tabs,.fd-expense-tabs,.MuiTabs-root,.MuiTableContainer-root,[role="tablist"]');
+                  return !!node.closest('input,textarea,select,[contenteditable="true"],[data-bca-no-swipe],.fd-investment-tabs,.fd-expense-tabs,.MuiTabs-root,[role="tablist"]');
                 }
                 function inHorizontalScroller(node) {
                   var n = node;
@@ -710,49 +728,168 @@ object FavaTheme {
                   }
                   return false;
                 }
+                function targetFor(dx) {
+                  var index = currentIndex();
+                  if (index < 0) return -1;
+                  var next = dx < 0 ? index + 1 : index - 1;
+                  return next >= 0 && next < tabs.length ? next : -1;
+                }
+                function cancelTimers() {
+                  if (settleTimer) { clearTimeout(settleTimer); settleTimer = 0; }
+                  if (navTimer) { clearTimeout(navTimer); navTimer = 0; }
+                }
+                function clearRootStyle() {
+                  if (dragRoot) {
+                    try {
+                      dragRoot.style.transform = savedTransform;
+                      dragRoot.style.transition = savedTransition;
+                      dragRoot.style.willChange = savedWillChange;
+                    } catch (ignored) {}
+                  }
+                  dragRoot = null;
+                  dragOffset = 0;
+                }
+                function beginDrag() {
+                  cancelTimers();
+                  dragRoot = dashboardRoot();
+                  dragOffset = 0;
+                  if (!dragRoot) return;
+                  savedTransform = dragRoot.style.transform || '';
+                  savedTransition = dragRoot.style.transition || '';
+                  savedWillChange = dragRoot.style.willChange || '';
+                  if (dragRoot.classList) {
+                    dragRoot.classList.remove('bca-tab-enter-forward', 'bca-tab-enter-back');
+                  }
+                  dragRoot.style.transition = 'none';
+                  dragRoot.style.willChange = 'transform';
+                }
+                function setOffset(dx) {
+                  if (!dragRoot) return;
+                  var width = document.documentElement.clientWidth || window.innerWidth || 390;
+                  var max = Math.max(96, width * 0.86);
+                  var sign = dx < 0 ? -1 : 1;
+                  var magnitude = Math.abs(dx);
+                  var target = targetFor(dx);
+                  if (target < 0) magnitude *= 0.22;
+                  if (magnitude > max) magnitude = max + (magnitude - max) * 0.18;
+                  dragOffset = sign * magnitude;
+                  dragRoot.style.transform = 'translate3d(' + dragOffset.toFixed(1) + 'px,0,0)';
+                }
+                function settleBack() {
+                  var el = dragRoot;
+                  if (!el) return;
+                  if (!motionAllowed() || Math.abs(dragOffset) < 1) {
+                    clearRootStyle();
+                    return;
+                  }
+                  el.style.transition = 'transform 190ms cubic-bezier(.2,.8,.2,1)';
+                  el.style.transform = 'translate3d(0,0,0)';
+                  settleTimer = setTimeout(function () {
+                    settleTimer = 0;
+                    clearRootStyle();
+                  }, 210);
+                }
+                function navigateTo(next, dir, dx, dy, velocity) {
+                  var target = tabs[next];
+                  try {
+                    console.log('BeanbookTiming ' + JSON.stringify({
+                      kind: 'tab-swipe', action: 'navigate', index: next, dir: dir,
+                      dx: Math.round(dx), dy: Math.round(dy),
+                      v: velocity ? Math.round(velocity * 1000) / 1000 : 0
+                    }));
+                  } catch (ignored) {}
+                  var el = dragRoot;
+                  var commit = function () {
+                    if (el) {
+                      try {
+                        el.style.transform = savedTransform;
+                        el.style.transition = savedTransition;
+                        el.style.willChange = savedWillChange;
+                      } catch (ignored) {}
+                    }
+                    var ok = false;
+                    if (window.__bcaNavigateInPage) ok = !!window.__bcaNavigateInPage(target, dir);
+                    if (!ok) { dragOffset = 0; settleBack(); return; }
+                    dragRoot = null;
+                    dragOffset = 0;
+                  };
+                  if (motionAllowed() && el) {
+                    var width = document.documentElement.clientWidth || window.innerWidth || 390;
+                    var exit = Math.min(width * 0.3, 110 + Math.abs(dx) * 0.25);
+                    var exitX = dir > 0 ? -exit : exit;
+                    el.style.transition = 'transform 110ms cubic-bezier(.2,.7,.2,1)';
+                    el.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px,0,0)';
+                    navTimer = setTimeout(function () {
+                      navTimer = 0;
+                      commit();
+                    }, 105);
+                  } else {
+                    commit();
+                  }
+                }
                 function onStart(e) {
                   if (!e.touches || e.touches.length !== 1) { tracking = false; locked = false; return; }
                   var t = e.touches[0];
                   if (blockedTarget(e.target) || inHorizontalScroller(e.target)) { tracking = false; locked = false; return; }
+                  if (navTimer) {
+                    clearTimeout(navTimer); navTimer = 0;
+                    if (dragRoot) clearRootStyle();
+                  }
+                  if (settleTimer) {
+                    clearTimeout(settleTimer); settleTimer = 0;
+                    clearRootStyle();
+                  }
                   startX = t.clientX;
                   startY = t.clientY;
+                  startTime = Date.now();
                   tracking = true;
                   locked = false;
+                  dragRoot = null;
+                  dragOffset = 0;
                 }
                 function onMove(e) {
                   if (!tracking || !e.touches || e.touches.length !== 1) return;
                   var t = e.touches[0], dx = t.clientX - startX, dy = t.clientY - startY;
                   if (!locked) {
-                    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-                    if (Math.abs(dy) >= Math.abs(dx)) { tracking = false; return; }
+                    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+                    if (Math.abs(dy) > Math.abs(dx)) { tracking = false; return; }
                     if (inHorizontalScroller(e.target)) { tracking = false; return; }
                     locked = true;
+                    beginDrag();
                   }
                   if (e.cancelable) e.preventDefault();
+                  setOffset(dx);
                 }
-                function onEnd(e) {
-                  if (!tracking) return;
+                function finish(dx, dy, velocity) {
                   tracking = false;
                   if (!locked) return;
                   locked = false;
-                  var t = e.changedTouches && e.changedTouches[0];
-                  if (!t) return;
-                  var dx = t.clientX - startX, dy = t.clientY - startY;
-                  if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
-                  var index = currentIndex();
-                  if (index < 0) return;
-                  var next = dx < 0 ? index + 1 : index - 1;
-                  if (next < 0 || next >= tabs.length) return;
-                  if (window.__bcaNavigateInPage) {
-                    window.__bcaNavigateInPage(tabs[next], dx < 0 ? 1 : -1);
-                  }
+                  if (Math.abs(dy) > Math.abs(dx) * 1.2) { settleBack(); return; }
+                  var next = targetFor(dx);
+                  var farEnough = Math.abs(dx) >= 48 || (Math.abs(dx) >= 24 && velocity >= 0.28);
+                  if (next < 0 || !farEnough) { settleBack(); return; }
+                  navigateTo(next, dx < 0 ? 1 : -1, dx, dy, velocity);
                 }
-                function onCancel() { tracking = false; locked = false; }
+                function onEnd(e) {
+                  if (!tracking) return;
+                  var t = e.changedTouches && e.changedTouches[0];
+                  if (!t) { tracking = false; locked = false; settleBack(); return; }
+                  var dx = t.clientX - startX, dy = t.clientY - startY;
+                  var elapsed = Math.max(1, Date.now() - startTime);
+                  finish(dx, dy, Math.abs(dx) / elapsed);
+                }
+                function onCancel() {
+                  tracking = false;
+                  locked = false;
+                  settleBack();
+                }
                 document.addEventListener('touchstart', onStart, {capture: true, passive: true});
                 document.addEventListener('touchmove', onMove, {capture: true, passive: false});
                 document.addEventListener('touchend', onEnd, {capture: true, passive: true});
                 document.addEventListener('touchcancel', onCancel, {capture: true, passive: true});
                 window.__bcaTabSwipeCleanup = function () {
+                  cancelTimers();
+                  clearRootStyle();
                   document.removeEventListener('touchstart', onStart, true);
                   document.removeEventListener('touchmove', onMove, true);
                   document.removeEventListener('touchend', onEnd, true);
