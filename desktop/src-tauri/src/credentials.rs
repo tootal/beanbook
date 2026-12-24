@@ -14,6 +14,8 @@ pub struct GitHubCredentials {
     pub oauth_access_token: Option<String>,
     #[serde(default)]
     pub oauth_refresh_token: Option<String>,
+    #[serde(default)]
+    pub remote_secrets: std::collections::HashMap<String, String>,
 }
 
 pub fn creds_file_path() -> PathBuf {
@@ -149,6 +151,10 @@ mod tests {
             pat: Some("ghp_test_token_12345".to_string()),
             oauth_access_token: Some("gho_access_abc".to_string()),
             oauth_refresh_token: Some("ghr_refresh_xyz".to_string()),
+            remote_secrets: std::collections::HashMap::from([(
+                "srv-1".to_string(),
+                "remote_pw_999".to_string(),
+            )]),
         };
 
         save_credentials_to(&path, &creds).expect("save should succeed");
@@ -160,6 +166,10 @@ mod tests {
         assert_eq!(loaded.pat.as_deref(), Some("ghp_test_token_12345"));
         assert_eq!(loaded.oauth_access_token.as_deref(), Some("gho_access_abc"));
         assert_eq!(loaded.oauth_refresh_token.as_deref(), Some("ghr_refresh_xyz"));
+        assert_eq!(
+            loaded.remote_secrets.get("srv-1").map(String::as_str),
+            Some("remote_pw_999")
+        );
 
         clear_credentials_at(&path);
         assert!(!path.exists());

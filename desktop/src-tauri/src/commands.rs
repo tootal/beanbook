@@ -1,5 +1,6 @@
 use crate::config::{
     add_or_select_ledger, app_config_dir, app_data_dir, save_config, AppConfig, GitHubConfig,
+    RemoteFavaEntry,
 };
 use crate::credentials::{self, GitHubCredentials};
 use crate::diagnostics;
@@ -1208,6 +1209,388 @@ pub async fn github_sync_now(app: AppHandle) -> Result<serde_json::Value, String
         ),
     );
     Ok(result)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteServerView {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    pub username: Option<String>,
+    pub has_secret: bool,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteTestResult {
+    pub ok: bool,
+    pub status: Option<u16>,
+    pub latency_ms: u64,
+    pub message: String,
+}
+
+fn validate_remote_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let parsed = reqwest::Url::parse(trimmed).map_err(|e| format!("无效 URL: {e}"))?;
+    match parsed.scheme() {
+        "https" => Ok(trimmed.to_string()),
+        "http" => {
+            let host = parsed.host_str().unwrap_or("");
+            let is_local = host.eq_ignore_ascii_case("localhost")
+                || host == "127.0.0.1"
+                || host.starts_with("192.168.")
+                || host.starts_with("10.")
+                || host.starts_with("172.");
+            if is_local {
+                Ok(trimmed.to_string())
+            } else {
+                Err("公网远程 Fava 连接必须使用 https://".to_string())
+            }
+        }
+        other => Err(format!("不支持的协议: {other}（请使用 https://）")),
+    }
+}
+
+#[tauri::command]
+pub fn remote_list(state: State<'_, AppState>) -> Result<Vec<RemoteServerView>, String> {
+    let cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+    let creds = credentials::load_credentials();
+    let active_id = cfg.active_remote_id.as_deref();
+    Ok(cfg
+        .remote_servers
+        .iter()
+        .map(|s| RemoteServerView {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            url: s.url.clone(),
+            username: s.username.clone(),
+            has_secret: creds
+                .remote_secrets
+                .get(&s.id)
+                .is_some_and(|v| !v.is_empty()),
+            active: active_id == Some(s.id.as_str()),
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn remote_save(
+    state: State<'_, AppState>,
+    id: Option<String>,
+    name: String,
+    url: String,
+    username: Option<String>,
+    secret: Option<String>,
+) -> Result<String, String> {
+    let clean_name = name.trim().to_string();
+    if clean_name.is_empty() {
+        return Err("服务器名称不能为空".to_string());
+    }
+    let clean_url = validate_remote_url(&url)?;
+    let clean_user = username.and_then(|u| {
+        let t = u.trim().to_string();
+        if t.is_empty() { None } else { Some(t) }
+    });
+    let server_id = id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("remote-{}", rand::random::<u32>()));
+
+    {
+        let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        if let Some(existing) = cfg.remote_servers.iter_mut().find(|s| s.id == server_id) {
+            existing.name = clean_name;
+            existing.url = clean_url;
+            existing.username = clean_user;
+        } else {
+            cfg.remote_servers.push(RemoteFavaEntry {
+                id: server_id.clone(),
+                name: clean_name,
+                url: clean_url,
+                username: clean_user,
+            });
+        }
+        save_config(&cfg)?;
+    }
+
+    if let Some(sec) = secret {
+        let trimmed = sec.trim().to_string();
+        if !trimmed.is_empty() {
+            let mut creds = credentials::load_credentials();
+            creds.remote_secrets.insert(server_id.clone(), trimmed);
+            credentials::save_credentials(&creds)?;
+        }
+    }
+    diagnostics::log_event("INFO", "remote", &format!("saved remote server {server_id}"));
+    Ok(server_id)
+}
+
+#[tauri::command]
+pub fn remote_delete(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    {
+        let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        cfg.remote_servers.retain(|s| s.id != id);
+        if cfg.active_remote_id.as_deref() == Some(id.as_str()) {
+            cfg.active_remote_id = None;
+        }
+        save_config(&cfg)?;
+    }
+    let mut creds = credentials::load_credentials();
+    if creds.remote_secrets.remove(&id).is_some() {
+        let _ = credentials::save_credentials(&creds);
+    }
+    diagnostics::log_event("INFO", "remote", &format!("deleted remote server {id}"));
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remote_test(
+    url: String,
+    username: Option<String>,
+    secret: Option<String>,
+    id: Option<String>,
+) -> Result<RemoteTestResult, String> {
+    let clean_url = validate_remote_url(&url)?;
+    let resolved_secret = secret
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            id.and_then(|sid| credentials::load_credentials().remote_secrets.get(&sid).cloned())
+        });
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| format!("无法创建 HTTP 客户端: {e}"))?;
+        let started = Instant::now();
+        let mut req = client.get(&clean_url);
+        if let Some(u) = username.as_deref().filter(|s| !s.trim().is_empty()) {
+            req = req.basic_auth(u, resolved_secret.as_deref());
+        } else if let Some(tok) = resolved_secret.as_deref().filter(|s| !s.trim().is_empty()) {
+            req = req.bearer_auth(tok);
+        }
+        match req.send() {
+            Ok(resp) => {
+                let code = resp.status().as_u16();
+                let ms = started.elapsed().as_millis() as u64;
+                let ok = resp.status().is_success() || code == 401 || code == 302;
+                Ok(RemoteTestResult {
+                    ok,
+                    status: Some(code),
+                    latency_ms: ms,
+                    message: if code == 401 {
+                        "服务可达，但需要认证或凭据不正确 (401)".to_string()
+                    } else if resp.status().is_success() {
+                        format!("连接成功 (HTTP {code})")
+                    } else {
+                        format!("收到响应 (HTTP {code})")
+                    },
+                })
+            }
+            Err(e) => Ok(RemoteTestResult {
+                ok: false,
+                status: None,
+                latency_ms: started.elapsed().as_millis() as u64,
+                message: format!("连接失败: {e}"),
+            }),
+        }
+    })
+    .await
+    .map_err(|e| format!("测试任务失败: {e}"))?
+}
+
+#[tauri::command]
+pub fn remote_connect(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let target_url = {
+        let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        let entry = cfg
+            .remote_servers
+            .iter()
+            .find(|s| s.id == id)
+            .ok_or_else(|| "未找到该远程服务器".to_string())?;
+        let url = validate_remote_url(&entry.url)?;
+        cfg.active_remote_id = Some(id.clone());
+        save_config(&cfg)?;
+        url
+    };
+    if let Some(fava_wv) = app.get_webview("fava") {
+        let parsed = target_url
+            .parse()
+            .map_err(|e| format!("无效目标 URL: {e}"))?;
+        let _ = fava_wv.navigate(parsed);
+    }
+    diagnostics::log_event("INFO", "remote", &format!("connected to remote {id}"));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn remote_disconnect(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    {
+        let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        cfg.active_remote_id = None;
+        save_config(&cfg)?;
+    }
+    navigate_fava_home(app, state);
+    diagnostics::log_event("INFO", "remote", "disconnected remote Fava");
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn backup_pick_save_path(
+    app: AppHandle,
+    default_name: Option<String>,
+) -> Result<Option<String>, String> {
+    let file_name = default_name
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "beanbook-backup.bcaz".to_string());
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_file_name(&file_name)
+            .add_filter("Beanbook 备份归档", &["bcaz"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| format!("保存对话框失败: {e}"))?;
+    Ok(picked.map(|p| p.to_string()))
+}
+
+#[tauri::command]
+pub async fn backup_pick_open_path(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Beanbook 备份归档", &["bcaz", "zip"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("打开对话框失败: {e}"))?;
+    Ok(picked.map(|p| p.to_string()))
+}
+
+#[tauri::command]
+pub async fn backup_create(
+    app: AppHandle,
+    output_path: String,
+    passphrase: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let py = find_helper_python(&state)?;
+    let (ledger_path, ledger_title, engine_versions) = {
+        let cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        let active = cfg
+            .active_ledger
+            .clone()
+            .ok_or_else(|| "尚未选择要备份的本地账本".to_string())?;
+        let title = cfg
+            .ledgers
+            .iter()
+            .find(|l| l.path == active)
+            .map(|l| l.name.clone())
+            .unwrap_or_else(|| "Ledger".to_string());
+        let vers = state.engine.current_status().versions;
+        (active, title, vers)
+    };
+    let source_dir = Path::new(&ledger_path)
+        .parent()
+        .ok_or_else(|| "无法确定账本目录".to_string())?
+        .to_string_lossy()
+        .to_string();
+    let root_file = Path::new(&ledger_path)
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string());
+
+    let mut versions_map = serde_json::Map::new();
+    if let Some(vstr) = engine_versions {
+        for part in vstr.split_whitespace() {
+            if let Some((k, v)) = part.split_once('=') {
+                versions_map.insert(k.to_string(), serde_json::Value::String(v.to_string()));
+            }
+        }
+    }
+
+    let payload = serde_json::json!({
+        "action": "create",
+        "source_dir": source_dir,
+        "output_path": output_path.trim(),
+        "project_id": "desktop-ledger",
+        "project_title": ledger_title,
+        "root_file": root_file,
+        "app_version": env!("CARGO_PKG_VERSION"),
+        "engine_versions": versions_map,
+        "passphrase": passphrase.filter(|s| !s.trim().is_empty()),
+    });
+
+    let resp = tauri::async_runtime::spawn_blocking(move || {
+        engine::run_backup_helper(&py, payload)
+    })
+    .await
+    .map_err(|e| format!("备份任务失败: {e}"))??;
+
+    if resp["ok"].as_bool() == Some(true) {
+        diagnostics::log_event("INFO", "backup", "created .bcaz archive");
+        Ok(resp["data"].clone())
+    } else {
+        Err(resp["error"].as_str().unwrap_or("创建备份失败").to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn backup_inspect(
+    app: AppHandle,
+    archive_path: String,
+) -> Result<serde_json::Value, String> {
+    let py = find_helper_python(&app.state::<AppState>())?;
+    let payload = serde_json::json!({
+        "action": "inspect",
+        "archive_path": archive_path.trim(),
+    });
+    let resp = tauri::async_runtime::spawn_blocking(move || {
+        engine::run_backup_helper(&py, payload)
+    })
+    .await
+    .map_err(|e| format!("读取备份清单失败: {e}"))??;
+
+    if resp["ok"].as_bool() == Some(true) {
+        Ok(resp["data"].clone())
+    } else {
+        Err(resp["error"].as_str().unwrap_or("读取备份清单失败").to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn backup_restore(
+    app: AppHandle,
+    archive_path: String,
+    target_dir: String,
+    passphrase: Option<String>,
+    add_as_ledger: bool,
+) -> Result<serde_json::Value, String> {
+    let py = find_helper_python(&app.state::<AppState>())?;
+    let payload = serde_json::json!({
+        "action": "restore",
+        "archive_path": archive_path.trim(),
+        "target_dir": target_dir.trim(),
+        "passphrase": passphrase.filter(|s| !s.trim().is_empty()),
+    });
+    let resp = tauri::async_runtime::spawn_blocking(move || {
+        engine::run_backup_helper(&py, payload)
+    })
+    .await
+    .map_err(|e| format!("恢复备份失败: {e}"))??;
+
+    if resp["ok"].as_bool() != Some(true) {
+        return Err(resp["error"].as_str().unwrap_or("恢复备份失败").to_string());
+    }
+    let data = resp["data"].clone();
+    if add_as_ledger {
+        if let Some(root_path) = data["root_path"].as_str() {
+            let state = app.state::<AppState>();
+            let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+            add_or_select_ledger(&mut cfg, root_path);
+            save_config(&cfg)?;
+        }
+    }
+    diagnostics::log_event("INFO", "backup", "restored .bcaz archive");
+    Ok(data)
 }
 
 #[tauri::command]

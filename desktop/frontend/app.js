@@ -2,9 +2,11 @@ import { applyTheme, el, escapeHtml, state, t } from "./api/state.js";
 import { invoke, listen } from "./api/tauri.js";
 import { renderSidebar } from "./components/sidebar.js";
 import { updateTopbar } from "./components/topbar.js";
+import { showBackupPanel } from "./panels/backup.js";
 import { showCheckPanel } from "./panels/check.js";
 import { showGitPanel } from "./panels/git.js";
 import { showLedgersPanel } from "./panels/ledgers.js";
+import { showRemotePanel } from "./panels/remote.js";
 import { showSettingsPanel } from "./panels/settings.js";
 import { showSharingPanel } from "./panels/sharing.js";
 
@@ -96,6 +98,8 @@ async function handleNavigate(target) {
   }
   if (target === "panel:check") return showCheckPanel(ctx);
   if (target === "panel:git") return showGitPanel(ctx);
+  if (target === "panel:remote") return showRemotePanel(ctx);
+  if (target === "panel:backup") return showBackupPanel(ctx);
   if (target === "panel:sharing") return showSharingPanel(ctx);
   if (target === "panel:ledgers") return showLedgersPanel(ctx);
   if (target === "panel:settings") return showSettingsPanel(ctx);
@@ -222,6 +226,8 @@ function wireEvents() {
     if (event.payload === "settings") showSettingsPanel(ctx);
     if (event.payload === "check") showCheckPanel(ctx);
     if (event.payload === "git") showGitPanel(ctx);
+    if (event.payload === "remote") showRemotePanel(ctx);
+    if (event.payload === "backup") showBackupPanel(ctx);
     if (event.payload === "sharing") showSharingPanel(ctx);
   });
 }

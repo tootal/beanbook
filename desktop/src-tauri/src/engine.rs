@@ -50,6 +50,10 @@ const ENGINE_FILES: &[(&str, &str)] = &[
         include_str!("../../../engine-local/src/main/python/_nossl.py"),
     ),
     (
+        "backup.py",
+        include_str!("../../../engine-local/src/main/python/backup.py"),
+    ),
+    (
         "github_sync.py",
         include_str!("../../../engine-local/src/main/python/github_sync.py"),
     ),
@@ -162,17 +166,18 @@ pub fn extract_engine_files(target_dir: &Path) -> Result<PathBuf, String> {
     Ok(target_dir.join("desktop_server.py"))
 }
 
-/// Runs a single stdlib-only GitHub sync action via `desktop_server.py --github-cmd`.
-/// Payload is sent over stdin so tokens never appear on the process command line.
-pub fn run_github_helper(
+/// Runs a single stdlib-only helper action (`--github-cmd` or `--backup-cmd`) via stdin JSON.
+pub fn run_helper_cmd(
     python_path: &str,
+    flag: &str,
     payload: serde_json::Value,
+    tag: &str,
 ) -> Result<serde_json::Value, String> {
     use std::io::Write;
     let launcher = extract_engine_files(&engine_dir())?;
     let mut cmd = Command::new(python_path);
     cmd.arg(&launcher)
-        .arg("--github-cmd")
+        .arg(flag)
         .env("PYTHONUTF8", "1")
         .env("PYTHONIOENCODING", "utf-8")
         .stdin(Stdio::piped())
@@ -182,33 +187,50 @@ pub fn run_github_helper(
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("无法启动 Python GitHub 同步助手 ({python_path}): {e}"))?;
+        .map_err(|e| format!("无法启动 Python 助手 ({flag}, {python_path}): {e}"))?;
     let body = serde_json::to_vec(&payload).map_err(|e| format!("请求序列化失败: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(&body)
-            .map_err(|e| format!("写入同步请求失败: {e}"))?;
+            .map_err(|e| format!("写入助手请求失败: {e}"))?;
     }
     let out = child
         .wait_with_output()
-        .map_err(|e| format!("等待 GitHub 同步助手失败: {e}"))?;
+        .map_err(|e| format!("等待 Python 助手失败: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
     if stdout.is_empty() {
         let msg = if stderr.is_empty() {
-            "GitHub 同步助手未返回输出".to_string()
+            format!("{tag} 助手未返回输出")
         } else {
-            format!("GitHub 同步助手异常退出：{stderr}")
+            format!("{tag} 助手异常退出：{stderr}")
         };
-        diagnostics::log_event("ERROR", "github-sync", &msg);
+        diagnostics::log_event("ERROR", tag, &msg);
         return Err(msg);
     }
     let parsed: serde_json::Value = serde_json::from_str(&stdout).map_err(|e| {
-        let msg = format!("解析 GitHub 同步响应失败: {e} ({stdout})");
-        diagnostics::log_event("ERROR", "github-sync", &msg);
+        let msg = format!("解析 {tag} 响应失败: {e} ({stdout})");
+        diagnostics::log_event("ERROR", tag, &msg);
         msg
     })?;
     Ok(parsed)
+}
+
+/// Runs a single stdlib-only GitHub sync action via `desktop_server.py --github-cmd`.
+/// Payload is sent over stdin so tokens never appear on the process command line.
+pub fn run_github_helper(
+    python_path: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    run_helper_cmd(python_path, "--github-cmd", payload, "github-sync")
+}
+
+/// Runs a single stdlib-only `.bcaz` backup action via `desktop_server.py --backup-cmd`.
+pub fn run_backup_helper(
+    python_path: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    run_helper_cmd(python_path, "--backup-cmd", payload, "backup")
 }
 
 fn generate_token() -> String {
@@ -596,6 +618,7 @@ mod tests {
         assert!(dir.join("plugins.py").is_file());
         assert!(dir.join("source_saves.py").is_file());
         assert!(dir.join("_nossl.py").is_file());
+        assert!(dir.join("backup.py").is_file());
         assert!(dir.join("github_sync.py").is_file());
         let _ = fs::remove_dir_all(&dir);
     }

@@ -36,7 +36,12 @@ export function updateTopbar() {
   if (homeBtn) homeBtn.textContent = t("首页", "Home");
   if (reloadBtn) reloadBtn.textContent = t("重载", "Reload");
 
-  if (s && s.engine) {
+  const activeRemote = s?.config?.active_remote_id
+    ? (s.config.remote_servers || []).find((r) => r.id === s.config.active_remote_id)
+    : null;
+  if (activeRemote) {
+    setBadge("ok", t(`远程: ${activeRemote.name}`, `Remote: ${activeRemote.name}`));
+  } else if (s && s.engine) {
     if (s.engine.status === "ready") {
       const ms = s.engine.total_ms ? ` ${s.engine.total_ms}ms` : "";
       setBadge("ok", t(`运行中${ms}`, `Running${ms}`));
