@@ -2,6 +2,16 @@
 
 本文件是 `CHANGELOG.md` 的中文翻译，章节标题保留英文以便应用识别；版本号、日期、分组和条目数与英文版保持一一对应。
 
+## [1.0.60] - 2026-12-24
+
+### Fixed
+
+- 恢复 Python 的 `dis` 模块、`plistlib` 所需的 XML 解析器以及 Chaquopy 必需的 `asyncio` 模块：Java 启动会导入 `inspect`（其顶层依赖 `dis`），`pkg_resources`/`plistlib` 依赖 `xml.parsers.expat`，而 Chaquopy 的 Java 桥接会引用 `asyncio.coroutines`；裁掉它们导致 Python 启动失败并报 "Python startup previously failed, and cannot be retried"。
+
+### Changed
+
+- 移除未使用的 `multiprocessing` 目录和仅 Windows 使用的 `asyncio` 辅助模块，在恢复必需启动模块的同时让 release APK 仍保持在 20 MB 以内。
+
 ## [1.0.59] - 2026-12-24
 
 ### Fixed

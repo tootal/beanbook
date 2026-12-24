@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.60] - 2026-12-24
+
+### Fixed
+
+- Restored Python's `dis` module, the XML parser used by `plistlib`, and Chaquopy's required `asyncio` modules: Java startup imports `inspect` (which imports `dis`) and `pkg_resources`/`plistlib` (which imports `xml.parsers.expat`), while Chaquopy's Java bridge references `asyncio.coroutines`; pruning them made Python startup fail with "Python startup previously failed, and cannot be retried".
+
+### Changed
+
+- Removed the unused `multiprocessing` tree and Windows-only `asyncio` helpers so the release APK stays below 20 MB with the required startup modules restored.
+
 ## [1.0.59] - 2026-12-24
 
 ### Fixed
