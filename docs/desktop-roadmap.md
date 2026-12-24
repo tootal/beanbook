@@ -247,9 +247,9 @@ desktop/frontend/
 
 > 目标：打通最关键的 GitHub 同步体验，并通过 Strangler Fig 逐步消除双端同步逻辑分叉。
 
-- [ ] 实现 `desktop_server.py` 无账本轻量 `--helper-only` 模式，支持首次使用前直接从 GitHub 拉取账本
-- [ ] **GitHub 同步（共享 Python）**：在 `engine-local/src/main/python/github_sync.py` 用纯标准库实现 OAuth Device Flow / PAT、授权仓库列表、树对比增量同步、提交历史与 manifest 兼容格式，并补齐 Python 单测
-- [ ] **Windows 接入 GitHub 同步**：Token 存入 Windows Credential Manager，支持托管目录同步；保留“高级本地 Git 仓库模式”并补齐本地 `commit` 能力
+- [x] 实现 `desktop_server.py` 无账本轻量 `--github-cmd` 模式，支持首次使用前直接从 GitHub 拉取账本
+- [x] **GitHub 同步（共享 Python）**：在 `engine-local/src/main/python/github_sync.py` 用纯标准库实现 OAuth Device Flow / PAT、授权仓库列表、树对比增量同步、提交历史与 manifest 兼容格式，并补齐 Python 单测
+- [x] **Windows 接入 GitHub 同步**：Token 经 Windows DPAPI 加密保存，支持托管目录同步；保留“高级本地 Git 仓库模式”并补齐本地 `commit` 能力
 - [ ] **Android 迁移 GitHub 同步**：按第 6 节完成 Step 3 对照验收后，再清理 `:core-data/github` 中被替代的重复逻辑
 - [ ] **远程 Fava 连接**：桌面端支持配置远端 HTTPS Fava 地址与凭据（存入系统凭据管理器）并直接在 WebView2 打开
 - [ ] **加密备份与恢复（共享 Python）**：沉淀 `backup.py`（与 Android 备份格式兼容），桌面端支持手动备份、恢复与定时备份计划
