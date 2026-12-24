@@ -380,6 +380,7 @@ dependencies {
 }
 
 apply(from = "$rootDir/gradle/play-boundaries.gradle.kts")
+apply(from = "$rootDir/gradle/slim-apk-verification.gradle.kts")
 
 /**
  * Prints the SHA-256 of every release APK.

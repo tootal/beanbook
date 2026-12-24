@@ -27,6 +27,16 @@ cd C:\Users\TOOTAL\Documents\beanbook
 
 release 构建开启了 R8（`isMinifyEnabled` / `isShrinkResources`），体积约为 debug 包的一半（debug arm64 约 172 MB）。构建会出现大量 R8 关于 Kotlin metadata 的警告，属已知现象，但 R8 后的包每次都应真机冒烟验证。
 
+## 瘦身回归校验
+
+- 打包完成后，`packageExpertRelease` 会自动运行 `:app:verifyExpertReleaseRuntime`（Play 对应 `verifyPlayReleaseRuntime`）：检查 APK 中 `stdlib-common.imy`、`stdlib-arm64-v8a.imy`、`bootstrap.imy`、`requirements-common.imy` 与 JNI 库是否包含启动所需模块，确认 Fava watcher 补丁仍在、`watchfiles`/`anyio`/`lxml` 未被打回，并且 Expert APK 不超过 20.00 MiB。也可以手动运行：
+
+  ```powershell
+  .\gradlew.bat :app:verifyExpertReleaseRuntime --console=plain
+  ```
+
+- `engine-local/src/test/python/test_slim_runtime.py` 会读取 `app/build.gradle.kts` 的裁剪清单，在子进程中屏蔽被裁模块后实际启动引擎并请求账本页面；`verify.yml` 的 Python 测试任务每次都会跑它。
+
 ## 签名（临时方案）
 
 仓库目前没有配置 release keystore（`BCA_KEYSTORE*` 之类环境变量未设置），`assembleExpertRelease` 产出的是 **unsigned** APK，不能直接安装。当前做法是用本机调试证书签名，使其可侧载：
