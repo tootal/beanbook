@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.64] - 2026-12-24
+
+### Fixed
+
+- Reverted the 1.0.63 View Transitions transition: rapid swipes aborted the previous transition (`Transition was skipped`), and the snapshot could capture the new bottom-tab selection before the matching dashboard content rendered, leaving the bottom tab and page content misaligned; tab switches are back to a synchronous route change plus a position-only slide-in with no transition errors.
+- Kept the 1.0.63 gesture improvements and fade removal: only the 6px dead-zone slop is subtracted without discarding motion, release velocity uses the last 120ms of samples, and the page no longer fades in from 25% opacity.
+
 ## [1.0.63] - 2026-12-24
 
 ### Fixed

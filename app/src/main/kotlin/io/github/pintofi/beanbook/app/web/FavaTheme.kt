@@ -387,22 +387,17 @@ object FavaTheme {
                     (document.head || document.documentElement).appendChild(motionStyle);
                   }
                   motionStyle.textContent =
-                    // Fallback when the WebView has no View Transitions API: slide only, never fade
-                    // the whole page through 25% opacity (that read as a pale loading skeleton
-                    // after every tab switch).
-                    '@keyframes bcaTabInForward{from{transform:translate3d(24px,0,0)}to{transform:none}}' +
-                    '@keyframes bcaTabInBack{from{transform:translate3d(-24px,0,0)}to{transform:none}}' +
-                    '#favaDashboardsApp>div.bca-tab-enter-forward{animation:bcaTabInForward 180ms cubic-bezier(.22,.82,.26,1) both}' +
-                    '#favaDashboardsApp>div.bca-tab-enter-back{animation:bcaTabInBack 180ms cubic-bezier(.22,.82,.26,1) both}' +
-                    // Same-document View Transition for tab switches: the browser snapshots both
-                    // dashboards and slides them as two adjacent pages, continuing from the exact
-                    // drag offset the finger released at. No blank gap, no opacity flash.
-                    '@keyframes bcaVtOld{from{transform:translate3d(var(--bca-vt-old-from,0px),0,0)}to{transform:translate3d(var(--bca-vt-old-to,0px),0,0)}}' +
-                    '@keyframes bcaVtNew{from{transform:translate3d(var(--bca-vt-new-from,0px),0,0)}to{transform:translate3d(0,0,0)}}' +
-                    '::view-transition-group(root){animation:none!important}' +
-                    '::view-transition-old(root){animation:bcaVtOld var(--bca-vt-dur,230ms) cubic-bezier(.22,.82,.26,1) both!important}' +
-                    '::view-transition-new(root){animation:bcaVtNew var(--bca-vt-dur,230ms) cubic-bezier(.22,.82,.26,1) both!important}' +
-                    '@media (prefers-reduced-motion: reduce){#favaDashboardsApp>div.bca-tab-enter-forward,#favaDashboardsApp>div.bca-tab-enter-back{animation:none!important}::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none!important}}';
+                    // Slide only, never fade the whole page through 25% opacity (that read as a
+                    // pale loading skeleton after every tab switch). Deliberately avoid the View
+                    // Transitions API here: rapid swipes abort overlapping transitions
+                    // ("Transition was skipped"), and its snapshot can capture the new bottom
+                    // tab before React has rendered the matching dashboard content, leaving
+                    // the tab bar and page visibly out of sync.
+                    '@keyframes bcaTabInForward{from{transform:translate3d(18px,0,0)}to{transform:none}}' +
+                    '@keyframes bcaTabInBack{from{transform:translate3d(-18px,0,0)}to{transform:none}}' +
+                    '#favaDashboardsApp>div.bca-tab-enter-forward{animation:bcaTabInForward 160ms cubic-bezier(.22,.82,.26,1) both}' +
+                    '#favaDashboardsApp>div.bca-tab-enter-back{animation:bcaTabInBack 160ms cubic-bezier(.22,.82,.26,1) both}' +
+                    '@media (prefers-reduced-motion: reduce){#favaDashboardsApp>div.bca-tab-enter-forward,#favaDashboardsApp>div.bca-tab-enter-back{animation:none!important}}';
                   window.__bcaDashboardKey = function (href) {
                     try {
                       var u = new URL(href || location.href, location.href);
@@ -512,68 +507,25 @@ object FavaTheme {
                   };
                   var nativePushState = history.pushState;
                   var nativeReplaceState = history.replaceState;
-                  window.__bcaNavigateInPage = function (target, direction, options) {
+                  window.__bcaNavigateInPage = function (target, direction) {
                     try {
                       if (!target) return false;
                       if (location.href === target) return true;
                       var from = location.href;
-                      var opts = options || {};
                       var dir = direction || tabDirection(from, target);
-                      var perform = function () {
-                        window.__bcaRememberScroll(from);
-                        nativePushState.call(history, history.state, '', target);
-                        var event;
-                        try {
-                          event = new PopStateEvent('popstate');
-                        } catch (ignored) {
-                          event = document.createEvent('Event');
-                          event.initEvent('popstate', true, true);
-                        }
-                        window.__bcaInternalPop = true;
-                        try { window.dispatchEvent(event); } finally { window.__bcaInternalPop = false; }
-                        window.__bcaRouteKey = window.__bcaDashboardKey(target);
-                        window.__bcaRestoreScroll(target);
-                      };
-                      var reduced = false;
+                      window.__bcaRememberScroll(from);
+                      nativePushState.call(history, history.state, '', target);
+                      var event;
                       try {
-                        reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-                      } catch (ignored) {}
-                      if (dir && !reduced && !opts.skipTransition &&
-                          typeof document.startViewTransition === 'function') {
-                        var width = document.documentElement.clientWidth || window.innerWidth || 390;
-                        var dx = Number(opts.dx) || 0;
-                        var maxDx = width * 0.92;
-                        if (dx > maxDx) dx = maxDx;
-                        else if (dx < -maxDx) dx = -maxDx;
-                        var oldTo = dir > 0 ? -width : width;
-                        var newFrom = dir > 0 ? width + dx : dx - width;
-                        var remaining = Math.max(1, width - Math.abs(dx));
-                        var dur = Math.max(150, Math.min(250, Math.round(120 + (remaining / width) * 140)));
-                        var rootStyle = document.documentElement.style;
-                        rootStyle.setProperty('--bca-vt-old-from', dx.toFixed(1) + 'px');
-                        rootStyle.setProperty('--bca-vt-old-to', oldTo.toFixed(1) + 'px');
-                        rootStyle.setProperty('--bca-vt-new-from', newFrom.toFixed(1) + 'px');
-                        rootStyle.setProperty('--bca-vt-dur', dur + 'ms');
-                        try {
-                          var transition = document.startViewTransition(function () {
-                            try { perform(); } catch (ignored) {}
-                            return new Promise(function (resolve) {
-                              if (typeof requestAnimationFrame === 'function') {
-                                requestAnimationFrame(function () { resolve(); });
-                              } else {
-                                setTimeout(resolve, 0);
-                              }
-                            });
-                          });
-                          if (transition && transition.finished && typeof transition.finished.then === 'function') {
-                            transition.finished.then(function () {}, function () {});
-                          }
-                          return true;
-                        } catch (ignored) {
-                          // Fall through to the non-view-transition path below.
-                        }
+                        event = new PopStateEvent('popstate');
+                      } catch (ignored) {
+                        event = document.createEvent('Event');
+                        event.initEvent('popstate', true, true);
                       }
-                      perform();
+                      window.__bcaInternalPop = true;
+                      try { window.dispatchEvent(event); } finally { window.__bcaInternalPop = false; }
+                      window.__bcaRouteKey = window.__bcaDashboardKey(target);
+                      window.__bcaRestoreScroll(target);
                       window.__bcaAnimateTabEnter(from, target, dir);
                       return true;
                     } catch (ignored) {
@@ -758,11 +710,6 @@ object FavaTheme {
                       window.matchMedia('(prefers-reduced-motion: reduce)').matches);
                   } catch (ignored) { return true; }
                 }
-                function viewTransitionAllowed() {
-                  try {
-                    return motionAllowed() && typeof document.startViewTransition === 'function';
-                  } catch (ignored) { return false; }
-                }
                 function dashboardOf(href) {
                   try { return new URL(href, location.href).searchParams.get('dashboard') || ''; }
                   catch (ignored) { return ''; }
@@ -874,7 +821,6 @@ object FavaTheme {
                   } catch (ignored) {}
                   var el = dragRoot;
                   var commit = function () {
-                    var releaseOffset = dragOffset;
                     if (el) {
                       try {
                         el.style.transform = savedTransform;
@@ -886,23 +832,23 @@ object FavaTheme {
                     }
                     var ok = false;
                     if (window.__bcaNavigateInPage) {
-                      ok = !!window.__bcaNavigateInPage(target, dir, { dx: releaseOffset });
+                      ok = !!window.__bcaNavigateInPage(target, dir);
                     }
                     if (!ok) { dragOffset = 0; settleBack(); return; }
                     dragRoot = null;
                     dragOffset = 0;
                     dragIndex = -1;
                   };
-                  if (el && motionAllowed() && !viewTransitionAllowed()) {
+                  if (el && motionAllowed()) {
                     var width = document.documentElement.clientWidth || window.innerWidth || 390;
-                    var exit = Math.min(width * 0.3, 110 + Math.abs(dx) * 0.25);
+                    var exit = Math.min(width * 0.28, 96 + Math.abs(dx) * 0.2);
                     var exitX = dir > 0 ? -exit : exit;
-                    el.style.transition = 'transform 110ms cubic-bezier(.2,.7,.2,1)';
+                    el.style.transition = 'transform 90ms cubic-bezier(.2,.7,.2,1)';
                     el.style.transform = 'translate3d(' + exitX.toFixed(1) + 'px,0,0)';
                     navTimer = setTimeout(function () {
                       navTimer = 0;
                       commit();
-                    }, 105);
+                    }, 85);
                   } else {
                     commit();
                   }

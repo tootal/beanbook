@@ -117,9 +117,8 @@ class DashboardNavigationTest {
         assertTrue(script.contains("bcaTabInBack"))
         assertTrue(script.contains("prefers-reduced-motion"))
         assertTrue("dashboard viewport must not pan horizontally during a swipe", script.contains("overflow-x:clip"))
-        assertTrue("tab switches should use a same-document view transition", script.contains("startViewTransition"))
-        assertTrue(script.contains("--bca-vt-old-from"))
-        assertTrue(script.contains("--bca-vt-new-from"))
+        assertFalse("do not use View Transitions: rapid swipes abort it and its snapshot can desync the tab bar from the page", script.contains("startViewTransition"))
+        assertFalse(script.contains("::view-transition"))
         assertFalse("tab enter must not fade the whole page into a pale skeleton", script.contains("opacity:.25"))
     }
 
@@ -142,7 +141,7 @@ class DashboardNavigationTest {
         assertTrue("swipe navigation should leave a timing/diagnostic marker", script.contains("tab-swipe"))
         assertTrue("dead-zone slop is subtracted without discarding motion", script.contains("dragStartX = startX +"))
         assertTrue("release velocity uses recent samples instead of the whole gesture", script.contains("recentVelocity"))
-        assertTrue("release offset is handed to the view transition", script.contains("{ dx: releaseOffset }"))
+        assertTrue("navigation is called with the target and direction only", script.contains("__bcaNavigateInPage(target, dir)"))
     }
 
     @Test
