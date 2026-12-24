@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.material3.lightColorScheme
+import io.github.pintofi.beanbook.app.ui.theme.LedgerColours
 
 class DashboardNavigationTest {
     private val overview =
@@ -88,6 +90,46 @@ class DashboardNavigationTest {
         assertTrue(script.contains("history.pushState"))
         assertTrue(script.contains("popstate"))
         assertTrue(script.contains("dashboard=_investments-"))
+        assertTrue("in-page switch should use the scroll-aware navigator", script.contains("__bcaNavigateInPage"))
+    }
+
+    @Test
+    fun `dashboard id is decoded for tab sync`() {
+        assertEquals("_overview-", DashboardNavigation.dashboardId(overview))
+        assertEquals("旅游", DashboardNavigation.dashboardId(
+            "http://127.0.0.1:5000/ledger/extension/FavaDashboards/?dashboard=%E6%97%85%E6%B8%B8",
+        ))
+        assertNull(DashboardNavigation.dashboardId("http://127.0.0.1:5000/ledger/income_statement/"))
+    }
+
+    @Test
+    fun `theme script remembers scroll per dashboard and animates tab switches`() {
+        val script = FavaTheme.script(
+            lightColorScheme(),
+            dark = false,
+            ledger = LedgerColours.Light,
+        )
+        assertTrue(script.contains("__bcaDashboardKey"))
+        assertTrue(script.contains("__bcaScrollPositions"))
+        assertTrue(script.contains("__bcaRestoreScroll"))
+        assertTrue(script.contains("__bcaNavigateInPage"))
+        assertTrue(script.contains("bcaTabInForward"))
+        assertTrue(script.contains("bcaTabInBack"))
+        assertTrue(script.contains("prefers-reduced-motion"))
+    }
+
+    @Test
+    fun `swipe script uses ordered dashboard urls and ignores vertical drags`() {
+        val script = FavaTheme.tabSwipeScript(listOf(overview, investments))
+        assertTrue(script.contains("__bcaTabUrls"))
+        assertTrue(script.contains("dashboard=_overview-"))
+        assertTrue(script.contains("dashboard=_investments-"))
+        assertTrue(script.contains("touchstart"))
+        assertTrue(script.contains("touchmove"))
+        assertTrue(script.contains("passive: false"))
+        assertTrue(script.contains("preventDefault"))
+        assertTrue(script.contains("Math.abs(dy) >= Math.abs(dx)"))
+        assertTrue(script.contains("__bcaNavigateInPage"))
     }
 
     @Test

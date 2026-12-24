@@ -714,6 +714,19 @@ internal fun LedgerApp(
             // back into it. The pair being animated between is what decides that, so an
             // interrupted transition is still going the right way.
             val reportsPage = androidx.compose.runtime.remember { io.github.pintofi.beanbook.app.web.RetainedWebView() }
+            // A horizontal swipe happens inside the dashboard WebView, so the bottom bar follows
+            // the URL the WebView reported instead of waiting for a native tab tap.
+            androidx.compose.runtime.LaunchedEffect(reportsPage.currentUrl) {
+                val current = reportsPage.currentUrl ?: return@LaunchedEffect
+                if (selected != Surface.REPORTS || adding || moreStack.isNotEmpty()) return@LaunchedEffect
+                val dashboard = io.github.pintofi.beanbook.app.web.DashboardNavigation
+                    .dashboardId(current) ?: return@LaunchedEffect
+                val match = tabs.firstOrNull { tab ->
+                    tab.isCustom &&
+                        io.github.pintofi.beanbook.app.ui.BottomTabs.dashboardId(tab.reportPath) == dashboard
+                } ?: return@LaunchedEffect
+                if (selectedTabId != match.id) selectedTabId = match.id
+            }
             // Reports is not reloaded when a file changes on disk. Fava watches the
             // ledger itself and redraws the open report when it changes; reloading the page
             // from here as well threw the editor's "Leave this page?" guard every time its own

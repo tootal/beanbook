@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.61] - 2026-12-24
+
+### Fixed
+
+- Keep dashboard metric-card skeletons in their final two-column phone layout: skeleton cards now carry the same semantic markers as loaded metric cards, avoiding the full-width blocks collapsing into half-width cards as each panel finishes loading.
+- Remember the scroll position per dashboard tab, return a first visit to the top, and stop showing the native loading cover when an already-loaded dashboard switches in page after returning from a menu.
+
+### Added
+
+- Swipe left or right between custom dashboard bottom tabs, with a short slide/fade transition, a synced bottom-bar selection, and smoothly fading tab colours and selection rule.
+
 ## [1.0.60] - 2026-12-24
 
 ### Fixed

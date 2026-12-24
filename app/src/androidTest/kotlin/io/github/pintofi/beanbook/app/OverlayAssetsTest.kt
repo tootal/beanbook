@@ -26,6 +26,9 @@ class OverlayAssetsTest {
         assertTrue("overlay lost the precompiled marker", text.contains("beanbook-precompiled-cjs"))
         assertTrue("overlay lost the timing marker", text.contains("BeanbookTiming"))
         assertTrue("overlay lost lazy Babel loading", text.contains("var Rir={transform:function()"))
+        assertTrue("overlay lost stable metric skeleton", text.contains("beanbook-skeleton-layout"))
+        assertTrue("overlay lost metric skeleton semantics", text.contains("fd-stat-value"))
+        assertTrue("overlay lost comparison skeleton semantics", text.contains("fd-comparison-card"))
     }
 
     @Test fun theVendoredBeangrowOverlayIsPackaged() {

@@ -398,6 +398,9 @@ internal object DashboardNavigation {
     /** A stable key for the document hosting fava-dashboards, or null for other pages. */
     fun documentKey(url: String?): String? = parse(url)?.document
 
+    /** The selected dashboard id in one of the extension's URLs, or null for other pages. */
+    fun dashboardId(url: String?): String? = parse(url)?.dashboard?.takeIf { it.isNotBlank() }
+
     /** True when [to] names another dashboard inside the same extension document as [from]. */
     fun canSwitchInPage(from: String?, to: String?): Boolean {
         val source = parse(from) ?: return false
@@ -515,6 +518,8 @@ fun FavaWebView(
     reloadKey: Any? = null,
     /** Lets the native Reports bar toggle Fava's sidebar; null where the bar is absent. */
     sidebarHandle: ReportsSidebarHandle? = null,
+    /** Ordered URLs of the custom dashboard tabs, enabling horizontal swipe between them. */
+    swipeUrls: List<String> = emptyList(),
 ) {
     // Whether the page has ever finished loading, so the native shell can hold something in
     // front of a blank WebView. A report takes a moment to render and Fava paints white
@@ -530,10 +535,13 @@ fun FavaWebView(
     // replaced the state object when the URL or session changed, leaving the effect updating
     // an orphaned state while the UI kept showing the loading cover forever.
     var loaded by androidx.compose.runtime.remember {
+        val page = retained
         androidx.compose.runtime.mutableStateOf(
-            retained?.loaded == true &&
-                retained.requested == url &&
-                retained.requestedKey == reloadKey,
+            page != null &&
+                page.loaded &&
+                page.requestedKey == reloadKey &&
+                (page.requested == url ||
+                    DashboardNavigation.canSwitchInPage(page.currentUrl ?: page.requested, url)),
         )
     }
     // Recomputed when the palette changes, so switching theme re-skins the reports on their
@@ -547,6 +555,9 @@ fun FavaWebView(
     val filterClose = stringResource(R.string.reports_filters_close_cd)
     val filterReset = stringResource(R.string.reports_filters_reset)
     val filterApply = stringResource(R.string.reports_filters_apply)
+    val swipeScript = androidx.compose.runtime.remember(swipeUrls) {
+        FavaTheme.tabSwipeScript(swipeUrls)
+    }
     val themeScript = androidx.compose.runtime.remember(
         scheme,
         dark,
@@ -555,8 +566,10 @@ fun FavaWebView(
         filterClose,
         filterReset,
         filterApply,
+        swipeScript,
     ) {
-        FavaTheme.script(scheme, dark, ledger, filterTitle, filterClose, filterReset, filterApply)
+        FavaTheme.script(scheme, dark, ledger, filterTitle, filterClose, filterReset, filterApply) +
+            "\n" + swipeScript
     }
     val currentTheme = androidx.compose.runtime.rememberUpdatedState(themeScript)
 
@@ -852,6 +865,7 @@ fun FavaWebView(
                     page.pendingRequest = null
                     page.currentUrl = url
                     pageUrl = url
+                    if (page.loaded) loaded = true
                     Diagnostics.i(TIMING_TAG, "request in-page ${timingPageLabel(url)}")
                     val fallbackToFullLoad = {
                         if (page.requested == url &&

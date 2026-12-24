@@ -745,6 +745,19 @@ QuickAddScreen(
                     BackHandler(enabled = page?.awayFromLanding == true) {
                         page?.landing?.let { page.load(it) }
                     }
+                    val swipeUrls = remember(navigation.tabs, serving.origin, serving.ledgerSlug) {
+                        navigation.tabs
+                            .mapNotNull { tab ->
+                                if (!tab.isCustom) return@mapNotNull null
+                                val path = tab.reportPath.trim().trimStart('/')
+                                val dashboard = io.github.pintofi.beanbook.app.ui.BottomTabs
+                                    .dashboardId(path) ?: return@mapNotNull null
+                                val raw = "${serving.origin}/${serving.ledgerSlug}/$path"
+                                dashboard to if ('?' in raw || '#' in raw) raw else raw.trimEnd('/') + "/"
+                            }
+                            .distinctBy { it.first }
+                            .map { it.second }
+                    }
                     val web: @Composable () -> Unit = {
                         val reportUrl = "${serving.origin}/${serving.ledgerSlug}/$reportPath"
                         FavaWebView(
@@ -768,6 +781,7 @@ QuickAddScreen(
                             // session instead of leaving stale "Failed to fetch" content on screen.
                             reloadKey = token,
                             sidebarHandle = reportsSidebar,
+                            swipeUrls = swipeUrls,
                         )
                     }
                     val workingReports: @Composable () -> Unit = {

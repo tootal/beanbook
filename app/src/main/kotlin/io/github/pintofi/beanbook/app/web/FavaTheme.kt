@@ -372,6 +372,188 @@ object FavaTheme {
                     if (toggle) setTimeout(function () { toggle.click(); }, 0);
                   }, true);
                 }
+                if (!window.__bcaScrollMemory) {
+                  window.__bcaScrollMemory = true;
+                  var motionStyle = document.getElementById('bca-tab-motion');
+                  if (!motionStyle) {
+                    motionStyle = document.createElement('style');
+                    motionStyle.id = 'bca-tab-motion';
+                    (document.head || document.documentElement).appendChild(motionStyle);
+                  }
+                  motionStyle.textContent =
+                    '@keyframes bcaTabInForward{from{opacity:.25;transform:translate3d(32px,0,0)}to{opacity:1;transform:none}}' +
+                    '@keyframes bcaTabInBack{from{opacity:.25;transform:translate3d(-32px,0,0)}to{opacity:1;transform:none}}' +
+                    '#favaDashboardsApp>div.bca-tab-enter-forward{animation:bcaTabInForward 220ms cubic-bezier(.2,.8,.2,1) both}' +
+                    '#favaDashboardsApp>div.bca-tab-enter-back{animation:bcaTabInBack 220ms cubic-bezier(.2,.8,.2,1) both}' +
+                    '@media (prefers-reduced-motion: reduce){#favaDashboardsApp>div.bca-tab-enter-forward,#favaDashboardsApp>div.bca-tab-enter-back{animation:none!important}}';
+                  window.__bcaDashboardKey = function (href) {
+                    try {
+                      var u = new URL(href || location.href, location.href);
+                      var d = u.searchParams.get('dashboard');
+                      if (d) return 'dashboard:' + d;
+                      return u.pathname;
+                    } catch (ignored) {
+                      return location.pathname + location.search;
+                    }
+                  };
+                  window.__bcaScrollPositions = {};
+                  window.__bcaScrollRestore = null;
+                  window.__bcaInternalPop = false;
+                  window.__bcaRouteKey = window.__bcaDashboardKey(location.href);
+                  window.__bcaRememberScroll = function (href) {
+                    try {
+                      var key = window.__bcaDashboardKey(href || location.href);
+                      var y = window.scrollY || (document.documentElement ? document.documentElement.scrollTop : 0) || 0;
+                      window.__bcaScrollPositions[key] = Math.max(0, Math.round(y));
+                    } catch (ignored) {}
+                  };
+                  window.__bcaRestoreScroll = function (href) {
+                    if (window.__bcaScrollRestore) {
+                      try { window.__bcaScrollRestore(); } catch (ignored) {}
+                    }
+                    var key = window.__bcaDashboardKey(href || location.href);
+                    var target = window.__bcaScrollPositions[key] || 0;
+                    var started = Date.now();
+                    var duration = target > 0 ? 2500 : 150;
+                    var done = false;
+                    var raf = 0;
+                    function cleanup() {
+                      document.removeEventListener('touchstart', cancel, true);
+                      document.removeEventListener('wheel', cancel, true);
+                      document.removeEventListener('keydown', cancel, true);
+                    }
+                    function stop() {
+                      if (done) return;
+                      done = true;
+                      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+                      cleanup();
+                      window.__bcaScrollRestore = null;
+                    }
+                    function cancel() { stop(); }
+                    window.__bcaScrollRestore = cancel;
+                    document.addEventListener('touchstart', cancel, {capture: true, passive: true});
+                    document.addEventListener('wheel', cancel, {capture: true, passive: true});
+                    document.addEventListener('keydown', cancel, {capture: true, passive: true});
+                    function step() {
+                      if (done) return;
+                      var scroller = document.scrollingElement || document.documentElement || document.body;
+                      var y = window.scrollY || (scroller ? scroller.scrollTop : 0) || 0;
+                      if (target <= 0) {
+                        if (y !== 0) window.scrollTo(0, 0);
+                      } else {
+                        var max = Math.max(0, (scroller ? scroller.scrollHeight : 0) - window.innerHeight);
+                        var want = Math.min(target, max);
+                        if (Math.abs(y - want) > 1) window.scrollTo(0, want);
+                        if (want >= target && Math.abs(y - target) <= 1) { stop(); return; }
+                      }
+                      if (Date.now() - started >= duration) { stop(); return; }
+                      if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(step);
+                      else setTimeout(step, 50);
+                    }
+                    if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(step);
+                    else step();
+                  };
+                  window.__bcaAnimateTabEnter = function (fromHref, toHref, direction) {
+                    try {
+                      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                      var dir = direction || 0;
+                      if (!dir) {
+                        var urls = window.__bcaTabUrls || [];
+                        var fromId = '', toId = '';
+                        try { fromId = new URL(fromHref || location.href, location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
+                        try { toId = new URL(toHref || location.href, location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
+                        var a = -1, b = -1;
+                        for (var i = 0; i < urls.length; i++) {
+                          var id = '';
+                          try { id = new URL(urls[i], location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
+                          if (id && id === fromId) a = i;
+                          if (id && id === toId) b = i;
+                        }
+                        if (a >= 0 && b >= 0 && a !== b) dir = b > a ? 1 : -1;
+                      }
+                      if (!dir) return;
+                      function apply() {
+                        var app = document.getElementById('favaDashboardsApp');
+                        var root = app ? app.firstElementChild : null;
+                        if (!root) {
+                          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(apply);
+                          return;
+                        }
+                        root.classList.remove('bca-tab-enter-forward', 'bca-tab-enter-back');
+                        void root.offsetWidth;
+                        var cls = dir > 0 ? 'bca-tab-enter-forward' : 'bca-tab-enter-back';
+                        root.classList.add(cls);
+                        setTimeout(function () { root.classList.remove(cls); }, 280);
+                      }
+                      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { requestAnimationFrame(apply); });
+                      else apply();
+                    } catch (ignored) {}
+                  };
+                  var nativePushState = history.pushState;
+                  var nativeReplaceState = history.replaceState;
+                  window.__bcaNavigateInPage = function (target, direction) {
+                    try {
+                      if (!target) return false;
+                      if (location.href === target) return true;
+                      var from = location.href;
+                      window.__bcaRememberScroll(from);
+                      nativePushState.call(history, history.state, '', target);
+                      var event;
+                      try {
+                        event = new PopStateEvent('popstate');
+                      } catch (ignored) {
+                        event = document.createEvent('Event');
+                        event.initEvent('popstate', true, true);
+                      }
+                      window.__bcaInternalPop = true;
+                      try { window.dispatchEvent(event); } finally { window.__bcaInternalPop = false; }
+                      window.__bcaRouteKey = window.__bcaDashboardKey(target);
+                      window.__bcaRestoreScroll(target);
+                      window.__bcaAnimateTabEnter(from, target, direction || 0);
+                      return true;
+                    } catch (ignored) {
+                      return false;
+                    }
+                  };
+                  function routeChanged(from, to) {
+                    if (window.__bcaDashboardKey(from) === window.__bcaDashboardKey(to)) return;
+                    window.__bcaRouteKey = window.__bcaDashboardKey(to);
+                    window.__bcaRestoreScroll(to);
+                    window.__bcaAnimateTabEnter(from, to, 0);
+                  }
+                  history.pushState = function () {
+                    var from = location.href;
+                    window.__bcaRememberScroll(from);
+                    var result = nativePushState.apply(history, arguments);
+                    routeChanged(from, location.href);
+                    return result;
+                  };
+                  history.replaceState = function () {
+                    var from = location.href;
+                    var result = nativeReplaceState.apply(history, arguments);
+                    routeChanged(from, location.href);
+                    return result;
+                  };
+                  window.addEventListener('popstate', function () {
+                    if (window.__bcaInternalPop) return;
+                    var from = window.__bcaRouteKey || '';
+                    var to = location.href;
+                    window.__bcaRouteKey = window.__bcaDashboardKey(to);
+                    window.__bcaRestoreScroll(to);
+                    window.__bcaAnimateTabEnter(from, to, 0);
+                  });
+                  var scrollSavePending = false;
+                  window.addEventListener('scroll', function () {
+                    if (window.__bcaScrollRestore || scrollSavePending) return;
+                    scrollSavePending = true;
+                    var save = function () {
+                      scrollSavePending = false;
+                      if (!window.__bcaScrollRestore) window.__bcaRememberScroll(location.href);
+                    };
+                    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(save);
+                    else setTimeout(save, 50);
+                  }, {passive: true});
+                }
               } catch (ignored) {}
             })();
         """.trimIndent()
@@ -465,6 +647,7 @@ object FavaTheme {
           try {
             var target = ${targetUrl.jsString()};
             if (location.href === target) return true;
+            if (window.__bcaNavigateInPage) return window.__bcaNavigateInPage(target, 0);
             history.pushState(history.state, '', target);
             var event;
             try {
@@ -480,6 +663,108 @@ object FavaTheme {
           }
         })()
     """.trimIndent()
+
+    /**
+     * Installs the horizontal swipe gesture between the custom dashboard tabs.
+     *
+     * The WebView only receives the ordered tab URLs; the gesture stays inside the page and
+     * switches through the same in-page router as a tap. Inputs, tables and horizontally
+     * scrollable strips keep their own gesture, and a vertical drag never switches tabs.
+     */
+    fun tabSwipeScript(urls: List<String>): String {
+        val list = urls.joinToString(",") { it.jsString() }
+        return """
+            (function () {
+              try {
+                window.__bcaTabUrls = [$list];
+                if (window.__bcaTabSwipeCleanup) {
+                  try { window.__bcaTabSwipeCleanup(); } catch (ignored) {}
+                }
+                var tabs = window.__bcaTabUrls;
+                var startX = 0, startY = 0, tracking = false, locked = false;
+                function dashboardOf(href) {
+                  try { return new URL(href, location.href).searchParams.get('dashboard') || ''; }
+                  catch (ignored) { return ''; }
+                }
+                function currentIndex() {
+                  var current = dashboardOf(location.href);
+                  if (!current) return -1;
+                  for (var i = 0; i < tabs.length; i++) {
+                    if (dashboardOf(tabs[i]) === current) return i;
+                  }
+                  return -1;
+                }
+                function blockedTarget(node) {
+                  if (!node || !node.closest) return false;
+                  return !!node.closest('input,textarea,select,[contenteditable="true"],[data-bca-no-swipe],.fd-investment-tabs,.fd-expense-tabs,.MuiTabs-root,.MuiTableContainer-root,[role="tablist"]');
+                }
+                function inHorizontalScroller(node) {
+                  var n = node;
+                  while (n && n.nodeType === 1 && n !== document.documentElement) {
+                    if (blockedTarget(n)) return true;
+                    try {
+                      var style = getComputedStyle(n);
+                      if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true;
+                    } catch (ignored) {}
+                    n = n.parentElement;
+                  }
+                  return false;
+                }
+                function onStart(e) {
+                  if (!e.touches || e.touches.length !== 1) { tracking = false; locked = false; return; }
+                  var t = e.touches[0];
+                  if (blockedTarget(e.target) || inHorizontalScroller(e.target)) { tracking = false; locked = false; return; }
+                  startX = t.clientX;
+                  startY = t.clientY;
+                  tracking = true;
+                  locked = false;
+                }
+                function onMove(e) {
+                  if (!tracking || !e.touches || e.touches.length !== 1) return;
+                  var t = e.touches[0], dx = t.clientX - startX, dy = t.clientY - startY;
+                  if (!locked) {
+                    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+                    if (Math.abs(dy) >= Math.abs(dx)) { tracking = false; return; }
+                    if (inHorizontalScroller(e.target)) { tracking = false; return; }
+                    locked = true;
+                  }
+                  if (e.cancelable) e.preventDefault();
+                }
+                function onEnd(e) {
+                  if (!tracking) return;
+                  tracking = false;
+                  if (!locked) return;
+                  locked = false;
+                  var t = e.changedTouches && e.changedTouches[0];
+                  if (!t) return;
+                  var dx = t.clientX - startX, dy = t.clientY - startY;
+                  if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
+                  var index = currentIndex();
+                  if (index < 0) return;
+                  var next = dx < 0 ? index + 1 : index - 1;
+                  if (next < 0 || next >= tabs.length) return;
+                  if (window.__bcaNavigateInPage) {
+                    window.__bcaNavigateInPage(tabs[next], dx < 0 ? 1 : -1);
+                  }
+                }
+                function onCancel() { tracking = false; locked = false; }
+                document.addEventListener('touchstart', onStart, {capture: true, passive: true});
+                document.addEventListener('touchmove', onMove, {capture: true, passive: false});
+                document.addEventListener('touchend', onEnd, {capture: true, passive: true});
+                document.addEventListener('touchcancel', onCancel, {capture: true, passive: true});
+                window.__bcaTabSwipeCleanup = function () {
+                  document.removeEventListener('touchstart', onStart, true);
+                  document.removeEventListener('touchmove', onMove, true);
+                  document.removeEventListener('touchend', onEnd, true);
+                  document.removeEventListener('touchcancel', onCancel, true);
+                };
+                return true;
+              } catch (ignored) {
+                return false;
+              }
+            })()
+        """.trimIndent()
+    }
 
     private fun StringBuilder.variable(name: String, colour: Color) {
         append("--").append(name).append(':').append(colour.css()).append(';')

@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Canvas
@@ -89,7 +90,7 @@ internal fun DestinationMark(icon: ImageVector, selected: Boolean) {
         ) {
             if (extent > 0f) {
                 drawRect(
-                    color = colour,
+                    color = colour.copy(alpha = extent.coerceIn(0f, 1f)),
                     topLeft = Offset(x = size.width * (1f - extent) / 2f, y = 0f),
                     size = Size(size.width * extent, size.height),
                 )
@@ -137,14 +138,26 @@ private const val LABEL_MIN_FRACTION = 0.7f
 
 /** The bar's and the rail's colours: ink for the chosen destination, no pill behind it. */
 @Composable
-private fun destinationColours(): NavigationItemColors = ShortNavigationBarItemDefaults.colors(
-    selectedIconColor = MaterialTheme.colorScheme.onSurface,
-    selectedTextColorTopIconPosition = MaterialTheme.colorScheme.onSurface,
-    selectedTextColorStartIconPosition = MaterialTheme.colorScheme.onSurface,
-    selectedIndicatorColor = Color.Transparent,
-    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-)
+private fun destinationColours(selected: Boolean): NavigationItemColors {
+    val animate = rememberAnimationsEnabled()
+    val ink by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = if (animate) MotionRole.fade() else snap(),
+        label = "destinationColour",
+    )
+    return ShortNavigationBarItemDefaults.colors(
+        selectedIconColor = ink,
+        selectedTextColorTopIconPosition = ink,
+        selectedTextColorStartIconPosition = ink,
+        selectedIndicatorColor = Color.Transparent,
+        unselectedIconColor = ink,
+        unselectedTextColor = ink,
+    )
+}
 
 /**
  * The destination bar on a phone: Material 3 Expressive's short bar, on the band, with the
@@ -178,7 +191,7 @@ internal fun LedgerBottomBar(
                             },
                         )
                     },
-                    colors = destinationColours(),
+                    colors = destinationColours(chosen),
                     // No contentDescription: the label supplies one, and setting both made
                     // TalkBack say "Reports, Reports" on every destination.
                 )
