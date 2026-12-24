@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.63] - 2026-12-24
+
+### Fixed
+
+- Stop dashboard tab switches from fading the whole page in from 25% opacity, which made the new page look like a pale, hazy skeleton for about half a second; the outgoing and incoming dashboards now slide side by side continuously, with the new page following the old one instead of leaving a blank gap.
+- Make horizontal dashboard swipes track the finger more closely: after the 6px dead zone, subtract only the slop without discarding the motion that crossed it, so a quick flick follows immediately and can switch; release velocity now uses the last 120ms of movement samples, so a slow drag followed by a fast flick is no longer averaged out.
+
 ## [1.0.62] - 2026-12-24
 
 ### Fixed

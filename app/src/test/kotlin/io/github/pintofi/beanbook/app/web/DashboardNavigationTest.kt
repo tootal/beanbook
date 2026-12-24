@@ -117,6 +117,10 @@ class DashboardNavigationTest {
         assertTrue(script.contains("bcaTabInBack"))
         assertTrue(script.contains("prefers-reduced-motion"))
         assertTrue("dashboard viewport must not pan horizontally during a swipe", script.contains("overflow-x:clip"))
+        assertTrue("tab switches should use a same-document view transition", script.contains("startViewTransition"))
+        assertTrue(script.contains("--bca-vt-old-from"))
+        assertTrue(script.contains("--bca-vt-new-from"))
+        assertFalse("tab enter must not fade the whole page into a pale skeleton", script.contains("opacity:.25"))
     }
 
     @Test
@@ -129,13 +133,16 @@ class DashboardNavigationTest {
         assertTrue(script.contains("touchmove"))
         assertTrue(script.contains("passive: false"))
         assertTrue(script.contains("preventDefault"))
-        assertTrue(script.contains("Math.abs(dy) > Math.abs(dx)"))
+        assertTrue(script.contains("Math.abs(rawDy) > Math.abs(rawDx)"))
         assertTrue(script.contains("__bcaNavigateInPage"))
         assertTrue("the dragging dashboard should track the finger", script.contains("translate3d("))
         assertTrue(script.contains("style.transform"))
         assertTrue(script.contains("touchcancel"))
-        assertTrue("a quick short swipe should still switch tabs", script.contains("velocity >= 0.28"))
+        assertTrue("a quick short swipe should still switch tabs", script.contains("v >= 0.32"))
         assertTrue("swipe navigation should leave a timing/diagnostic marker", script.contains("tab-swipe"))
+        assertTrue("dead-zone slop is subtracted without discarding motion", script.contains("dragStartX = startX +"))
+        assertTrue("release velocity uses recent samples instead of the whole gesture", script.contains("recentVelocity"))
+        assertTrue("release offset is handed to the view transition", script.contains("{ dx: releaseOffset }"))
     }
 
     @Test

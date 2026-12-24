@@ -155,7 +155,7 @@ object FavaTheme {
             // (cropping the page under the finger) before our gesture handler can take over.
             // `clip` prevents viewport panning without making body a scroll container, so inner
             // tables and tab strips with their own overflow-x:auto keep scrolling.
-            append("html,body{overflow-x:clip!important;max-width:100%;}body{overscroll-behavior-x:none;}#favaDashboardsApp{overflow-x:clip;}")
+            append("html,body{overflow-x:clip!important;max-width:100%;}body{overscroll-behavior-x:none;}#favaDashboardsApp{overflow-x:clip;background:var(--background,#fafbfb);}")
             // Reports already has a native top bar. Fava's logo, "ledger › report" breadcrumb,
             // reload button and its floating hamburger/+ row all repeat or compete with that
             // bar, so hide them. The filter row itself moves into the app's half-screen
@@ -387,11 +387,22 @@ object FavaTheme {
                     (document.head || document.documentElement).appendChild(motionStyle);
                   }
                   motionStyle.textContent =
-                    '@keyframes bcaTabInForward{from{opacity:.25;transform:translate3d(32px,0,0)}to{opacity:1;transform:none}}' +
-                    '@keyframes bcaTabInBack{from{opacity:.25;transform:translate3d(-32px,0,0)}to{opacity:1;transform:none}}' +
-                    '#favaDashboardsApp>div.bca-tab-enter-forward{animation:bcaTabInForward 220ms cubic-bezier(.2,.8,.2,1) both}' +
-                    '#favaDashboardsApp>div.bca-tab-enter-back{animation:bcaTabInBack 220ms cubic-bezier(.2,.8,.2,1) both}' +
-                    '@media (prefers-reduced-motion: reduce){#favaDashboardsApp>div.bca-tab-enter-forward,#favaDashboardsApp>div.bca-tab-enter-back{animation:none!important}}';
+                    // Fallback when the WebView has no View Transitions API: slide only, never fade
+                    // the whole page through 25% opacity (that read as a pale loading skeleton
+                    // after every tab switch).
+                    '@keyframes bcaTabInForward{from{transform:translate3d(24px,0,0)}to{transform:none}}' +
+                    '@keyframes bcaTabInBack{from{transform:translate3d(-24px,0,0)}to{transform:none}}' +
+                    '#favaDashboardsApp>div.bca-tab-enter-forward{animation:bcaTabInForward 180ms cubic-bezier(.22,.82,.26,1) both}' +
+                    '#favaDashboardsApp>div.bca-tab-enter-back{animation:bcaTabInBack 180ms cubic-bezier(.22,.82,.26,1) both}' +
+                    // Same-document View Transition for tab switches: the browser snapshots both
+                    // dashboards and slides them as two adjacent pages, continuing from the exact
+                    // drag offset the finger released at. No blank gap, no opacity flash.
+                    '@keyframes bcaVtOld{from{transform:translate3d(var(--bca-vt-old-from,0px),0,0)}to{transform:translate3d(var(--bca-vt-old-to,0px),0,0)}}' +
+                    '@keyframes bcaVtNew{from{transform:translate3d(var(--bca-vt-new-from,0px),0,0)}to{transform:translate3d(0,0,0)}}' +
+                    '::view-transition-group(root){animation:none!important}' +
+                    '::view-transition-old(root){animation:bcaVtOld var(--bca-vt-dur,230ms) cubic-bezier(.22,.82,.26,1) both!important}' +
+                    '::view-transition-new(root){animation:bcaVtNew var(--bca-vt-dur,230ms) cubic-bezier(.22,.82,.26,1) both!important}' +
+                    '@media (prefers-reduced-motion: reduce){#favaDashboardsApp>div.bca-tab-enter-forward,#favaDashboardsApp>div.bca-tab-enter-back{animation:none!important}::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none!important}}';
                   window.__bcaDashboardKey = function (href) {
                     try {
                       var u = new URL(href || location.href, location.href);
@@ -459,24 +470,28 @@ object FavaTheme {
                     if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(step);
                     else step();
                   };
+                  function tabDirection(fromHref, toHref) {
+                    try {
+                      var urls = window.__bcaTabUrls || [];
+                      var fromId = '', toId = '';
+                      try { fromId = new URL(fromHref || location.href, location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
+                      try { toId = new URL(toHref || location.href, location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
+                      var a = -1, b = -1;
+                      for (var i = 0; i < urls.length; i++) {
+                        var id = '';
+                        try { id = new URL(urls[i], location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
+                        if (id && id === fromId) a = i;
+                        if (id && id === toId) b = i;
+                      }
+                      if (a >= 0 && b >= 0 && a !== b) return b > a ? 1 : -1;
+                    } catch (ignored) {}
+                    return 0;
+                  }
+                  window.__bcaTabDirection = tabDirection;
                   window.__bcaAnimateTabEnter = function (fromHref, toHref, direction) {
                     try {
                       if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-                      var dir = direction || 0;
-                      if (!dir) {
-                        var urls = window.__bcaTabUrls || [];
-                        var fromId = '', toId = '';
-                        try { fromId = new URL(fromHref || location.href, location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
-                        try { toId = new URL(toHref || location.href, location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
-                        var a = -1, b = -1;
-                        for (var i = 0; i < urls.length; i++) {
-                          var id = '';
-                          try { id = new URL(urls[i], location.href).searchParams.get('dashboard') || ''; } catch (ignored) {}
-                          if (id && id === fromId) a = i;
-                          if (id && id === toId) b = i;
-                        }
-                        if (a >= 0 && b >= 0 && a !== b) dir = b > a ? 1 : -1;
-                      }
+                      var dir = direction || tabDirection(fromHref, toHref);
                       if (!dir) return;
                       function apply() {
                         var app = document.getElementById('favaDashboardsApp');
@@ -489,7 +504,7 @@ object FavaTheme {
                         void root.offsetWidth;
                         var cls = dir > 0 ? 'bca-tab-enter-forward' : 'bca-tab-enter-back';
                         root.classList.add(cls);
-                        setTimeout(function () { root.classList.remove(cls); }, 280);
+                        setTimeout(function () { root.classList.remove(cls); }, 220);
                       }
                       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { requestAnimationFrame(apply); });
                       else apply();
@@ -497,25 +512,69 @@ object FavaTheme {
                   };
                   var nativePushState = history.pushState;
                   var nativeReplaceState = history.replaceState;
-                  window.__bcaNavigateInPage = function (target, direction) {
+                  window.__bcaNavigateInPage = function (target, direction, options) {
                     try {
                       if (!target) return false;
                       if (location.href === target) return true;
                       var from = location.href;
-                      window.__bcaRememberScroll(from);
-                      nativePushState.call(history, history.state, '', target);
-                      var event;
+                      var opts = options || {};
+                      var dir = direction || tabDirection(from, target);
+                      var perform = function () {
+                        window.__bcaRememberScroll(from);
+                        nativePushState.call(history, history.state, '', target);
+                        var event;
+                        try {
+                          event = new PopStateEvent('popstate');
+                        } catch (ignored) {
+                          event = document.createEvent('Event');
+                          event.initEvent('popstate', true, true);
+                        }
+                        window.__bcaInternalPop = true;
+                        try { window.dispatchEvent(event); } finally { window.__bcaInternalPop = false; }
+                        window.__bcaRouteKey = window.__bcaDashboardKey(target);
+                        window.__bcaRestoreScroll(target);
+                      };
+                      var reduced = false;
                       try {
-                        event = new PopStateEvent('popstate');
-                      } catch (ignored) {
-                        event = document.createEvent('Event');
-                        event.initEvent('popstate', true, true);
+                        reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                      } catch (ignored) {}
+                      if (dir && !reduced && !opts.skipTransition &&
+                          typeof document.startViewTransition === 'function') {
+                        var width = document.documentElement.clientWidth || window.innerWidth || 390;
+                        var dx = Number(opts.dx) || 0;
+                        var maxDx = width * 0.92;
+                        if (dx > maxDx) dx = maxDx;
+                        else if (dx < -maxDx) dx = -maxDx;
+                        var oldTo = dir > 0 ? -width : width;
+                        var newFrom = dir > 0 ? width + dx : dx - width;
+                        var remaining = Math.max(1, width - Math.abs(dx));
+                        var dur = Math.max(150, Math.min(250, Math.round(120 + (remaining / width) * 140)));
+                        var rootStyle = document.documentElement.style;
+                        rootStyle.setProperty('--bca-vt-old-from', dx.toFixed(1) + 'px');
+                        rootStyle.setProperty('--bca-vt-old-to', oldTo.toFixed(1) + 'px');
+                        rootStyle.setProperty('--bca-vt-new-from', newFrom.toFixed(1) + 'px');
+                        rootStyle.setProperty('--bca-vt-dur', dur + 'ms');
+                        try {
+                          var transition = document.startViewTransition(function () {
+                            try { perform(); } catch (ignored) {}
+                            return new Promise(function (resolve) {
+                              if (typeof requestAnimationFrame === 'function') {
+                                requestAnimationFrame(function () { resolve(); });
+                              } else {
+                                setTimeout(resolve, 0);
+                              }
+                            });
+                          });
+                          if (transition && transition.finished && typeof transition.finished.then === 'function') {
+                            transition.finished.then(function () {}, function () {});
+                          }
+                          return true;
+                        } catch (ignored) {
+                          // Fall through to the non-view-transition path below.
+                        }
                       }
-                      window.__bcaInternalPop = true;
-                      try { window.dispatchEvent(event); } finally { window.__bcaInternalPop = false; }
-                      window.__bcaRouteKey = window.__bcaDashboardKey(target);
-                      window.__bcaRestoreScroll(target);
-                      window.__bcaAnimateTabEnter(from, target, direction || 0);
+                      perform();
+                      window.__bcaAnimateTabEnter(from, target, dir);
                       return true;
                     } catch (ignored) {
                       return false;
@@ -687,14 +746,22 @@ object FavaTheme {
                   try { window.__bcaTabSwipeCleanup(); } catch (ignored) {}
                 }
                 var tabs = window.__bcaTabUrls;
+                var SLOP = 6;
                 var startX = 0, startY = 0, startTime = 0, tracking = false, locked = false;
-                var dragRoot = null, dragOffset = 0, settleTimer = 0, navTimer = 0;
-                var savedTransform = '', savedTransition = '', savedWillChange = '';
+                var dragStartX = 0, dragRoot = null, dragOffset = 0, dragIndex = -1;
+                var settleTimer = 0, navTimer = 0;
+                var moveSamples = [];
+                var savedTransform = '', savedTransition = '', savedWillChange = '', savedUserSelect = '';
                 function motionAllowed() {
                   try {
                     return !(window.matchMedia &&
                       window.matchMedia('(prefers-reduced-motion: reduce)').matches);
                   } catch (ignored) { return true; }
+                }
+                function viewTransitionAllowed() {
+                  try {
+                    return motionAllowed() && typeof document.startViewTransition === 'function';
+                  } catch (ignored) { return false; }
                 }
                 function dashboardOf(href) {
                   try { return new URL(href, location.href).searchParams.get('dashboard') || ''; }
@@ -729,7 +796,7 @@ object FavaTheme {
                   return false;
                 }
                 function targetFor(dx) {
-                  var index = currentIndex();
+                  var index = dragIndex >= 0 ? dragIndex : currentIndex();
                   if (index < 0) return -1;
                   var next = dx < 0 ? index + 1 : index - 1;
                   return next >= 0 && next < tabs.length ? next : -1;
@@ -744,34 +811,41 @@ object FavaTheme {
                       dragRoot.style.transform = savedTransform;
                       dragRoot.style.transition = savedTransition;
                       dragRoot.style.willChange = savedWillChange;
+                      dragRoot.style.webkitUserSelect = savedUserSelect;
+                      dragRoot.style.userSelect = savedUserSelect;
                     } catch (ignored) {}
                   }
                   dragRoot = null;
                   dragOffset = 0;
+                  dragIndex = -1;
                 }
                 function beginDrag() {
                   cancelTimers();
                   dragRoot = dashboardRoot();
                   dragOffset = 0;
+                  dragIndex = currentIndex();
                   if (!dragRoot) return;
                   savedTransform = dragRoot.style.transform || '';
                   savedTransition = dragRoot.style.transition || '';
                   savedWillChange = dragRoot.style.willChange || '';
+                  savedUserSelect = dragRoot.style.userSelect || '';
                   if (dragRoot.classList) {
                     dragRoot.classList.remove('bca-tab-enter-forward', 'bca-tab-enter-back');
                   }
                   dragRoot.style.transition = 'none';
                   dragRoot.style.willChange = 'transform';
+                  dragRoot.style.userSelect = 'none';
+                  dragRoot.style.webkitUserSelect = 'none';
                 }
                 function setOffset(dx) {
                   if (!dragRoot) return;
                   var width = document.documentElement.clientWidth || window.innerWidth || 390;
-                  var max = Math.max(96, width * 0.86);
+                  var max = Math.max(120, width * 0.78);
                   var sign = dx < 0 ? -1 : 1;
                   var magnitude = Math.abs(dx);
                   var target = targetFor(dx);
                   if (target < 0) magnitude *= 0.22;
-                  if (magnitude > max) magnitude = max + (magnitude - max) * 0.18;
+                  if (magnitude > max) magnitude = max + (magnitude - max) * 0.16;
                   dragOffset = sign * magnitude;
                   dragRoot.style.transform = 'translate3d(' + dragOffset.toFixed(1) + 'px,0,0)';
                 }
@@ -782,12 +856,12 @@ object FavaTheme {
                     clearRootStyle();
                     return;
                   }
-                  el.style.transition = 'transform 190ms cubic-bezier(.2,.8,.2,1)';
+                  el.style.transition = 'transform 200ms cubic-bezier(.22,.82,.26,1)';
                   el.style.transform = 'translate3d(0,0,0)';
                   settleTimer = setTimeout(function () {
                     settleTimer = 0;
                     clearRootStyle();
-                  }, 210);
+                  }, 220);
                 }
                 function navigateTo(next, dir, dx, dy, velocity) {
                   var target = tabs[next];
@@ -800,20 +874,26 @@ object FavaTheme {
                   } catch (ignored) {}
                   var el = dragRoot;
                   var commit = function () {
+                    var releaseOffset = dragOffset;
                     if (el) {
                       try {
                         el.style.transform = savedTransform;
                         el.style.transition = savedTransition;
                         el.style.willChange = savedWillChange;
+                        el.style.userSelect = savedUserSelect;
+                        el.style.webkitUserSelect = savedUserSelect;
                       } catch (ignored) {}
                     }
                     var ok = false;
-                    if (window.__bcaNavigateInPage) ok = !!window.__bcaNavigateInPage(target, dir);
+                    if (window.__bcaNavigateInPage) {
+                      ok = !!window.__bcaNavigateInPage(target, dir, { dx: releaseOffset });
+                    }
                     if (!ok) { dragOffset = 0; settleBack(); return; }
                     dragRoot = null;
                     dragOffset = 0;
+                    dragIndex = -1;
                   };
-                  if (motionAllowed() && el) {
+                  if (el && motionAllowed() && !viewTransitionAllowed()) {
                     var width = document.documentElement.clientWidth || window.innerWidth || 390;
                     var exit = Math.min(width * 0.3, 110 + Math.abs(dx) * 0.25);
                     var exitX = dir > 0 ? -exit : exit;
@@ -846,37 +926,58 @@ object FavaTheme {
                   locked = false;
                   dragRoot = null;
                   dragOffset = 0;
+                  dragIndex = -1;
+                  moveSamples = [{ x: t.clientX, t: startTime }];
+                }
+                function rememberSample(x, time) {
+                  moveSamples.push({ x: x, t: time });
+                  while (moveSamples.length > 2 && time - moveSamples[0].t > 120) moveSamples.shift();
+                }
+                function recentVelocity(endX, endTime) {
+                  if (moveSamples.length === 0) return 0;
+                  var first = moveSamples[0];
+                  var last = moveSamples[moveSamples.length - 1];
+                  if (endTime - last.t > 90) return 0;
+                  var dt = endTime - first.t;
+                  if (dt <= 0) return 0;
+                  return (endX - first.x) / dt;
                 }
                 function onMove(e) {
                   if (!tracking || !e.touches || e.touches.length !== 1) return;
-                  var t = e.touches[0], dx = t.clientX - startX, dy = t.clientY - startY;
+                  var t = e.touches[0], rawDx = t.clientX - startX, rawDy = t.clientY - startY;
+                  var now = Date.now();
                   if (!locked) {
-                    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-                    if (Math.abs(dy) > Math.abs(dx)) { tracking = false; return; }
+                    if (Math.abs(rawDx) < SLOP && Math.abs(rawDy) < SLOP) return;
+                    if (Math.abs(rawDy) > Math.abs(rawDx)) { tracking = false; return; }
                     if (inHorizontalScroller(e.target)) { tracking = false; return; }
                     locked = true;
+                    // Remove only the dead-zone slop, never discard the motion that crossed it:
+                    // a fast flick whose first move already travelled 30px must still follow the
+                    // finger and still count as a swipe when it lifts immediately.
+                    dragStartX = startX + (rawDx < 0 ? -SLOP : SLOP);
+                    startTime = now;
                     beginDrag();
                   }
                   if (e.cancelable) e.preventDefault();
-                  setOffset(dx);
-                }
-                function finish(dx, dy, velocity) {
-                  tracking = false;
-                  if (!locked) return;
-                  locked = false;
-                  if (Math.abs(dy) > Math.abs(dx) * 1.2) { settleBack(); return; }
-                  var next = targetFor(dx);
-                  var farEnough = Math.abs(dx) >= 48 || (Math.abs(dx) >= 24 && velocity >= 0.28);
-                  if (next < 0 || !farEnough) { settleBack(); return; }
-                  navigateTo(next, dx < 0 ? 1 : -1, dx, dy, velocity);
+                  rememberSample(t.clientX, now);
+                  setOffset(t.clientX - dragStartX);
                 }
                 function onEnd(e) {
                   if (!tracking) return;
                   var t = e.changedTouches && e.changedTouches[0];
                   if (!t) { tracking = false; locked = false; settleBack(); return; }
-                  var dx = t.clientX - startX, dy = t.clientY - startY;
-                  var elapsed = Math.max(1, Date.now() - startTime);
-                  finish(dx, dy, Math.abs(dx) / elapsed);
+                  var now = Date.now();
+                  var rawDx = t.clientX - startX, rawDy = t.clientY - startY;
+                  tracking = false;
+                  if (!locked) return;
+                  locked = false;
+                  if (Math.abs(rawDy) > Math.abs(rawDx) * 1.2) { settleBack(); return; }
+                  var dx = dragOffset;
+                  var v = Math.abs(recentVelocity(t.clientX, now));
+                  var next = targetFor(dx);
+                  var farEnough = Math.abs(dx) >= 44 || (Math.abs(dx) >= 20 && v >= 0.32);
+                  if (next < 0 || !farEnough) { settleBack(); return; }
+                  navigateTo(next, dx < 0 ? 1 : -1, rawDx, rawDy, v);
                 }
                 function onCancel() {
                   tracking = false;
