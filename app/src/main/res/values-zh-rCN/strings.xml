@@ -1059,6 +1059,19 @@
     </plurals>
     <string name="journal_and_more">及另外 %1$d 项</string>
 
+    <string name="error_page_title">账本错误</string>
+    <string name="error_page_open_cd">查看账本错误详情（%1$d 项）</string>
+    <plurals name="error_page_error_count">
+        <item quantity="other">共 %1$d 个错误</item>
+    </plurals>
+    <string name="error_page_hint">这些是 Beancount 加载账本时报告的问题。修正对应文件后，这里会自动更新。</string>
+    <string name="error_page_no_location">没有提供出错位置</string>
+    <string name="error_page_type">类型：%1$s</string>
+    <string name="error_page_extensions_heading">报表扩展未加载</string>
+    <string name="error_page_extension_reason_missing">没有提供失败原因</string>
+    <string name="error_page_empty_title">没有发现错误</string>
+    <string name="error_page_empty_detail">Beancount 加载账本时没有报告任何问题。</string>
+
     <string name="balances_no_balance">无余额</string>
     <plurals name="balances_more_commodities_cd">
         <item quantity="other">及另外 %1$d 个币种</item>
