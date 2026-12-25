@@ -30,7 +30,10 @@ export function renderSidebar(handlers) {
     <div class="nav-divider"></div>
     <div class="nav-group">
       <div class="nav-group-label">${escapeHtml(t("工具", "Tools"))}</div>
+      ${navItem("panel:quickadd", "+", "快速记账", "Quick Add", "Ctrl+Shift+N")}
       ${navItem("panel:check", "✓", "账本校验", "Check", "Ctrl+Shift+C")}
+      ${navItem("panel:scripts", "▷", "脚本运行器", "Scripts")}
+      ${navItem("panel:documents", "📎", "票据归档", "Documents")}
       ${navItem("panel:git", "⇅", "Git 同步", "Git Sync")}
       ${navItem("panel:remote", "⇄", "远程 Fava", "Remote Fava")}
       ${navItem("panel:backup", "◪", "备份恢复", "Backup")}

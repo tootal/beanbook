@@ -25,6 +25,8 @@ export async function showLedgersPanel(ctx, message = "") {
                 <div class="row">
                   ${isActive ? "" : `<button class="btn-primary" data-action="activate" data-path="${escapeHtml(l.path)}">${escapeHtml(t("打开", "Open"))}</button>`}
                   <button class="btn-ghost" data-action="toggle-edit" data-idx="${idx}">${escapeHtml(t("配置", "Config"))}</button>
+                  <button class="btn-ghost" data-action="open-vscode" data-path="${escapeHtml(l.path)}">VS Code</button>
+                  <button class="btn-ghost" data-action="open-default" data-path="${escapeHtml(l.path)}">${escapeHtml(t("编辑", "Edit"))}</button>
                   <button class="btn-ghost" data-action="open-folder" data-path="${escapeHtml(l.path)}">${escapeHtml(t("目录", "Folder"))}</button>
                   <button class="btn-danger" data-action="remove" data-path="${escapeHtml(l.path)}">${escapeHtml(t("移除", "Remove"))}</button>
                 </div>
@@ -135,6 +137,26 @@ export async function showLedgersPanel(ctx, message = "") {
     btn.addEventListener("click", async () => {
       await invoke("remove_ledger", { path: btn.dataset.path });
       await showLedgersPanel(ctx, t("已从列表移除（不会删除本地账本文件）。", "Removed from list (files on disk are untouched)."));
+    });
+  });
+
+  body.querySelectorAll("[data-action='open-vscode']").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await invoke("open_in_editor", { path: btn.dataset.path, editor: "vscode" });
+      } catch (err) {
+        await showLedgersPanel(ctx, String(err));
+      }
+    });
+  });
+
+  body.querySelectorAll("[data-action='open-default']").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await invoke("open_in_editor", { path: btn.dataset.path, editor: null });
+      } catch (err) {
+        await showLedgersPanel(ctx, String(err));
+      }
     });
   });
 
