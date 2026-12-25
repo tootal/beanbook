@@ -264,7 +264,7 @@ desktop/frontend/
 > 目标：发挥电脑端键鼠与文件系统优势，补齐日常高频操作体验。
 
 - [x] **快速记账面板**：复用 `writer.py` 与运行中 Fava 元数据，支持 `Ctrl+Shift+N` 呼出、账户/商户补全、实时预览与语法校验原子写入
-- [ ] **模板与到期提醒（共享 Python）**：沉淀 `templates.py`，桌面端对接 Windows 系统通知
+- [x] **模板与到期提醒（共享 Python）**：沉淀 `templates.py`（100% 兼容 Android `TemplateStore.kt` `v2` 格式与月末日期钳位），桌面端集成到期提醒徽章、套用记账与标记已处理
 - [x] **脚本运行器面板**：复用 `plugins.py`，提供超时保护、取消按钮与完整输出展示
 - [x] **外部编辑器与票据归档**：一键在 VS Code / 默认编辑器打开当前 `.bean` 文件；本地 PDF/图片按 Beancount 目录规范自动归档至 `documents/<Account>/`
 - [ ] 按需沉淀统一日志脱敏规则（`diag_redact.py`）并在双端复用

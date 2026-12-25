@@ -1,5 +1,6 @@
 import { el, escapeHtml, t } from "../api/state.js";
 import { invoke } from "../api/tauri.js";
+import { renderQrSvg } from "../components/qrcode.js";
 
 export async function showSharingPanel(ctx, banner = "") {
   await ctx.openPanel("sharing", t("局域网 Wi-Fi 共享", "LAN Wi-Fi Sharing"));
@@ -22,6 +23,14 @@ export async function showSharingPanel(ctx, banner = "") {
 
   const active = Boolean(st.active);
   const detectedHost = st.detected_host || "";
+  let qrHtml = "";
+  if (active && st.url) {
+    try {
+      qrHtml = renderQrSvg(st.url, 148);
+    } catch {
+      qrHtml = "";
+    }
+  }
 
   body.innerHTML = `
     ${banner ? `<div class="section"><div class="badge badge-warn">${escapeHtml(banner)}</div></div>` : ""}
@@ -33,17 +42,20 @@ export async function showSharingPanel(ctx, banner = "") {
       ${
         active
           ? `
-        <div class="kv">
-          <div class="k">${escapeHtml(t("访问地址", "URL"))}</div>
-          <div>
-            <div class="share-url-box">
-              <span class="grow">${escapeHtml(st.url || "")}</span>
-              <button class="btn-ghost" id="btn-copy-share-url">${escapeHtml(t("复制", "Copy"))}</button>
+        <div class="row" style="align-items:flex-start;gap:16px;">
+          <div class="kv grow">
+            <div class="k">${escapeHtml(t("访问地址", "URL"))}</div>
+            <div>
+              <div class="share-url-box">
+                <span class="grow">${escapeHtml(st.url || "")}</span>
+                <button class="btn-ghost" id="btn-copy-share-url">${escapeHtml(t("复制", "Copy"))}</button>
+              </div>
             </div>
+            <div class="k">${escapeHtml(t("用户名", "Username"))}</div><div>${escapeHtml(st.username || "")}</div>
+            <div class="k">${escapeHtml(t("编辑权限", "Editing"))}</div><div>${escapeHtml(st.allow_edits ? t("允许编辑", "Read & write") : t("仅只读", "Read-only"))}</div>
+            <div class="k">${escapeHtml(t("会话统计", "Stats"))}</div><div><code>${escapeHtml(st.stats || "")}</code></div>
           </div>
-          <div class="k">${escapeHtml(t("用户名", "Username"))}</div><div>${escapeHtml(st.username || "")}</div>
-          <div class="k">${escapeHtml(t("编辑权限", "Editing"))}</div><div>${escapeHtml(st.allow_edits ? t("允许编辑", "Read & write") : t("仅只读", "Read-only"))}</div>
-          <div class="k">${escapeHtml(t("会话统计", "Stats"))}</div><div><code>${escapeHtml(st.stats || "")}</code></div>
+          ${qrHtml ? `<div style="text-align:center;flex-shrink:0;"><div style="padding:6px;background:#fff;border-radius:8px;border:1px solid var(--border);display:inline-block;">${qrHtml}</div><div class="muted" style="margin-top:4px;">${escapeHtml(t("手机扫码访问", "Scan on phone"))}</div></div>` : ""}
         </div>
         <div class="muted">${escapeHtml(t("提示：HTTP 明文传输，请仅在可信家庭/办公局域网使用。", "Warning: unencrypted HTTP. Use only on trusted local networks."))}</div>
         <div class="row">
