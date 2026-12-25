@@ -597,6 +597,259 @@ def _emit_req(
         pass
 
 
+def _current_ledger_context(engine_mod):
+    gate = engine_mod._state.get("gate")
+    flask_app = getattr(gate, "_app", None)
+    if flask_app is None:
+        raise RuntimeError("Fava 应用尚未就绪")
+    ledgers = flask_app.config.get("LEDGERS") or {}
+    slug = str(engine_mod._state.get("slug") or "")
+    ledger = None
+    if hasattr(ledgers, "get"):
+        ledger = ledgers.get(slug)
+        if ledger is None and len(ledgers):
+            ledger = next(iter(ledgers.values()))
+    if ledger is None:
+        raise RuntimeError("当前没有已加载的账本")
+    return ledger
+
+
+def _format_beancount_entry(payload: dict[str, object]) -> str:
+    def _esc(val: str) -> str:
+        return val.replace("\\", "\\\\").replace('"', '\\"').replace("\r", " ").replace("\n", " ").strip()
+
+    date_str = str(payload.get("date") or "").strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
+        raise ValueError("日期格式必须为 YYYY-MM-DD")
+    flag = str(payload.get("flag") or "*").strip()
+    if flag not in ("*", "!"):
+        flag = "*"
+    payee = _esc(str(payload.get("payee") or ""))
+    narration = _esc(str(payload.get("narration") or ""))
+    raw_tags = payload.get("tags") or []
+    tags: list[str] = []
+    if isinstance(raw_tags, str):
+        raw_tags = re.split(r"[\s,]+", raw_tags)
+    for t in raw_tags:
+        clean = re.sub(r"[^A-Za-z0-9_\-./]", "", str(t).lstrip("#").strip())
+        if clean:
+            tags.append(f"#{clean}")
+
+    header = f"{date_str} {flag}"
+    if payee:
+        header += f' "{payee}"'
+    header += f' "{narration}"'
+    if tags:
+        header += " " + " ".join(tags)
+
+    raw_postings = payload.get("postings") or []
+    if not isinstance(raw_postings, list) or len(raw_postings) < 2:
+        raise ValueError("至少需要 2 条分录（Posting）")
+
+    lines = [header]
+    for idx, p in enumerate(raw_postings, start=1):
+        if not isinstance(p, dict):
+            raise ValueError(f"第 {idx} 条分录格式无效")
+        account = str(p.get("account") or "").strip()
+        if not account:
+            raise ValueError(f"第 {idx} 条分录缺少账户名")
+        amount = str(p.get("amount") or "").strip()
+        currency = str(p.get("currency") or "").strip().upper()
+        if amount:
+            if not currency:
+                raise ValueError(f"第 {idx} 条分录填写金额后必须指定币种")
+            lines.append(f"  {account}  {amount} {currency}")
+        else:
+            lines.append(f"  {account}")
+    return "\n".join(lines)
+
+
+def _handle_entry_api(engine_mod, environ, start_response, path_info: str, method: str):
+    if path_info == "/__beanbook_api/entry/meta" and method == "GET":
+        try:
+            ledger = _current_ledger_context(engine_mod)
+            main_file = Path(str(ledger.beancount_file_path)).resolve()
+            root_dir = main_file.parent
+
+            accounts = sorted(str(a) for a in (getattr(ledger, "accounts", None) or ()))
+            opts = getattr(ledger, "options", None) or {}
+            currencies = [str(c) for c in (opts.get("operating_currency") or [])]
+
+            payees_seen: set[str] = set()
+            payees: list[str] = []
+            ccy_seen: set[str] = set(currencies)
+            all_entries = getattr(ledger, "all_entries", None) or []
+            for entry in reversed(all_entries):
+                payee = getattr(entry, "payee", None)
+                if payee and payee not in payees_seen:
+                    payees_seen.add(payee)
+                    payees.append(str(payee))
+                    if len(payees) >= 200:
+                        break
+                if len(currencies) < 12:
+                    for posting in getattr(entry, "postings", None) or ():
+                        units = getattr(posting, "units", None)
+                        cur = getattr(units, "currency", None)
+                        if cur and cur not in ccy_seen:
+                            ccy_seen.add(cur)
+                            currencies.append(str(cur))
+
+            files: list[str] = []
+            seen_files: set[str] = set()
+            for raw_inc in [str(main_file), *(opts.get("include") or ())]:
+                p = Path(raw_inc).resolve()
+                if p.is_file() and p.suffix.lower() in {".bean", ".beancount"}:
+                    try:
+                        p.relative_to(root_dir)
+                    except ValueError:
+                        continue
+                    sp = str(p)
+                    if sp not in seen_files:
+                        seen_files.add(sp)
+                        files.append(sp)
+
+            return _json_response(
+                start_response,
+                "200 OK",
+                {
+                    "ok": True,
+                    "accounts": accounts,
+                    "currencies": currencies or ["CNY", "USD"],
+                    "payees": payees,
+                    "files": files,
+                    "default_file": str(main_file),
+                    "ledger_dir": str(root_dir),
+                },
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _json_response(start_response, "500 Internal Server Error", {"ok": False, "error": str(exc)})
+
+    if path_info == "/__beanbook_api/entry/append" and method == "POST":
+        try:
+            body = _read_json_body(environ)
+            ledger = _current_ledger_context(engine_mod)
+            main_file = Path(str(ledger.beancount_file_path)).resolve()
+            root_dir = main_file.parent
+
+            raw_target = str(body.get("target_file") or str(main_file)).strip()
+            target = Path(raw_target).resolve()
+            try:
+                target.relative_to(root_dir)
+            except ValueError as exc:
+                raise ValueError("目标文件必须位于当前账本目录内") from exc
+            if target.suffix.lower() not in {".bean", ".beancount"}:
+                raise ValueError("目标文件必须是 .bean 或 .beancount")
+            if not target.is_file():
+                raise ValueError(f"目标文件不存在: {target}")
+
+            entry_text = _format_beancount_entry(body)
+
+            import writer
+
+            original = writer.read_text(str(target))
+            expected_sha = hashlib.sha256(original.encode("utf-8")).hexdigest()
+            eol = "\r\n" if "\r\n" in original else "\n"
+            formatted = entry_text.replace("\n", eol)
+            if not original:
+                updated = formatted + eol
+            elif original.endswith(eol + eol):
+                updated = original + formatted + eol
+            elif original.endswith(eol):
+                updated = original + eol + formatted + eol
+            else:
+                updated = original + eol + eol + formatted + eol
+
+            with tempfile.TemporaryDirectory(prefix="bb-entry-") as td:
+                td_path = Path(td)
+                text_tmp = td_path / "candidate.bean"
+                err_tmp = td_path / "errors.json"
+                text_tmp.write_bytes(updated.encode("utf-8"))
+                writer.check_source(str(text_tmp), str(target), str(main_file), str(err_tmp))
+                errors = json.loads(err_tmp.read_text(encoding="utf-8"))
+                if errors:
+                    first = errors[0]
+                    msg = f"语法校验未通过（第 {first.get('line')} 行）: {first.get('message')}"
+                    return _json_response(
+                        start_response,
+                        "400 Bad Request",
+                        {"ok": False, "error": msg, "errors": errors},
+                    )
+                status = DesktopWriteSink().commit(
+                    str(target), str(text_tmp), expected_sha, "append", False
+                )
+                if status != "ok":
+                    return _json_response(
+                        start_response,
+                        "409 Conflict",
+                        {"ok": False, "error": status},
+                    )
+
+            return _json_response(
+                start_response,
+                "200 OK",
+                {"ok": True, "entry_text": entry_text, "target_file": str(target)},
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _json_response(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+
+    return _json_response(
+        start_response,
+        "404 Not Found",
+        {"ok": False, "error": f"unknown entry route: {method} {path_info}"},
+    )
+
+
+def _handle_script_api(engine_mod, environ, start_response, path_info: str, method: str):
+    if path_info == "/__beanbook_api/script/run" and method == "POST":
+        try:
+            body = _read_json_body(environ)
+            script_path = str(body.get("script_path") or "").strip()
+            if not script_path:
+                raise ValueError("script_path 不能为空")
+            sp = Path(script_path).resolve()
+            if not sp.is_file() or sp.suffix.lower() != ".py":
+                raise ValueError(f"脚本文件不存在或不是 .py 文件: {script_path}")
+
+            timeout_s = float(body.get("timeout_seconds", 30.0))
+            handle = str(body.get("handle") or f"desktop-{int(time.time() * 1000)}")
+            ledger_path = ""
+            try:
+                ledger = _current_ledger_context(engine_mod)
+                ledger_path = str(ledger.beancount_file_path)
+            except Exception:  # noqa: BLE001
+                pass
+
+            import plugins
+
+            res = plugins.run_script(
+                script_path=str(sp),
+                ledger_path=ledger_path,
+                timeout_seconds=timeout_s,
+                allow_bridge=True,
+                handle=handle,
+            )
+            return _json_response(start_response, "200 OK", {"ok": True, "result": res})
+        except Exception as exc:  # noqa: BLE001
+            return _json_response(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+
+    if path_info == "/__beanbook_api/script/cancel" and method == "POST":
+        try:
+            body = _read_json_body(environ)
+            handle = str(body.get("handle") or "").strip()
+            import plugins
+
+            plugins.cancel_script(handle)
+            return _json_response(start_response, "200 OK", {"ok": True})
+        except Exception as exc:  # noqa: BLE001
+            return _json_response(start_response, "400 Bad Request", {"ok": False, "error": str(exc)})
+
+    return _json_response(
+        start_response,
+        "404 Not Found",
+        {"ok": False, "error": f"unknown script route: {method} {path_info}"},
+    )
+
+
 def _install_auth_bootstrap(engine_mod) -> None:
     """Wrap engine.TokenGate for cookie bootstrap, Babel fast path, and disk cache."""
     base_gate = engine_mod.TokenGate
@@ -655,6 +908,10 @@ def _install_auth_bootstrap(engine_mod) -> None:
                         "401 Unauthorized",
                         {"ok": False, "error": "unauthorized"},
                     )
+                if path_info.startswith("/__beanbook_api/entry/"):
+                    return _handle_entry_api(engine_mod, environ, start_response, path_info, method)
+                if path_info.startswith("/__beanbook_api/script/"):
+                    return _handle_script_api(engine_mod, environ, start_response, path_info, method)
                 return _handle_share_api(engine_mod, environ, start_response, path_info, method)
 
             if method == "GET" and self._authorised(environ):

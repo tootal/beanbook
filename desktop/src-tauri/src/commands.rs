@@ -1818,3 +1818,230 @@ pub async fn share_stop(app: AppHandle) -> Result<serde_json::Value, String> {
     }
     res
 }
+
+#[tauri::command]
+pub async fn entry_meta(app: AppHandle) -> Result<serde_json::Value, String> {
+    let eng = app.state::<AppState>().engine.clone();
+    tauri::async_runtime::spawn_blocking(move || eng.control_api("GET", "entry/meta", None))
+        .await
+        .map_err(|e| format!("读取记账元数据失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn entry_append(
+    app: AppHandle,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let eng = app.state::<AppState>().engine.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        eng.control_api("POST", "entry/append", Some(payload))
+    })
+    .await
+    .map_err(|e| format!("写入分录失败: {e}"))?;
+    if res.is_ok() {
+        diagnostics::log_event("INFO", "quickadd", "appended transaction entry");
+    }
+    res
+}
+
+#[tauri::command]
+pub async fn pick_python_script(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Python 脚本", &["py"])
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("文件选择失败: {e}"))?;
+    Ok(picked.map(|p| p.to_string()))
+}
+
+#[tauri::command]
+pub async fn script_run(
+    app: AppHandle,
+    script_path: String,
+    timeout_seconds: f64,
+    handle: String,
+) -> Result<serde_json::Value, String> {
+    let eng = app.state::<AppState>().engine.clone();
+    let http_timeout = if timeout_seconds <= 0.0 {
+        600u64
+    } else {
+        (timeout_seconds.ceil() as u64).saturating_add(30).max(30)
+    };
+    let payload = serde_json::json!({
+        "script_path": script_path,
+        "timeout_seconds": timeout_seconds,
+        "handle": handle,
+    });
+    let res = tauri::async_runtime::spawn_blocking(move || {
+        eng.control_api_with_timeout("POST", "script/run", Some(payload), http_timeout)
+    })
+    .await
+    .map_err(|e| format!("运行脚本失败: {e}"))?;
+    diagnostics::log_event("INFO", "script", &format!("script finished ok={}", res.is_ok()));
+    res
+}
+
+#[tauri::command]
+pub async fn script_cancel(app: AppHandle, handle: String) -> Result<serde_json::Value, String> {
+    let eng = app.state::<AppState>().engine.clone();
+    let payload = serde_json::json!({ "handle": handle });
+    tauri::async_runtime::spawn_blocking(move || {
+        eng.control_api("POST", "script/cancel", Some(payload))
+    })
+    .await
+    .map_err(|e| format!("取消脚本失败: {e}"))?
+}
+
+#[tauri::command]
+pub fn open_in_editor(path: String, editor: Option<String>) -> Result<(), String> {
+    let target = Path::new(&path);
+    if !target.exists() {
+        return Err(format!("路径不存在: {path}"));
+    }
+    if editor.as_deref() == Some("vscode") {
+        let code_bin = python_env::find_in_path("code.cmd")
+            .or_else(|| python_env::find_in_path("code.exe"));
+        let Some(bin) = code_bin else {
+            return Err("未在系统 PATH 中找到 VS Code（code.cmd / code.exe）。".to_string());
+        };
+        let mut cmd = Command::new(bin);
+        cmd.arg(target);
+        apply_no_window(&mut cmd);
+        cmd.spawn()
+            .map_err(|e| format!("无法启动 VS Code: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("cmd.exe");
+        cmd.args(["/C", "start", "", &path]);
+        apply_no_window(&mut cmd);
+        cmd.spawn()
+            .map_err(|e| format!("无法使用默认程序打开: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn document_pick_file(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter(
+                "票据与文档",
+                &["pdf", "png", "jpg", "jpeg", "webp", "txt", "csv"],
+            )
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|e| format!("文件选择失败: {e}"))?;
+    Ok(picked.map(|p| p.to_string()))
+}
+
+fn sanitize_filename(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| {
+            if matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
+            {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        "document".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+#[tauri::command]
+pub fn document_file_copy(
+    state: State<'_, AppState>,
+    source_path: String,
+    account: String,
+    date: String,
+) -> Result<serde_json::Value, String> {
+    let src = Path::new(source_path.trim());
+    if !src.is_file() {
+        return Err(format!("源文件不存在: {source_path}"));
+    }
+    let clean_date = date.trim();
+    let date_ok = clean_date.len() == 10
+        && clean_date.as_bytes()[4] == b'-'
+        && clean_date.as_bytes()[7] == b'-'
+        && clean_date
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit());
+    if !date_ok {
+        return Err("日期格式必须为 YYYY-MM-DD".to_string());
+    }
+    let segs: Vec<String> = account
+        .trim()
+        .split(':')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            if s == "." || s == ".." {
+                Err("账户名不能包含 . 或 ..".to_string())
+            } else {
+                Ok(sanitize_filename(s))
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if segs.is_empty() {
+        return Err("请填写有效的目标账户名（如 Expenses:Food）".to_string());
+    }
+
+    let base_dir = ledger_dir(&state)?;
+    let mut dest_dir = base_dir.join("documents");
+    for seg in &segs {
+        dest_dir = dest_dir.join(seg);
+    }
+    fs::create_dir_all(&dest_dir).map_err(|e| format!("无法创建归档目录: {e}"))?;
+
+    let orig_name = src
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("receipt.pdf");
+    let safe_name = sanitize_filename(orig_name);
+    let base_file_name = format!("{clean_date}.{safe_name}");
+    let mut dest_path = dest_dir.join(&base_file_name);
+
+    if dest_path.exists() {
+        let stem = Path::new(&safe_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("file");
+        let ext = Path::new(&safe_name)
+            .extension()
+            .and_then(|s| s.to_str())
+            .map(|e| format!(".{e}"))
+            .unwrap_or_default();
+        let mut idx = 2u32;
+        while dest_path.exists() && idx < 1000 {
+            dest_path = dest_dir.join(format!("{clean_date}.{stem}-{idx}{ext}"));
+            idx += 1;
+        }
+    }
+
+    fs::copy(src, &dest_path).map_err(|e| format!("复制文件失败: {e}"))?;
+    let rel = dest_path
+        .strip_prefix(&base_dir)
+        .unwrap_or(&dest_path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    diagnostics::log_event("INFO", "documents", &format!("filed document -> {rel}"));
+    Ok(serde_json::json!({
+        "dest_path": dest_path.to_string_lossy().to_string(),
+        "dest_dir": dest_dir.to_string_lossy().to_string(),
+        "relative_path": rel,
+    }))
+}

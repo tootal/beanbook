@@ -4,9 +4,12 @@ import { renderSidebar } from "./components/sidebar.js";
 import { updateTopbar } from "./components/topbar.js";
 import { showBackupPanel } from "./panels/backup.js";
 import { showCheckPanel } from "./panels/check.js";
+import { showDocumentsPanel } from "./panels/documents.js";
 import { showGitPanel } from "./panels/git.js";
 import { showLedgersPanel } from "./panels/ledgers.js";
+import { showQuickAddPanel } from "./panels/quickadd.js";
 import { showRemotePanel } from "./panels/remote.js";
+import { showScriptsPanel } from "./panels/scripts.js";
 import { showSettingsPanel } from "./panels/settings.js";
 import { showSharingPanel } from "./panels/sharing.js";
 
@@ -96,7 +99,10 @@ async function handleNavigate(target) {
     await invoke("navigate_fava_path", { subpath });
     return;
   }
+  if (target === "panel:quickadd") return showQuickAddPanel(ctx);
   if (target === "panel:check") return showCheckPanel(ctx);
+  if (target === "panel:scripts") return showScriptsPanel(ctx);
+  if (target === "panel:documents") return showDocumentsPanel(ctx);
   if (target === "panel:git") return showGitPanel(ctx);
   if (target === "panel:remote") return showRemotePanel(ctx);
   if (target === "panel:backup") return showBackupPanel(ctx);
@@ -179,6 +185,11 @@ function wireEvents() {
       await invoke("reload_engine");
       return;
     }
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") {
+      e.preventDefault();
+      await showQuickAddPanel(ctx);
+      return;
+    }
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "c") {
       e.preventDefault();
       await showCheckPanel(ctx);
@@ -222,6 +233,9 @@ function wireEvents() {
   });
 
   listen("open-panel", (event) => {
+    if (event.payload === "quickadd") showQuickAddPanel(ctx);
+    if (event.payload === "scripts") showScriptsPanel(ctx);
+    if (event.payload === "documents") showDocumentsPanel(ctx);
     if (event.payload === "ledgers") showLedgersPanel(ctx);
     if (event.payload === "settings") showSettingsPanel(ctx);
     if (event.payload === "check") showCheckPanel(ctx);

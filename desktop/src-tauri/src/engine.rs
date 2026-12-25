@@ -296,6 +296,16 @@ impl EngineManager {
         path: &str,
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, String> {
+        self.control_api_with_timeout(method, path, body, 15)
+    }
+
+    pub fn control_api_with_timeout(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+        timeout_secs: u64,
+    ) -> Result<serde_json::Value, String> {
         let port = self
             .current_status()
             .port
@@ -306,7 +316,7 @@ impl EngineManager {
         let clean_path = path.trim_start_matches('/');
         let url = format!("http://127.0.0.1:{port}/__beanbook_api/{clean_path}");
         let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(15))
+            .timeout(std::time::Duration::from_secs(timeout_secs.max(5)))
             .no_proxy()
             .build()
             .map_err(|e| format!("无法创建本地控制客户端: {e}"))?;

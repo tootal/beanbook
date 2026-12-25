@@ -101,6 +101,7 @@ async function renderGeneralPane(pane, ctx, banner) {
       <div class="kv">
         <div class="k"><code>Ctrl+,</code></div><div>${escapeHtml(t("打开 / 关闭设置中心", "Open / close Settings"))}</div>
         <div class="k"><code>Ctrl+R</code></div><div>${escapeHtml(t("重新加载当前账本引擎", "Reload ledger engine"))}</div>
+        <div class="k"><code>Ctrl+Shift+N</code></div><div>${escapeHtml(t("打开快速记账", "Open Quick Add"))}</div>
         <div class="k"><code>Ctrl+Shift+C</code></div><div>${escapeHtml(t("运行 bean-check 校验", "Run bean-check"))}</div>
         <div class="k"><code>Esc</code></div><div>${escapeHtml(t("关闭当前面板并返回账本", "Close panel and return to ledger"))}</div>
       </div>

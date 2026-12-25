@@ -203,6 +203,14 @@ pub fn run() {
             commands::backup_create,
             commands::backup_inspect,
             commands::backup_restore,
+            commands::entry_meta,
+            commands::entry_append,
+            commands::pick_python_script,
+            commands::script_run,
+            commands::script_cancel,
+            commands::open_in_editor,
+            commands::document_pick_file,
+            commands::document_file_copy,
         ])
         .setup(|app| {
             let init_w = 1280.0;
