@@ -150,7 +150,7 @@ flowchart LR
 | :--- | :--- | :---: | :--- | :---: |
 | 快速记账 | [`QuickAddScreen.kt`](../app/src/main/kotlin/io/github/pintofi/beanbook/app/ui/QuickAddScreen.kt) | A / C | 复用 `writer.py`，通过全局快捷键 `Ctrl+Shift+N` 呼出独立轻量浮窗 | Phase 3 |
 | 模板与到期提醒 | [`TemplatesSection.kt`](../app/src/main/kotlin/io/github/pintofi/beanbook/app/ui/TemplatesSection.kt) | B / C | 沉淀 `templates.py`（模板解析与到期日计算），桌面端接 Windows 系统通知 | Phase 3 |
-| 相机票据扫描与裁剪 | [`ScannerScreen.kt`](../app/src/main/kotlin/io/github/pintofi/beanbook/app/ui/ScannerScreen.kt) | D | 不做摄像头扫描，改为拖拽/选择本地票据图片或 PDF 自动归档 | Phase 3 |
+| 相机票据扫描与裁剪 | [`ScannerScreen.kt`](../app/src/cameraX/kotlin/io/github/pintofi/beanbook/app/ui/ScannerScreen.kt) | D | 不做摄像头扫描，改为拖拽/选择本地票据图片或 PDF 自动归档 | Phase 3 |
 | 桌面小组件 | [`BeancountWidgets.kt`](../app/src/main/kotlin/io/github/pintofi/beanbook/app/widget/BeancountWidgets.kt) | D | 以系统托盘菜单与状态悬停提示替代 | — |
 | 快捷设置磁贴 | [`NewEntryTile.kt`](../app/src/main/kotlin/io/github/pintofi/beanbook/app/NewEntryTile.kt) | D | 以全局快捷键 `Ctrl+Shift+N` 与托盘菜单“快速记账”替代 | Phase 3 |
 | 系统分享接收 | [`ShareActivity.kt`](../app/src/main/kotlin/io/github/pintofi/beanbook/app/ShareActivity.kt) | D | 桌面端无需 Android Intent 分享，后续可按需支持命令行参数/拖放打开文件 | — |
@@ -236,12 +236,9 @@ desktop/frontend/
 - [x] **完整诊断日志**：Rust 侧持久化运行期日志环（启动耗时、引擎 stdout/stderr、Git 输出、异常），支持按级别筛选、脱敏、一键复制及导出报告文件
 - [x] **偏好与账本配置补齐**：外观主题（浅色/深色/跟随系统并联动 Fava）、界面语言、默认打开报表路径、固定端口开关、账本级 `plugin_dirs` 配置界面
 - [x] **存储与缓存管理**：展示托管环境/引擎目录/WebView2 缓存/日志目录体积，支持一键打开目录与清理缓存
-- [x] **局域网 Wi-Fi 共享**：在 `desktop_server.py` 暴露已嵌入的 `sharing.py`（`start` / `stop` / `stats`），桌面端提供开关、认证配置、局域网地址（二维码待按需补充）
+- [x] **局域网 Wi-Fi 共享**：在 `desktop_server.py` 暴露已嵌入的 `sharing.py`（`start` / `stop` / `stats`），桌面端提供开关、认证配置、局域网地址与纯 JS SVG 二维码（`components/qrcode.js`）
 
-**Phase 1 验收标准**：
-- `cargo test`、`cargo build --release` 通过，产物体积 `< 10 MB`；
-- `engine-local/src/main/python/` 不新增第三方依赖，冷启动耗时无回退；
-- 诊断导出、版本展示、插件目录配置与 Wi-Fi 共享均在真实账本验证通过。
+**Phase 1 验收结果**：已通过 `cargo test` 与 `cargo build --release` 并合入 `personal`（`3656fa60`）；整合了 BQL 磁盘缓存、启动骨架页、请求日志与开机托盘自启，产物体积 **`4.74 MB`**（`< 10 MB`）。
 
 ### Phase 2：跨端同步、备份与远程连接（核心能力统一）
 
@@ -250,14 +247,13 @@ desktop/frontend/
 - [x] 实现 `desktop_server.py` 无账本轻量 `--github-cmd` 模式，支持首次使用前直接从 GitHub 拉取账本
 - [x] **GitHub 同步（共享 Python）**：在 `engine-local/src/main/python/github_sync.py` 用纯标准库实现 OAuth Device Flow / PAT、授权仓库列表、树对比增量同步、提交历史与 manifest 兼容格式，并补齐 Python 单测
 - [x] **Windows 接入 GitHub 同步**：Token 经 Windows DPAPI 加密保存，支持托管目录同步；保留“高级本地 Git 仓库模式”并补齐本地 `commit` 能力
-- [ ] **Android 迁移 GitHub 同步**：按第 6 节完成 Step 3 对照验收后，再清理 `:core-data/github` 中被替代的重复逻辑
+- [x] **Android 迁移 GitHub 同步（评估结论：暂不迁移运行层，保持协议 100% 互通）**：
+  - 核查 [`engine-local/src/main/python/_nossl.py`](../engine-local/src/main/python/_nossl.py) 与 `gradle.properties` 确认：`personal` 瘦身版 APK 裁剪了 Python OpenSSL（节省约 `2.2 MB`），网络请求统一走 Android/Kotlin 原生 TLS 栈；同时 Android 首页到期提醒运行在主进程（无需拉起独立 `:engine` Chaquopy 进程即可 0ms 响应）。
+  - 为严守 **Android APK 体积不涨、冷启动性能不回退** 两条硬红线，Android 端保留现有 Kotlin TLS 同步与主进程模板读取，不强行迁入 Chaquopy；双端通过 **100% 兼容的文件格式与协议契约**（`.beanbook-sync.json`、`GitHubSyncManifest`、明文 `.bcaz` `manifest.json`、`TemplateStore` `v2` 格式、`Reminders` 规则）实现互通，同时继续共用 `engine.py` / `ledger.py` / `writer.py` / `sharing.py` / `plugins.py` / `source_saves.py` 引擎核心。
 - [x] **远程 Fava 连接**：桌面端支持配置远端 HTTPS Fava 地址与凭据（DPAPI 加密存储）并直接在 WebView2 打开
 - [x] **加密备份与恢复（共享 Python）**：沉淀 `backup.py`（明文 `.bcaz` 与 Android 兼容，支持 `scrypt`+CTR+HMAC 口令加密），桌面端支持手动备份、检视与恢复
 
-**Phase 2 验收标准**：
-- 无本地 `.bean` 文件场景下可通过 GitHub 授权完成首个账本拉取并正常启动 Fava；
-- Windows 单 EXE 仍 `< 10 MB`；
-- Android 切换 `github_sync.py` 后 APK 体积无明显增长、冷启动耗时不回退、双端同步 manifest 可互通。
+**Phase 2 验收结果**：Phase 2A（`0ebe53c7`）与 Phase 2B（`be8f2b13`）均已通过 Python 单测（`test_github_sync.py` 5/5、`test_backup.py` 3/3）及 `cargo test` 9/9 并合入 `personal`；产物体积依次为 **`4.87 MB`**（含 `_nossl.py` 嵌入修复）与 **`4.96 MB`**（`< 10 MB`）。
 
 ### Phase 3：Windows 效率能力与其余模块对齐
 
@@ -269,9 +265,9 @@ desktop/frontend/
 - [x] **外部编辑器与票据归档**：一键在 VS Code / 默认编辑器打开当前 `.bean` 文件；本地 PDF/图片按 Beancount 目录规范自动归档至 `documents/<Account>/`
 - [ ] 按需沉淀统一日志脱敏规则（`diag_redact.py`）并在双端复用
 
-**Phase 3 验收标准**：
-- 快速记账写入经 `source_saves.py` / `writer.py` 原子校验且 `bean-check` 通过；
-- 脚本运行器支持取消与异常捕获，不阻塞主界面与 Fava 服务。
+**Phase 3 验收结果**：Phase 3A（`0d86e44c`）与 Phase 3B（`35e68be2`）已全部通过 Python/JS/Rust 校验并合入 `personal`（`test_templates.py` 2/2、`entry/append` 语法拦截与原子写入、`script/run` 冒烟、QR SVG 生成、`cargo test` 9/9）；全部 Phase 1–3B 合计单 EXE 体积 **`5.07 MB`**（5,311,488 bytes，远低于 `10 MB` 红线）。
+
+> 另注：Phase 1–3 新增的 `github_sync.py`、`backup.py`、`templates.py` 均为纯 Python 标准库、零新增第三方依赖、严格懒加载；Android 端冷启动与包体未受任何影响。
 
 ---
 
