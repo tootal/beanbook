@@ -1,5 +1,6 @@
 import { applyTheme, el, escapeHtml, formatBytes, state, t } from "../api/state.js";
 import { invoke } from "../api/tauri.js";
+import { ICON_GLYPHS, iconGlyph } from "../components/sidebar.js";
 
 const REPORT_OPTIONS = [
   { value: "", zh: "Fava 默认首页", en: "Default Fava home" },
@@ -13,11 +14,374 @@ const REPORT_OPTIONS = [
 function settingsTabs() {
   return [
     { id: "general", zh: "常规与外观", en: "General" },
+    { id: "navigation", zh: "侧边栏导航", en: "Sidebar Nav" },
     { id: "python", zh: "Python 环境", en: "Python Env" },
     { id: "storage", zh: "存储与缓存", en: "Storage" },
     { id: "diagnostics", zh: "诊断日志", en: "Diagnostics" },
     { id: "about", zh: "关于与许可", en: "About" },
   ];
+}
+
+const NAV_ICON_OPTIONS = [
+  { key: "bar_chart", zh: "柱状图 (bar_chart)", en: "Bar chart" },
+  { key: "trending_up", zh: "趋势/投资 (trending_up)", en: "Trending up" },
+  { key: "pie_chart", zh: "饼图 (pie_chart)", en: "Pie chart" },
+  { key: "wallet", zh: "钱包/支出 (wallet)", en: "Wallet" },
+  { key: "savings", zh: "储蓄/收入 (savings)", en: "Savings" },
+  { key: "show_chart", zh: "折线图 (show_chart)", en: "Line chart" },
+  { key: "star", zh: "收藏 (star)", en: "Star" },
+  { key: "home", zh: "首页 (home)", en: "Home" },
+  { key: "balance_sheet", zh: "资产负债 (balance_sheet)", en: "Balance sheet" },
+  { key: "income", zh: "损益表 (income)", en: "Income" },
+  { key: "journal", zh: "流水 (journal)", en: "Journal" },
+  { key: "dashboard", zh: "仪表盘 (dashboard)", en: "Dashboard" },
+  { key: "description", zh: "文档 (description)", en: "Document" },
+  { key: "folder", zh: "文件夹 (folder)", en: "Folder" },
+];
+
+const NAV_STANDARD_REPORTS = [
+  { value: "__home__", labelZh: "首页 / 默认", labelEn: "Home", icon: "home", path: "", builtin: "home" },
+  { value: "balance_sheet/", labelZh: "资产负债", labelEn: "Balance Sheet", icon: "balance_sheet", path: "balance_sheet/", builtin: "balances" },
+  { value: "income_statement/", labelZh: "损益表", labelEn: "Income", icon: "income", path: "income_statement/", builtin: "income" },
+  { value: "journal/", labelZh: "流水明细", labelEn: "Journal", icon: "journal", path: "journal/", builtin: "journal" },
+  { value: "extension/FavaDashboards/", labelZh: "仪表盘", labelEn: "Dashboards", icon: "dashboard", path: "extension/FavaDashboards/", builtin: "dashboards" },
+  { value: "holdings/", labelZh: "持仓总览", labelEn: "Holdings", icon: "pie_chart", path: "holdings/", builtin: null },
+  { value: "trial_balance/", labelZh: "试算表", labelEn: "Trial Balance", icon: "bar_chart", path: "trial_balance/", builtin: null },
+  { value: "commodities/", labelZh: "通货行情", labelEn: "Commodities", icon: "show_chart", path: "commodities/", builtin: null },
+  { value: "query/", labelZh: "BQL 查询", labelEn: "Query", icon: "description", path: "query/", builtin: null },
+  { value: "editor/", labelZh: "编辑器", labelEn: "Editor", icon: "description", path: "editor/", builtin: null },
+];
+
+function extractDashboardIdInput(raw) {
+  const trimmed = String(raw || "").trim();
+  const idx = trimmed.indexOf("dashboard=");
+  const value = idx >= 0 ? trimmed.slice(idx + "dashboard=".length).split("&")[0].split("#")[0] : trimmed;
+  try {
+    return decodeURIComponent(value).trim();
+  } catch {
+    return value.trim();
+  }
+}
+
+function buildSyncJsonSnippet(items) {
+  const serialized = items.map((item) => {
+    if (item.builtin === "home" && !item.path) return { page: "home" };
+    const p = String(item.path || "").trim();
+    if (p.startsWith("extension/FavaDashboards/?dashboard=")) {
+      const id = extractDashboardIdInput(p);
+      return { page: "dashboard", dashboardId: id, label: item.label, icon: item.icon };
+    }
+    if (p === "extension/FavaDashboards/") {
+      return { page: "dashboards", label: item.label, icon: item.icon };
+    }
+    return { page: "path", path: p, label: item.label, icon: item.icon };
+  });
+  return JSON.stringify(
+    {
+      navigation: {
+        version: 2,
+        desktop: {
+          items: serialized,
+        },
+      },
+    },
+    null,
+    2
+  );
+}
+
+function describeNavSource(nav) {
+  if (!nav) return "";
+  const src = nav.active_source || "";
+  if (src.startsWith("ledger:")) {
+    const sec = src.slice("ledger:".length);
+    return t(
+      `当前生效：账本仓库 .beanbook-sync.json（${sec}，共 ${nav.items.length} 项）`,
+      `Active: .beanbook-sync.json (${sec}, ${nav.items.length} items)`
+    );
+  }
+  if (src === "ledger_fallback_default") {
+    return t(
+      "当前生效：账本仓库未配置导航项，已自动回退到内置默认视图",
+      "Active: No navigation config in .beanbook-sync.json; using built-in default"
+    );
+  }
+  if (src === "custom") return t(`当前生效：当前账本本机自定义（共 ${nav.items.length} 项）`, `Active: Per-ledger custom (${nav.items.length} items)`);
+  if (src === "global") return t(`当前生效：本机全局统一（共 ${nav.items.length} 项）`, `Active: Global unified (${nav.items.length} items)`);
+  if (src === "default") return t("当前生效：内置默认 5 项视图", "Active: Built-in default views");
+  return t("当前生效：内置默认（本机自定义列表为空）", "Active: Fallback to built-in default");
+}
+
+async function renderNavigationPane(pane, ctx, banner) {
+  const nav = await invoke("get_sidebar_navigation");
+  if (state.appState) state.appState.navigation = nav;
+  const mode = nav.mode || "ledger";
+  const editable = mode === "custom" || mode === "global";
+  let draftItems = (
+    mode === "custom"
+      ? (nav.custom_items.length ? nav.custom_items : nav.items)
+      : mode === "global"
+        ? (nav.global_items.length ? nav.global_items : nav.items)
+        : nav.items
+  ).map((it) => ({ ...it }));
+
+  const iconOptionsHtml = NAV_ICON_OPTIONS.map(
+    (opt) => `<option value="${opt.key}">${escapeHtml(`${ICON_GLYPHS[opt.key] || "◈"} ${t(opt.zh, opt.en)}`)}</option>`
+  ).join("");
+  const reportOptionsHtml = NAV_STANDARD_REPORTS.map(
+    (opt) => `<option value="${escapeHtml(opt.value)}">${escapeHtml(t(opt.labelZh, opt.labelEn))}</option>`
+  ).join("");
+
+  const renderDraftList = () => {
+    const listEl = el("nav-items-list");
+    if (!listEl) return;
+    if (!draftItems.length) {
+      listEl.innerHTML = `<div class="muted">${escapeHtml(t("暂无视图项，请添加或恢复默认。", "No items yet."))}</div>`;
+      return;
+    }
+    listEl.innerHTML = draftItems
+      .map((item, idx) => {
+        const pathLabel = item.builtin === "home" && !item.path ? t("默认首页", "Default home") : item.path;
+        const controls = editable
+          ? `<div class="row" style="gap:4px;">
+               <button class="btn-ghost" data-nav-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""} title="${escapeHtml(t("上移", "Move up"))}">↑</button>
+               <button class="btn-ghost" data-nav-act="down" data-idx="${idx}" ${idx === draftItems.length - 1 ? "disabled" : ""} title="${escapeHtml(t("下移", "Move down"))}">↓</button>
+               <button class="btn-ghost" data-nav-act="del" data-idx="${idx}" title="${escapeHtml(t("删除", "Remove"))}">✕</button>
+             </div>`
+          : "";
+        return `
+          <div class="ledger-item">
+            <div class="ledger-head">
+              <div class="ledger-meta">
+                <div class="ledger-name">${escapeHtml(iconGlyph(item.icon))} ${escapeHtml(item.label)}</div>
+                <div class="ledger-path">${escapeHtml(pathLabel)}</div>
+              </div>
+              ${controls}
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    if (editable) {
+      listEl.querySelectorAll("[data-nav-act]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const act = btn.dataset.navAct;
+          const idx = Number(btn.dataset.idx);
+          if (act === "up" && idx > 0) {
+            [draftItems[idx - 1], draftItems[idx]] = [draftItems[idx], draftItems[idx - 1]];
+          } else if (act === "down" && idx < draftItems.length - 1) {
+            [draftItems[idx + 1], draftItems[idx]] = [draftItems[idx], draftItems[idx + 1]];
+          } else if (act === "del") {
+            draftItems.splice(idx, 1);
+          }
+          renderDraftList();
+        });
+      });
+    }
+  };
+
+  const ledgerHint = nav.ledger_error
+    ? `<div class="badge badge-err">${escapeHtml(t(`.beanbook-sync.json 解析失败：${nav.ledger_error}`, `.beanbook-sync.json error: ${nav.ledger_error}`))}</div>`
+    : nav.has_ledger_config
+      ? `<div class="muted">${escapeHtml(t(`已检测到仓库配置：${nav.sync_file_path || ".beanbook-sync.json"}（读取自 ${nav.ledger_source_section}，兼容 Android bottomTabs 与通用 navigation 格式）`, `Detected repo config: ${nav.sync_file_path || ".beanbook-sync.json"} (${nav.ledger_source_section})`))}</div>`
+      : `<div class="muted">${escapeHtml(t("当前账本目录未配置 .beanbook-sync.json 导航项（支持 bottomTabs 或通用 navigation / navigation.desktop）。", "No navigation section found in .beanbook-sync.json."))}</div>`;
+
+  pane.innerHTML = `
+    ${banner ? `<div><span class="badge badge-ok">${escapeHtml(banner)}</span></div>` : ""}
+    <div class="section">
+      <div class="section-title">${escapeHtml(t("侧边栏配置来源", "Sidebar Navigation Source"))}</div>
+      <div class="field">
+        <label>${escapeHtml(t("与移动端 Beanbook 保持一致，支持跟随账本仓库 .beanbook-sync.json 或本机自定义", "Follow repository .beanbook-sync.json (shared with Android) or customize locally"))}</label>
+        <select class="control" id="nav-mode-select">
+          <option value="ledger" ${mode === "ledger" ? "selected" : ""}>${escapeHtml(t("跟随账本 .beanbook-sync.json（推荐，跨端共享）", "Follow ledger .beanbook-sync.json (recommended)"))}</option>
+          <option value="custom" ${mode === "custom" ? "selected" : ""}>${escapeHtml(t("当前账本自定义（仅保存本机）", "Custom for this ledger (local only)"))}</option>
+          <option value="global" ${mode === "global" ? "selected" : ""}>${escapeHtml(t("全局统一（本机多账本共用）", "Global unified (local)"))}</option>
+          <option value="default" ${mode === "default" ? "selected" : ""}>${escapeHtml(t("内置默认（首页 / 资产负债 / 损益 / 流水 / 仪表盘）", "Built-in default"))}</option>
+        </select>
+      </div>
+      <div class="muted"><strong>${escapeHtml(describeNavSource(nav))}</strong></div>
+      ${ledgerHint}
+    </div>
+
+    <div class="section">
+      <div class="section-title">${escapeHtml(editable ? t("编辑视图项（最多 20 项）", "Edit Views (up to 20)") : t("当前生效视图预览", "Active Views Preview"))}</div>
+      <div id="nav-items-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      ${
+        editable
+          ? `
+        <div class="section" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+          <div class="section-title">${escapeHtml(t("添加视图快捷项", "Add Shortcut"))}</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>${escapeHtml(t("目标类型", "Target Type"))}</label>
+              <select class="control" id="nav-add-kind">
+                <option value="dashboard">${escapeHtml(t("指定看板 (FavaDashboards)", "Specific Dashboard"))}</option>
+                <option value="report">${escapeHtml(t("标准 Fava 报表", "Standard Report"))}</option>
+                <option value="path">${escapeHtml(t("自定义子路径", "Custom Subpath"))}</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>${escapeHtml(t("图标", "Icon"))}</label>
+              <select class="control" id="nav-add-icon">${iconOptionsHtml}</select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>${escapeHtml(t("显示名称", "Label"))}</label>
+              <input type="text" id="nav-add-label" placeholder="${escapeHtml(t("例如：STRC、投资、总览", "e.g. STRC, Investments"))}" />
+            </div>
+            <div class="field" id="nav-add-target-wrap">
+              <label id="nav-add-target-label">${escapeHtml(t("看板 ID 或链接（含 dashboard=）", "Dashboard ID or URL"))}</label>
+              <input type="text" id="nav-add-target" placeholder="${escapeHtml(t("例如：_strc_investment-strc-", "e.g. _strc_investment-strc-"))}" />
+              <select class="control hidden" id="nav-add-report-select">${reportOptionsHtml}</select>
+            </div>
+          </div>
+          <div class="row" style="flex-wrap:wrap;">
+            <button class="btn-ghost" id="btn-nav-add-item">${escapeHtml(t("+ 添加到列表", "+ Add Item"))}</button>
+            <button class="btn-ghost" id="btn-nav-capture-current">${escapeHtml(t("+ 收藏当前 Fava 页面", "+ Add Current Page"))}</button>
+            ${nav.has_ledger_config ? `<button class="btn-ghost" id="btn-nav-import-ledger">${escapeHtml(t("从 .beanbook-sync.json 导入", "Import from .beanbook-sync.json"))}</button>` : ""}
+            <button class="btn-ghost" id="btn-nav-reset-default">${escapeHtml(t("恢复默认 5 项", "Reset to Default"))}</button>
+          </div>
+        </div>`
+          : `<div class="muted" style="margin-top:6px;">${escapeHtml(
+              mode === "ledger"
+                ? t("“跟随账本”模式在设置内只读：可直接编辑账本仓库的 .beanbook-sync.json（支持通用的 navigation / navigation.desktop 或旧版 bottomTabs），改完点右上角「重载」即刻生效；或切换为“当前账本自定义”。", "Read-only in ledger mode: edit .beanbook-sync.json and click Reload, or switch to Custom.")
+                : t("切换为“当前账本自定义”或“全局统一”后即可增删改排序。", "Switch to Custom or Global mode to edit items.")
+            )}</div>`
+      }
+    </div>
+
+    <div class="row" style="flex-wrap:wrap;">
+      ${editable ? `<button class="btn-primary" id="btn-nav-save">${escapeHtml(t("保存侧边栏配置", "Save Sidebar Config"))}</button>` : ""}
+      <button class="btn-ghost" id="btn-nav-copy-json">${escapeHtml(t("复制 .beanbook-sync.json 通用配置", "Copy .beanbook-sync.json Snippet"))}</button>
+    </div>
+  `;
+
+  renderDraftList();
+
+  el("nav-mode-select").addEventListener("change", async (e) => {
+    const nextMode = e.target.value;
+    const seedItems =
+      nextMode === "custom" && !nav.custom_items.length
+        ? nav.items
+        : nextMode === "global" && !nav.global_items.length
+          ? nav.items
+          : null;
+    await invoke("save_sidebar_navigation", { mode: nextMode, items: seedItems });
+    await ctx.refreshState();
+    await showSettingsPanel(ctx, "navigation", t("已切换侧边栏配置来源。", "Sidebar source updated."));
+  });
+
+  if (editable) {
+    const kindEl = el("nav-add-kind");
+    const targetInput = el("nav-add-target");
+    const targetLabel = el("nav-add-target-label");
+    const reportSel = el("nav-add-report-select");
+    const labelInput = el("nav-add-label");
+    const iconSel = el("nav-add-icon");
+
+    const syncAddKindUi = () => {
+      const k = kindEl.value;
+      const isReport = k === "report";
+      targetInput.classList.toggle("hidden", isReport);
+      reportSel.classList.toggle("hidden", !isReport);
+      if (k === "dashboard") {
+        targetLabel.textContent = t("看板 ID 或链接（含 dashboard=）", "Dashboard ID or URL");
+        targetInput.placeholder = t("例如：_strc_investment-strc-", "e.g. _strc_investment-strc-");
+      } else if (k === "path") {
+        targetLabel.textContent = t("Fava 子路径（相对账本根路径）", "Fava Subpath");
+        targetInput.placeholder = t("例如：holdings/ 或 extension/MyPlugin/", "e.g. holdings/");
+      } else {
+        targetLabel.textContent = t("选择标准报表", "Standard Report");
+      }
+    };
+    kindEl.addEventListener("change", syncAddKindUi);
+    syncAddKindUi();
+
+    el("btn-nav-add-item").addEventListener("click", () => {
+      const k = kindEl.value;
+      let label = labelInput.value.trim();
+      let icon = iconSel.value || "bar_chart";
+      let path = "";
+      let builtin = null;
+      if (k === "report") {
+        const picked = NAV_STANDARD_REPORTS.find((r) => r.value === reportSel.value);
+        if (!picked) return;
+        path = picked.path;
+        builtin = picked.builtin;
+        if (!label) label = t(picked.labelZh, picked.labelEn);
+        if (!icon) icon = picked.icon;
+      } else if (k === "dashboard") {
+        const did = extractDashboardIdInput(targetInput.value);
+        if (!did || !label) return;
+        path = `extension/FavaDashboards/?dashboard=${encodeURIComponent(did)}`;
+      } else {
+        path = targetInput.value.trim().replace(/^\/+/, "");
+        if (!path || !label) return;
+      }
+      draftItems.push({
+        id: builtin ? `builtin.${builtin}.${Date.now()}` : `custom.${Date.now()}.${Math.floor(Math.random() * 1000)}`,
+        label,
+        icon,
+        path,
+        builtin,
+      });
+      labelInput.value = "";
+      targetInput.value = "";
+      renderDraftList();
+    });
+
+    el("btn-nav-capture-current").addEventListener("click", async () => {
+      const current = (await invoke("get_fava_current_target").catch(() => null)) ?? state.currentFavaPath;
+      if (current === null || current === undefined) return;
+      const clean = String(current).replace(/^\/+/, "");
+      const qIdx = clean.indexOf("?");
+      const basePath = qIdx >= 0 ? clean.slice(0, qIdx) : clean;
+      const params = new URLSearchParams(qIdx >= 0 ? clean.slice(qIdx + 1) : "");
+      const dashId = params.get("dashboard");
+      if (dashId && basePath.replace(/\/+$/, "") === "extension/FavaDashboards") {
+        kindEl.value = "dashboard";
+        syncAddKindUi();
+        targetInput.value = dashId;
+        if (!labelInput.value.trim()) labelInput.value = dashId.replace(/^_+|_+$/g, "");
+        iconSel.value = "star";
+      } else {
+        kindEl.value = "path";
+        syncAddKindUi();
+        targetInput.value = clean;
+        if (!labelInput.value.trim()) labelInput.value = clean || t("首页", "Home");
+      }
+    });
+
+    const importBtn = el("btn-nav-import-ledger");
+    if (importBtn) {
+      importBtn.addEventListener("click", () => {
+        draftItems = nav.ledger_items.map((it) => ({ ...it }));
+        renderDraftList();
+      });
+    }
+
+    el("btn-nav-reset-default").addEventListener("click", () => {
+      draftItems = nav.default_items.map((it) => ({ ...it }));
+      renderDraftList();
+    });
+
+    el("btn-nav-save").addEventListener("click", async () => {
+      await invoke("save_sidebar_navigation", { mode, items: draftItems });
+      await ctx.refreshState();
+      await showSettingsPanel(ctx, "navigation", t("侧边栏配置已保存并生效。", "Sidebar navigation saved."));
+    });
+  }
+
+  el("btn-nav-copy-json").addEventListener("click", async () => {
+    const snippet = buildSyncJsonSnippet(draftItems);
+    try {
+      await navigator.clipboard.writeText(snippet);
+      await showSettingsPanel(ctx, "navigation", t("已复制 .beanbook-sync.json 通用导航配置到剪贴板。", "Copied .beanbook-sync.json snippet."));
+    } catch {
+      await showSettingsPanel(ctx, "navigation", t("复制失败，请检查剪贴板权限。", "Failed to copy to clipboard."));
+    }
+  });
 }
 
 function filterLogLines(text, level) {
@@ -423,6 +787,9 @@ export async function showSettingsPanel(ctx, tab = null, banner = "") {
 
   const pane = el("settings-pane");
   switch (state.settingsTab) {
+    case "navigation":
+      await renderNavigationPane(pane, ctx, banner);
+      break;
     case "python":
       await renderPythonPane(pane, ctx, banner);
       break;
