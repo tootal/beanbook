@@ -5,6 +5,10 @@ use crate::config::{
 use crate::credentials::{self, GitHubCredentials};
 use crate::diagnostics;
 use crate::engine::{self, EngineManager, EngineStatus};
+use crate::navigation::{
+    normalize_nav_mode, resolve_sidebar_navigation, sanitize_sidebar_items, SidebarNavItem,
+    SidebarNavigationState,
+};
 use crate::python_env::{self, apply_no_window, PythonEnvReport};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -26,6 +30,7 @@ pub struct AppState {
 pub struct FullState {
     pub config: AppConfig,
     pub engine: EngineStatus,
+    pub navigation: SidebarNavigationState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,7 +150,56 @@ fn build_fava_url(base_url: &str, subpath: &str) -> String {
 pub fn get_state(state: State<'_, AppState>) -> FullState {
     let config = state.config.lock().map(|c| c.clone()).unwrap_or_default();
     let engine = state.engine.current_status();
-    FullState { config, engine }
+    let navigation = resolve_sidebar_navigation(&config);
+    FullState {
+        config,
+        engine,
+        navigation,
+    }
+}
+
+#[tauri::command]
+pub fn get_sidebar_navigation(state: State<'_, AppState>) -> SidebarNavigationState {
+    let config = state.config.lock().map(|c| c.clone()).unwrap_or_default();
+    resolve_sidebar_navigation(&config)
+}
+
+#[tauri::command]
+pub fn save_sidebar_navigation(
+    state: State<'_, AppState>,
+    mode: String,
+    items: Option<Vec<SidebarNavItem>>,
+) -> Result<SidebarNavigationState, String> {
+    let clean_mode = normalize_nav_mode(&mode);
+    let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+    let active_path = cfg.active_ledger.clone();
+
+    if let Some(active) = active_path.as_deref() {
+        if let Some(entry) = cfg.ledgers.iter_mut().find(|l| l.path == active) {
+            entry.sidebar_mode = clean_mode.clone();
+            if clean_mode == "custom" {
+                if let Some(list) = items.clone() {
+                    entry.sidebar_items = sanitize_sidebar_items(list);
+                }
+            }
+        }
+    }
+
+    if clean_mode == "global" {
+        if let Some(list) = items {
+            cfg.global_sidebar_items = sanitize_sidebar_items(list);
+        }
+    }
+
+    save_config(&cfg)?;
+    Ok(resolve_sidebar_navigation(&cfg))
+}
+
+#[tauri::command]
+pub fn get_fava_current_target(app: AppHandle, state: State<'_, AppState>) -> Option<String> {
+    let base_url = state.engine.current_status().base_url;
+    let url = app.get_webview("fava").and_then(|wv| wv.url().ok())?;
+    extract_fava_subpath(url.as_str(), base_url.as_deref())
 }
 
 #[tauri::command]
@@ -602,6 +656,36 @@ fn normalize_base_prefix(base_url: Option<&str>) -> Option<String> {
         Some(path.to_string())
     } else {
         Some(format!("{path}/"))
+    }
+}
+
+/// Extracts the Fava subpath relative to the active ledger slug prefix (e.g.
+/// `extension/FavaDashboards/?dashboard=_strc_investment-strc-`, or `""` for the ledger root).
+pub fn extract_fava_subpath(
+    current_url: &str,
+    expected_base_url: Option<&str>,
+) -> Option<String> {
+    let rel = extract_fava_relative_target(current_url, expected_base_url)?;
+    if let Some(prefix) = normalize_base_prefix(expected_base_url) {
+        if let Some(rest) = rel.strip_prefix(&prefix) {
+            return Some(rest.to_string());
+        }
+        let no_slash = prefix.trim_end_matches('/');
+        if rel == no_slash {
+            return Some(String::new());
+        }
+        if let Some(rest) = rel.strip_prefix(no_slash) {
+            if rest.starts_with('?') || rest.starts_with('#') {
+                return Some(rest.to_string());
+            }
+        }
+    }
+    // Fallback: strip the first path segment (`/<slug>/...`).
+    let trimmed = rel.trim_start_matches('/');
+    if let Some(idx) = trimmed.find('/') {
+        Some(trimmed[idx + 1..].to_string())
+    } else {
+        Some(String::new())
     }
 }
 
@@ -2382,6 +2466,35 @@ mod reload_nav_tests {
                 "http://127.0.0.1:54321/__beanbook_auth?token=tok123&next={}",
                 url_encode_minimal("/slug/balance_sheet/")
             )
+        );
+    }
+
+    #[test]
+    fn extracts_fava_subpath_relative_to_ledger_slug() {
+        let base = Some("http://127.0.0.1:18500/%E5%A4%A7%E8%81%AA%E6%98%8E/");
+        assert_eq!(
+            extract_fava_subpath(
+                "http://127.0.0.1:18500/%E5%A4%A7%E8%81%AA%E6%98%8E/extension/FavaDashboards/?dashboard=_strc_investment-strc-&time=2026-12-24",
+                base
+            )
+            .as_deref(),
+            Some("extension/FavaDashboards/?dashboard=_strc_investment-strc-&time=2026-12-24")
+        );
+        assert_eq!(
+            extract_fava_subpath(
+                "http://127.0.0.1:18500/%E5%A4%A7%E8%81%AA%E6%98%8E/",
+                base
+            )
+            .as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            extract_fava_subpath(
+                "http://127.0.0.1:18500/%E5%A4%A7%E8%81%AA%E6%98%8E/balance_sheet/",
+                base
+            )
+            .as_deref(),
+            Some("balance_sheet/")
         );
     }
 }

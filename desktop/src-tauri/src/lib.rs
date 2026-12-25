@@ -3,6 +3,7 @@ mod config;
 mod credentials;
 mod diagnostics;
 mod engine;
+mod navigation;
 mod python_env;
 
 use commands::AppState;
@@ -148,6 +149,9 @@ pub fn run() {
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::get_sidebar_navigation,
+            commands::save_sidebar_navigation,
+            commands::get_fava_current_target,
             commands::set_overlay_open,
             commands::set_sidebar_collapsed,
             commands::detect_python_env,
@@ -261,10 +265,23 @@ pub fn run() {
             )?;
 
             // Isolated Fava webview (no Tauri IPC capabilities granted).
+            let handle_for_nav = app.handle().clone();
             let fava_builder = WebviewBuilder::new(
                 "fava",
                 WebviewUrl::External("about:blank".parse().expect("valid about:blank")),
-            );
+            )
+            .on_navigation(move |url| {
+                let base = handle_for_nav
+                    .state::<AppState>()
+                    .engine
+                    .current_status()
+                    .base_url;
+                if let Some(subpath) = commands::extract_fava_subpath(url.as_str(), base.as_deref())
+                {
+                    let _ = handle_for_nav.emit("fava-location-changed", subpath);
+                }
+                true
+            });
             let fava_wv = window.add_child(
                 fava_builder,
                 LogicalPosition::new(sidebar_w, TOPBAR_HEIGHT),

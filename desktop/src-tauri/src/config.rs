@@ -1,3 +1,4 @@
+use crate::navigation::{normalize_nav_mode, SidebarNavItem};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,14 @@ pub struct LedgerEntry {
     pub last_python: Option<String>,
     #[serde(default)]
     pub plugin_dirs: Option<String>,
+    #[serde(default = "default_sidebar_mode")]
+    pub sidebar_mode: String,
+    #[serde(default)]
+    pub sidebar_items: Vec<SidebarNavItem>,
+}
+
+fn default_sidebar_mode() -> String {
+    "ledger".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +107,8 @@ pub struct AppConfig {
     #[serde(default)]
     pub sidebar_collapsed: bool,
     #[serde(default)]
+    pub global_sidebar_items: Vec<SidebarNavItem>,
+    #[serde(default)]
     pub github: GitHubConfig,
     #[serde(default)]
     pub remote_servers: Vec<RemoteFavaEntry>,
@@ -131,6 +142,7 @@ impl Default for AppConfig {
             language: default_language(),
             default_report: String::new(),
             sidebar_collapsed: false,
+            global_sidebar_items: Vec::new(),
             github: GitHubConfig::default(),
             remote_servers: Vec::new(),
             active_remote_id: None,
@@ -217,6 +229,8 @@ pub fn add_or_select_ledger(cfg: &mut AppConfig, raw_path: &str) -> LedgerEntry 
         python_override: None,
         last_python: None,
         plugin_dirs: None,
+        sidebar_mode: normalize_nav_mode("ledger"),
+        sidebar_items: Vec::new(),
     };
     cfg.ledgers.push(entry.clone());
     cfg.active_ledger = Some(path_str);

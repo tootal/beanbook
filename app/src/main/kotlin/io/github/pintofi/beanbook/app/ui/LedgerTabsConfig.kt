@@ -40,27 +40,62 @@ object LedgerTabsConfig {
     const val VERSION = 2
 
     /**
-     * Parses the `bottomTabs` section from `.beanbook-sync.json`.
+     * Parses the navigation section from `.beanbook-sync.json`.
      *
-     * Returns a successful `null` when the file has no `bottomTabs` section. A present but
-     * malformed section is a failure.
+     * Supports both the universal `navigation` schema (`navigation.mobile`, `navigation.items`)
+     * and the legacy `bottomTabs` schema so one `.beanbook-sync.json` works across Android and
+     * Windows Desktop:
+     * 1. `navigation.mobile` (`tabs` or `items`)
+     * 2. `bottomTabs` (`tabs` or `items`)
+     * 3. `navigation` (`items` or `tabs`)
+     *
+     * Returns a successful `null` when the file has neither section. A present but malformed
+     * section is a failure.
      */
     fun parseSyncConfig(text: String): Result<LedgerTabsStore.Saved?> = runCatching {
         val root = Json.parse(text) as? Json.Obj
             ?: error("the sync file is not a JSON object")
-        val section = root["bottomTabs"] ?: return@runCatching null
-        if (section is Json.Null) return@runCatching null
-        val obj = section as? Json.Obj
-            ?: error("bottomTabs must be a JSON object")
-        parseObject(obj)
+
+        val navSection = root["navigation"]?.takeUnless { it is Json.Null }
+        val navObj = if (navSection != null) {
+            (navSection as? Json.Obj) ?: error("navigation must be a JSON object")
+        } else {
+            null
+        }
+        if (navObj != null) {
+            checkVersion(navObj, "navigation")
+            val mobileSection = navObj["mobile"]?.takeUnless { it is Json.Null }
+            if (mobileSection != null) {
+                val mobileObj = mobileSection as? Json.Obj
+                    ?: error("navigation.mobile must be a JSON object")
+                return@runCatching parseObject(mobileObj, "navigation.mobile")
+            }
+        }
+
+        val bottomSection = root["bottomTabs"]?.takeUnless { it is Json.Null }
+        if (bottomSection != null) {
+            val obj = bottomSection as? Json.Obj
+                ?: error("bottomTabs must be a JSON object")
+            return@runCatching parseObject(obj, "bottomTabs")
+        }
+
+        if (navObj != null && (navObj["items"] != null || navObj["tabs"] != null)) {
+            return@runCatching parseObject(navObj, "navigation")
+        }
+
+        null
     }
 
-    private fun parseObject(root: Json.Obj): LedgerTabsStore.Saved {
-        val version = root.number("version")?.toInt()
+    private fun checkVersion(obj: Json.Obj, sectionName: String) {
+        val version = obj.number("version")?.toInt()
         if (version != null && version != VERSION) {
-            error("unsupported bottomTabs version $version")
+            error("unsupported $sectionName version $version")
         }
-        val tabsJson = root.array("tabs")
+    }
+
+    private fun parseObject(root: Json.Obj, sectionName: String): LedgerTabsStore.Saved {
+        checkVersion(root, sectionName)
+        val tabsJson = root.array("tabs") ?: root.array("items")
             ?: error("missing tabs")
         val tabs = tabsJson.mapIndexed { index, node ->
             val obj = node as? Json.Obj
@@ -84,6 +119,16 @@ object LedgerTabsConfig {
             else -> null
         }
         if (builtin != null) return BottomTabs.builtin(builtin)
+        if (page == "dashboards") {
+            val label = obj.string("label")?.trim()?.takeIf { it.isNotEmpty() } ?: "Dashboards"
+            val iconKey = TabIcon.fromKey(obj.string("icon")?.trim()?.lowercase()).key
+            return BottomTab(
+                id = "custom.dashboards",
+                label = label,
+                iconKey = iconKey,
+                reportPath = "${BottomTabs.DASHBOARDS_PREFIX}/",
+            )
+        }
         val label = obj.string("label")?.trim().orEmpty()
         if (label.isEmpty()) error("custom tab ${index + 1} is missing label")
         val iconKey = TabIcon.fromKey(obj.string("icon")?.trim()?.lowercase()).key

@@ -103,5 +103,55 @@ class LedgerTabsConfigTest {
         )
         assertTrue(LedgerTabsConfig.parseSyncConfig("not json").isFailure)
         assertTrue(LedgerTabsConfig.parseSyncConfig("""{"bottomTabs":[]}""").isFailure)
+        assertTrue(LedgerTabsConfig.parseSyncConfig("""{"navigation":{"version":1,"items":[{"page":"home"}]}}""").isFailure)
+        assertTrue(LedgerTabsConfig.parseSyncConfig("""{"navigation":[]}""").isFailure)
+    }
+
+    @Test fun parsesUniversalNavigationSharedItemsAndMobileOverride() {
+        val shared = LedgerTabsConfig.parseSyncConfig(
+            """
+            {
+              "navigation": {
+                "version": 2,
+                "items": [
+                  { "page": "dashboard", "dashboardId": "_overview-", "label": "总览", "icon": "bar_chart" },
+                  { "page": "dashboards", "label": "看板" }
+                ],
+                "desktop": {
+                  "items": [
+                    { "page": "home" },
+                    { "page": "dashboard", "dashboardId": "_strc_investment-strc-", "label": "STRC" }
+                  ]
+                }
+              }
+            }
+            """.trimIndent(),
+        ).getOrThrow()!!
+        assertEquals(listOf("总览", "看板"), shared.tabs.dropLast(1).map { it.label })
+        assertEquals("extension/FavaDashboards/", shared.tabs[1].reportPath)
+        assertEquals(Surface.MORE, shared.tabs.last().builtin)
+
+        val mobileOverride = LedgerTabsConfig.parseSyncConfig(
+            """
+            {
+              "navigation": {
+                "version": 2,
+                "items": [{ "page": "home" }],
+                "mobile": {
+                  "tabs": [
+                    { "page": "dashboard", "dashboardId": "_investments-", "label": "投资" },
+                    { "page": "more" }
+                  ]
+                }
+              },
+              "bottomTabs": {
+                "version": 2,
+                "tabs": [{ "page": "journal" }, { "page": "more" }]
+              }
+            }
+            """.trimIndent(),
+        ).getOrThrow()!!
+        assertEquals(listOf("投资"), mobileOverride.tabs.dropLast(1).map { it.label })
+        assertEquals(Surface.MORE, mobileOverride.tabs.last().builtin)
     }
 }

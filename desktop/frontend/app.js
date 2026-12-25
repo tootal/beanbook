@@ -1,6 +1,11 @@
 import { applyTheme, el, escapeHtml, state, t } from "./api/state.js";
 import { invoke, listen } from "./api/tauri.js";
-import { renderSidebar } from "./components/sidebar.js";
+import {
+  getSidebarViewItems,
+  matchSidebarNavId,
+  renderSidebar,
+  syncSidebarActiveHighlight,
+} from "./components/sidebar.js";
 import { updateTopbar } from "./components/topbar.js";
 import { showBackupPanel } from "./panels/backup.js";
 import { showCheckPanel } from "./panels/check.js";
@@ -62,13 +67,45 @@ async function openPanel(panel, title) {
 
 async function closePanel() {
   state.activePanel = null;
-  if (state.activeNav.startsWith("panel:")) {
-    state.activeNav = "fava:home";
+  if (state.activeNav && state.activeNav.startsWith("panel:")) {
+    const defaultReport = state.appState?.config?.default_report || "";
+    state.activeNav =
+      state.currentFavaPath !== null
+        ? matchSidebarNavId(state.currentFavaPath, getSidebarViewItems(), defaultReport)
+        : null;
   }
   el("overlay").classList.add("hidden");
   el("splash").classList.add("hidden");
   renderChrome();
   await invoke("set_overlay_open", { open: false });
+}
+
+function applyFavaLocation(subpath) {
+  if (subpath === null || subpath === undefined) return;
+  const normalized = String(subpath);
+  const changed = state.currentFavaPath !== normalized;
+  state.currentFavaPath = normalized;
+  if (state.activePanel) return;
+  const defaultReport = state.appState?.config?.default_report || "";
+  const matched = matchSidebarNavId(normalized, getSidebarViewItems(), defaultReport);
+  if (changed || state.activeNav !== matched) {
+    state.activeNav = matched;
+    syncSidebarActiveHighlight();
+  }
+}
+
+async function pollFavaLocationOnce() {
+  if (document.visibilityState === "hidden") return;
+  if (state.activePanel) return;
+  if (state.appState?.engine?.status !== "ready") return;
+  try {
+    const subpath = await invoke("get_fava_current_target");
+    if (subpath !== null && subpath !== undefined) {
+      applyFavaLocation(subpath);
+    }
+  } catch {
+    // ignore transient webview read errors
+  }
 }
 
 async function refreshState() {
@@ -98,9 +135,26 @@ const ctx = {
 
 async function handleNavigate(target) {
   if (target === "fava:home") {
-    state.activeNav = "fava:home";
+    const items = getSidebarViewItems();
+    const home = items.find((it) => it.builtin === "home" && !it.path);
+    state.activeNav = home ? `nav:${home.id}` : null;
     await closePanel();
     await invoke("navigate_fava_home");
+    setTimeout(pollFavaLocationOnce, 300);
+    return;
+  }
+  if (target.startsWith("nav:")) {
+    const id = target.slice("nav:".length);
+    const item = getSidebarViewItems().find((it) => it.id === id);
+    if (!item) return;
+    state.activeNav = target;
+    await closePanel();
+    if (item.builtin === "home" && !item.path) {
+      await invoke("navigate_fava_home");
+    } else {
+      await invoke("navigate_fava_path", { subpath: item.path });
+    }
+    setTimeout(pollFavaLocationOnce, 300);
     return;
   }
   if (target.startsWith("fava:")) {
@@ -108,6 +162,7 @@ async function handleNavigate(target) {
     state.activeNav = target;
     await closePanel();
     await invoke("navigate_fava_path", { subpath });
+    setTimeout(pollFavaLocationOnce, 300);
     return;
   }
   if (target === "panel:quickadd") return showQuickAddPanel(ctx);
@@ -221,17 +276,32 @@ function wireEvents() {
     } else if (event.payload.status === "ready" && !state.activePanel) {
       const ms = event.payload.total_ms ? `（${event.payload.total_ms} ms）` : "";
       el("splash-sub").textContent = t(`引擎已就绪${ms}，正在呈现看板…`, `Engine ready${ms}…`);
+      invoke("get_sidebar_navigation")
+        .then((nav) => {
+          if (state.appState) {
+            state.appState.navigation = nav;
+            renderChrome();
+          }
+        })
+        .catch(() => {});
       setTimeout(() => {
         if (!state.activePanel && state.appState?.engine?.status === "ready") {
           hideSplash();
           invoke("sync_fava_theme").catch(() => {});
           refreshDueCount();
+          pollFavaLocationOnce();
         }
       }, 250);
     } else if (event.payload.status === "error" && !state.activePanel) {
       await showErrorPanel(event.payload.message || t("未知错误", "Unknown error"));
     }
   });
+
+  listen("fava-location-changed", (event) => {
+    applyFavaLocation(event.payload);
+  });
+
+  setInterval(pollFavaLocationOnce, 700);
 
   listen("setup-log", (event) => {
     const line = String(event.payload ?? "");
@@ -276,6 +346,7 @@ async function init() {
     await closePanel();
     invoke("sync_fava_theme").catch(() => {});
     refreshDueCount();
+    pollFavaLocationOnce();
     return;
   }
   await startActiveLedgerAndClose();

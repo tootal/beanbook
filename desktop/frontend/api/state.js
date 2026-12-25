@@ -1,8 +1,9 @@
 export const state = {
   appState: null,
   activePanel: null, // null | "check" | "git" | "sharing" | "ledgers" | "settings" | "error"
-  activeNav: "fava:home",
-  settingsTab: "general", // "general" | "python" | "storage" | "diagnostics" | "about"
+  activeNav: "nav:builtin.home",
+  currentFavaPath: null, // relative subpath under ledger slug, e.g. "extension/FavaDashboards/?dashboard=_overview-"
+  settingsTab: "general", // "general" | "navigation" | "python" | "storage" | "diagnostics" | "about"
   logFilter: "ALL",
   dueCount: 0,
   setupLogs: [],
