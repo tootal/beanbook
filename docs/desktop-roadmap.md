@@ -251,8 +251,8 @@ desktop/frontend/
 - [x] **GitHub 同步（共享 Python）**：在 `engine-local/src/main/python/github_sync.py` 用纯标准库实现 OAuth Device Flow / PAT、授权仓库列表、树对比增量同步、提交历史与 manifest 兼容格式，并补齐 Python 单测
 - [x] **Windows 接入 GitHub 同步**：Token 经 Windows DPAPI 加密保存，支持托管目录同步；保留“高级本地 Git 仓库模式”并补齐本地 `commit` 能力
 - [ ] **Android 迁移 GitHub 同步**：按第 6 节完成 Step 3 对照验收后，再清理 `:core-data/github` 中被替代的重复逻辑
-- [ ] **远程 Fava 连接**：桌面端支持配置远端 HTTPS Fava 地址与凭据（存入系统凭据管理器）并直接在 WebView2 打开
-- [ ] **加密备份与恢复（共享 Python）**：沉淀 `backup.py`（与 Android 备份格式兼容），桌面端支持手动备份、恢复与定时备份计划
+- [x] **远程 Fava 连接**：桌面端支持配置远端 HTTPS Fava 地址与凭据（DPAPI 加密存储）并直接在 WebView2 打开
+- [x] **加密备份与恢复（共享 Python）**：沉淀 `backup.py`（明文 `.bcaz` 与 Android 兼容，支持 `scrypt`+CTR+HMAC 口令加密），桌面端支持手动备份、检视与恢复
 
 **Phase 2 验收标准**：
 - 无本地 `.bean` 文件场景下可通过 GitHub 授权完成首个账本拉取并正常启动 Fava；

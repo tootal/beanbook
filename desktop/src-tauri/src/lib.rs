@@ -192,6 +192,17 @@ pub fn run() {
             commands::github_list_repos,
             commands::github_cloud_status,
             commands::github_sync_now,
+            commands::remote_list,
+            commands::remote_save,
+            commands::remote_delete,
+            commands::remote_test,
+            commands::remote_connect,
+            commands::remote_disconnect,
+            commands::backup_pick_save_path,
+            commands::backup_pick_open_path,
+            commands::backup_create,
+            commands::backup_inspect,
+            commands::backup_restore,
         ])
         .setup(|app| {
             let init_w = 1280.0;

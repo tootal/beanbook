@@ -65,6 +65,15 @@ impl Default for GitHubConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteFavaEntry {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    #[serde(default)]
+    pub username: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default)]
     pub ledgers: Vec<LedgerEntry>,
@@ -90,6 +99,10 @@ pub struct AppConfig {
     pub sidebar_collapsed: bool,
     #[serde(default)]
     pub github: GitHubConfig,
+    #[serde(default)]
+    pub remote_servers: Vec<RemoteFavaEntry>,
+    #[serde(default)]
+    pub active_remote_id: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -119,6 +132,8 @@ impl Default for AppConfig {
             default_report: String::new(),
             sidebar_collapsed: false,
             github: GitHubConfig::default(),
+            remote_servers: Vec::new(),
+            active_remote_id: None,
         }
     }
 }
