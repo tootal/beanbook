@@ -294,8 +294,14 @@ internal fun LedgerApp(
     // still asks for "ADD" by name, and that has to keep working now that it is no longer a
     // destination -- landing on Home instead of the form would be a silent regression.
     var adding by remember { mutableStateOf(addRequest > 0) }
+    // The ledger errors page is an overlay rather than a destination: the health count that
+    // opens it sits in the top bar of every surface, and closing it returns to whichever one
+    // was underneath without changing the bottom tab.
+    var showErrors by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // Asking for another page still closes the form, as it did; asking for the form never closes or resets it.
     androidx.compose.runtime.LaunchedEffect(openOn) { adding = false }
+    androidx.compose.runtime.LaunchedEffect(openOn, activeProjectId) { showErrors = false }
+    androidx.compose.runtime.LaunchedEffect(ledger == null) { if (ledger == null) showErrors = false }
     val reportsSidebar = remember { io.github.pintofi.beanbook.app.web.ReportsSidebarHandle() }
     val sharedFilter = io.github.pintofi.beanbook.app.ui.ledgerFilter()
     // The top-bar filter button raises the shared sheet on Home, Journal and Balances.
@@ -480,6 +486,9 @@ internal fun LedgerApp(
             }
         }
     }
+    // The overlay is drawn above the destinations, so its Back handler is registered after
+    // the navigation stack's and takes precedence while it is open.
+    BackHandler(enabled = showErrors) { showErrors = false }
 
     // Breakpoints from docs/ux.md §7. Measured from the window, not the device: a phone in
     // landscape, a foldable half-open and a freeform window are all "how wide is the window
@@ -604,12 +613,20 @@ internal fun LedgerApp(
             // report as the Diagnostics screen's button.
             val barMenu = !adding
             val barSync = githubSync.takeIf { barMenu }
+            val attentionCount = ledgerAttentionCount(ledger)
+            val barTitleVisible = barMenu && (selected != Surface.MORE || moreSection == null)
             LedgerTopBar(
                 projectName = projects.firstOrNull { it.id == activeProjectId }?.title
                     ?: ledger?.title
                     ?: stringResource(R.string.beanbook),
                 health = ledgerHealthText(engineStatus, ledger),
                 healthy = ledgerHealthy(ledger),
+                attentionCount = attentionCount,
+                onOpenErrors = if (barTitleVisible && attentionCount > 0) {
+                    ({ showErrors = true })
+                } else {
+                    null
+                },
                 sectionTitle = if (selected == Surface.MORE) moreSection?.let { stringResource(it.labelRes) } else null,
                 adding = adding,
                 editing = adding && editSession != null,
@@ -871,6 +888,15 @@ internal fun LedgerApp(
             onMovePage = documentCapture.onMove,
             modifier = Modifier.fillMaxSize(),
         )
+    }
+    if (showErrors) {
+        ledger?.let { snapshot ->
+            io.github.pintofi.beanbook.app.ui.LedgerErrorsScreen(
+                ledger = snapshot,
+                onBack = { showErrors = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
     }
 

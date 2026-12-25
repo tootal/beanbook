@@ -1123,6 +1123,20 @@
     </plurals>
     <string name="journal_and_more">and %1$d more</string>
 
+    <string name="error_page_title">Ledger errors</string>
+    <string name="error_page_open_cd">View ledger error details (%1$d)</string>
+    <plurals name="error_page_error_count">
+        <item quantity="one">%1$d error</item>
+        <item quantity="other">%1$d errors</item>
+    </plurals>
+    <string name="error_page_hint">These are the problems Beancount reported while loading the ledger. Fix the file and this page updates automatically.</string>
+    <string name="error_page_no_location">No location reported</string>
+    <string name="error_page_type">Type: %1$s</string>
+    <string name="error_page_extensions_heading">Report extensions failed to load</string>
+    <string name="error_page_extension_reason_missing">No reason reported</string>
+    <string name="error_page_empty_title">No errors found</string>
+    <string name="error_page_empty_detail">Beancount reported no problems while loading the ledger.</string>
+
     <string name="balances_no_balance">No balance</string>
     <plurals name="balances_more_commodities_cd">
         <item quantity="one">and 1 more commodity</item>

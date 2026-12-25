@@ -68,4 +68,19 @@ class LedgerHealthTest {
     @Test fun `no ledger is never healthy`() {
         assertFalse(ledgerHealthy(null))
     }
+
+    @Test fun `the error button counts Beancount errors and failed extensions`() {
+        assertEquals(0, ledgerAttentionCount(ledger()))
+        assertEquals(0, ledgerAttentionCount(null))
+        assertEquals(1, ledgerAttentionCount(ledger(errors = 1)))
+        assertEquals(3, ledgerAttentionCount(ledger(errors = 2, extensions = mapOf("a" to "x", "b" to null))))
+    }
+
+    @Test fun `the error badge stays compact past ninety-nine`() {
+        assertEquals("0", errorBadgeLabel(0))
+        assertEquals("1", errorBadgeLabel(1))
+        assertEquals("42", errorBadgeLabel(42))
+        assertEquals("99", errorBadgeLabel(99))
+        assertEquals("99+", errorBadgeLabel(100))
+    }
 }

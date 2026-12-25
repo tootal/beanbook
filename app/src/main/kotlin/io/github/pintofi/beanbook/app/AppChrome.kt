@@ -68,6 +68,7 @@ import io.github.pintofi.beanbook.app.ui.RuledColumn
 import io.github.pintofi.beanbook.app.ui.NoticeTone
 import io.github.pintofi.beanbook.app.ui.Notice
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -138,6 +139,10 @@ internal fun LedgerTopBar(
     editing: Boolean = false,
     /** Whether the rule beside the name says "in balance" ([ledgerHealthy]). */
     healthy: Boolean = health?.contains(Strings.get(R.string.health_no_errors)) == true,
+    /** Ledger errors plus failed report extensions; zero hides the error details button. */
+    attentionCount: Int = 0,
+    /** Opens the ledger error details page; null hides the button. */
+    onOpenErrors: (() -> Unit)? = null,
     /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
     onAddEntry: (() -> Unit)? = null,
     /** Shares the diagnostics report directly from the Diagnostics row; null leaves it out. */
@@ -308,6 +313,31 @@ internal fun LedgerTopBar(
             }
         },
         actions = {
+            val openErrors = onOpenErrors
+            if (openErrors != null && attentionCount > 0) {
+                val errorCd = stringResource(R.string.error_page_open_cd, attentionCount)
+                IconButton(
+                    onClick = openErrors,
+                    modifier = Modifier.semantics { contentDescription = errorCd },
+                ) {
+                    androidx.compose.material3.BadgedBox(
+                        badge = {
+                            androidx.compose.material3.Badge(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ) {
+                                Text(errorBadgeLabel(attentionCount))
+                            }
+                        },
+                    ) {
+                        Icon(
+                            Icons.Filled.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
             val openFilters = onOpenFilters
             if (openFilters != null) {
                 val filtersCd = if (onOpenReportsMenu != null) {
@@ -950,6 +980,14 @@ internal fun ledgerHealth(status: EngineStatus, ledger: LedgerSnapshot?): String
  */
 internal fun ledgerHealthy(ledger: LedgerSnapshot?): Boolean =
     ledger != null && ledger.errors.isEmpty() && ledger.extensionFailures == 0
+
+/** How many items the error details page holds: Beancount errors plus failed extensions. */
+internal fun ledgerAttentionCount(ledger: LedgerSnapshot?): Int =
+    (ledger?.errors?.size ?: 0) + (ledger?.extensionFailures ?: 0)
+
+/** The number on the top bar's error button; 99+ keeps the badge from outgrowing the icon. */
+internal fun errorBadgeLabel(count: Int): String =
+    if (count > 99) "99+" else count.coerceAtLeast(0).toString()
 
 /**
  * The sections behind More, as a list.
