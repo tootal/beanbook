@@ -54,6 +54,10 @@ const ENGINE_FILES: &[(&str, &str)] = &[
         include_str!("../../../engine-local/src/main/python/backup.py"),
     ),
     (
+        "templates.py",
+        include_str!("../../../engine-local/src/main/python/templates.py"),
+    ),
+    (
         "github_sync.py",
         include_str!("../../../engine-local/src/main/python/github_sync.py"),
     ),
@@ -231,6 +235,14 @@ pub fn run_backup_helper(
     payload: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     run_helper_cmd(python_path, "--backup-cmd", payload, "backup")
+}
+
+/// Runs a single stdlib-only entry templates action via `desktop_server.py --templates-cmd`.
+pub fn run_templates_helper(
+    python_path: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    run_helper_cmd(python_path, "--templates-cmd", payload, "templates")
 }
 
 fn generate_token() -> String {
@@ -629,6 +641,7 @@ mod tests {
         assert!(dir.join("source_saves.py").is_file());
         assert!(dir.join("_nossl.py").is_file());
         assert!(dir.join("backup.py").is_file());
+        assert!(dir.join("templates.py").is_file());
         assert!(dir.join("github_sync.py").is_file());
         let _ = fs::remove_dir_all(&dir);
     }

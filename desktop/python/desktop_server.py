@@ -1169,6 +1169,11 @@ def main() -> int:
         action="store_true",
         help="Run a single stdlib-only .bcaz backup JSON request from stdin and exit",
     )
+    parser.add_argument(
+        "--templates-cmd",
+        action="store_true",
+        help="Run a single stdlib-only entry templates JSON request from stdin and exit",
+    )
     parser.add_argument("--ledger", required=False, default="", help="Path to main .bean/.beancount file")
     parser.add_argument("--token", required=False, default="", help="Per-process session token")
     parser.add_argument("--plugin-dirs", default="", help="Comma-separated plugin directories")
@@ -1212,8 +1217,21 @@ def main() -> int:
         sys.stdout.buffer.flush()
         return 0 if resp.get("ok") else 1
 
+    if args.templates_cmd:
+        import templates
+
+        try:
+            raw = sys.stdin.buffer.read().decode("utf-8-sig")
+            req = json.loads(raw) if raw.strip() else {}
+            resp = templates.handle_request(req)
+        except Exception as exc:  # noqa: BLE001
+            resp = {"ok": False, "error": str(exc)}
+        sys.stdout.buffer.write((json.dumps(resp, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+        return 0 if resp.get("ok") else 1
+
     if not args.ledger or not args.token:
-        parser.error("--ledger and --token are required unless --github-cmd or --backup-cmd is set")
+        parser.error("--ledger and --token are required unless --github-cmd, --backup-cmd, or --templates-cmd is set")
 
     _ensure_cheroot_compat()
     port_state = _install_preferred_port_server(args.preferred_port)

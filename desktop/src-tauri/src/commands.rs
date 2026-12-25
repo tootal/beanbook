@@ -387,25 +387,31 @@ fn apply_windows_autostart(enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub fn update_preferences(
+    app: AppHandle,
     state: State<'_, AppState>,
     prefs: PreferencesInput,
 ) -> Result<(), String> {
     apply_windows_autostart(prefs.launch_at_startup)?;
-    let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
-    cfg.minimize_to_tray = prefs.minimize_to_tray;
-    cfg.poll_watcher = prefs.poll_watcher;
-    cfg.launch_at_startup = prefs.launch_at_startup;
-    cfg.fixed_port = prefs.fixed_port;
-    cfg.theme = match prefs.theme.as_str() {
-        "light" | "dark" | "system" => prefs.theme,
-        _ => "system".to_string(),
+    let theme = {
+        let mut cfg = state.config.lock().map_err(|_| "配置锁失败")?;
+        cfg.minimize_to_tray = prefs.minimize_to_tray;
+        cfg.poll_watcher = prefs.poll_watcher;
+        cfg.launch_at_startup = prefs.launch_at_startup;
+        cfg.fixed_port = prefs.fixed_port;
+        cfg.theme = match prefs.theme.as_str() {
+            "light" | "dark" | "system" => prefs.theme,
+            _ => "system".to_string(),
+        };
+        cfg.language = match prefs.language.as_str() {
+            "en" | "zh-CN" => prefs.language,
+            _ => "zh-CN".to_string(),
+        };
+        cfg.default_report = prefs.default_report.trim().to_string();
+        save_config(&cfg)?;
+        cfg.theme.clone()
     };
-    cfg.language = match prefs.language.as_str() {
-        "en" | "zh-CN" => prefs.language,
-        _ => "zh-CN".to_string(),
-    };
-    cfg.default_report = prefs.default_report.trim().to_string();
-    save_config(&cfg)
+    apply_fava_theme_to_webview(&app, &theme);
+    Ok(())
 }
 
 pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, String> {
@@ -2044,4 +2050,122 @@ pub fn document_file_copy(
         "dest_dir": dest_dir.to_string_lossy().to_string(),
         "relative_path": rel,
     }))
+}
+
+fn ledger_templates_file(state: &AppState) -> Result<String, String> {
+    let active = state
+        .config
+        .lock()
+        .map_err(|_| "配置锁失败")?
+        .active_ledger
+        .clone()
+        .ok_or_else(|| "尚未选择账本文件".to_string())?;
+    let mut hash = 14695981039346656037u64; // FNV-1a 64-bit
+    for b in active.to_ascii_lowercase().bytes() {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(1099511628211);
+    }
+    let path = app_data_dir()
+        .join("templates")
+        .join(format!("{hash:016x}.templates"));
+    Ok(path.to_string_lossy().to_string())
+}
+
+async fn call_templates_action(
+    app: &AppHandle,
+    mut payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let state = app.state::<AppState>();
+    let py = find_helper_python(&state)?;
+    let fp = ledger_templates_file(&state)?;
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("file_path".to_string(), serde_json::Value::String(fp));
+    }
+    let resp = tauri::async_runtime::spawn_blocking(move || {
+        engine::run_templates_helper(&py, payload)
+    })
+    .await
+    .map_err(|e| format!("模板任务失败: {e}"))??;
+    if resp["ok"].as_bool() == Some(true) {
+        Ok(resp["data"].clone())
+    } else {
+        Err(resp["error"].as_str().unwrap_or("模板操作失败").to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn templates_list(app: AppHandle) -> Result<serde_json::Value, String> {
+    call_templates_action(&app, serde_json::json!({ "action": "list" })).await
+}
+
+#[tauri::command]
+pub async fn templates_save(
+    app: AppHandle,
+    template: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    call_templates_action(
+        &app,
+        serde_json::json!({ "action": "save", "template": template }),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn templates_delete(app: AppHandle, name: String) -> Result<serde_json::Value, String> {
+    call_templates_action(
+        &app,
+        serde_json::json!({ "action": "delete", "name": name }),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn templates_due(app: AppHandle) -> Result<serde_json::Value, String> {
+    call_templates_action(&app, serde_json::json!({ "action": "due" })).await
+}
+
+#[tauri::command]
+pub async fn templates_mark_handled(
+    app: AppHandle,
+    name: String,
+    handled_through: String,
+) -> Result<serde_json::Value, String> {
+    call_templates_action(
+        &app,
+        serde_json::json!({
+            "action": "mark_handled",
+            "name": name,
+            "handled_through": handled_through,
+        }),
+    )
+    .await
+}
+
+fn apply_fava_theme_to_webview(app: &AppHandle, theme: &str) {
+    let Some(fava_wv) = app.get_webview("fava") else {
+        return;
+    };
+    let dark_rules = "html{filter:invert(0.9) hue-rotate(180deg);background:#141210;}img,svg,canvas,video{filter:invert(1) hue-rotate(180deg);}";
+    let js = match theme {
+        "dark" => format!(
+            "(()=>{{let s=document.getElementById('beanbook-fava-theme');if(!s){{s=document.createElement('style');s.id='beanbook-fava-theme';(document.head||document.documentElement).appendChild(s);}}s.textContent={:?};}})();",
+            dark_rules
+        ),
+        "system" => format!(
+            "(()=>{{let s=document.getElementById('beanbook-fava-theme');if(!s){{s=document.createElement('style');s.id='beanbook-fava-theme';(document.head||document.documentElement).appendChild(s);}}s.textContent={:?};}})();",
+            format!("@media (prefers-color-scheme: dark){{{dark_rules}}}")
+        ),
+        _ => "(()=>{const s=document.getElementById('beanbook-fava-theme');if(s)s.remove();})();".to_string(),
+    };
+    let _ = fava_wv.eval(&js);
+}
+
+#[tauri::command]
+pub fn sync_fava_theme(app: AppHandle, state: State<'_, AppState>) {
+    let theme = state
+        .config
+        .lock()
+        .map(|c| c.theme.clone())
+        .unwrap_or_else(|_| "system".to_string());
+    apply_fava_theme_to_webview(&app, &theme);
 }

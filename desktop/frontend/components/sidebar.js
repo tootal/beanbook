@@ -1,13 +1,15 @@
 import { el, escapeHtml, state, t } from "../api/state.js";
 
-function navItem(id, icon, zh, en, titleHint = "") {
+function navItem(id, icon, zh, en, titleHint = "", badgeCount = 0) {
   const label = t(zh, en);
   const active = state.activeNav === id ? "active" : "";
   const title = titleHint || label;
+  const badgeHtml = badgeCount > 0 ? `<span class="badge badge-warn" style="margin-left:auto;height:18px;padding:0 6px;font-size:10.5px;">${badgeCount}</span>` : "";
   return `
     <button class="nav-item ${active}" data-nav="${escapeHtml(id)}" title="${escapeHtml(title)}">
       <span class="nav-icon" aria-hidden="true">${icon}</span>
       <span class="nav-label">${escapeHtml(label)}</span>
+      ${badgeHtml}
     </button>
   `;
 }
@@ -30,7 +32,7 @@ export function renderSidebar(handlers) {
     <div class="nav-divider"></div>
     <div class="nav-group">
       <div class="nav-group-label">${escapeHtml(t("工具", "Tools"))}</div>
-      ${navItem("panel:quickadd", "+", "快速记账", "Quick Add", "Ctrl+Shift+N")}
+      ${navItem("panel:quickadd", "+", "快速记账", "Quick Add", "Ctrl+Shift+N", state.dueCount || 0)}
       ${navItem("panel:check", "✓", "账本校验", "Check", "Ctrl+Shift+C")}
       ${navItem("panel:scripts", "▷", "脚本运行器", "Scripts")}
       ${navItem("panel:documents", "📎", "票据归档", "Documents")}

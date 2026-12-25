@@ -77,8 +77,19 @@ async function refreshState() {
   renderChrome();
 }
 
+async function refreshDueCount() {
+  try {
+    const res = await invoke("templates_due");
+    state.dueCount = (res?.due || []).length;
+  } catch {
+    state.dueCount = 0;
+  }
+  renderChrome();
+}
+
 const ctx = {
   refreshState,
+  refreshDueCount,
   openPanel,
   closePanel,
   renderChrome,
@@ -213,6 +224,8 @@ function wireEvents() {
       setTimeout(() => {
         if (!state.activePanel && state.appState?.engine?.status === "ready") {
           hideSplash();
+          invoke("sync_fava_theme").catch(() => {});
+          refreshDueCount();
         }
       }, 250);
     } else if (event.payload.status === "error" && !state.activePanel) {
@@ -261,6 +274,8 @@ async function init() {
   }
   if (st === "ready") {
     await closePanel();
+    invoke("sync_fava_theme").catch(() => {});
+    refreshDueCount();
     return;
   }
   await startActiveLedgerAndClose();

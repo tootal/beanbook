@@ -4,6 +4,7 @@ export const state = {
   activeNav: "fava:home",
   settingsTab: "general", // "general" | "python" | "storage" | "diagnostics" | "about"
   logFilter: "ALL",
+  dueCount: 0,
   setupLogs: [],
   installing: false,
 };

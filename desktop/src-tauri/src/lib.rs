@@ -211,6 +211,12 @@ pub fn run() {
             commands::open_in_editor,
             commands::document_pick_file,
             commands::document_file_copy,
+            commands::templates_list,
+            commands::templates_save,
+            commands::templates_delete,
+            commands::templates_due,
+            commands::templates_mark_handled,
+            commands::sync_fava_theme,
         ])
         .setup(|app| {
             let init_w = 1280.0;
