@@ -79,7 +79,7 @@ fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             "reload" => {
                 let handle = app.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    let _ = commands::start_active_engine_internal(&handle);
+                    let _ = commands::reload_active_engine_internal(&handle);
                 });
             }
             "settings" => {

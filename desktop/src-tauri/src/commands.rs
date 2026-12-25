@@ -415,6 +415,23 @@ pub fn update_preferences(
 }
 
 pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, String> {
+    start_active_engine_with_preserved(app, None)
+}
+
+pub fn reload_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, String> {
+    let old_base_url = app.state::<AppState>().engine.current_status().base_url;
+    let preserved = app
+        .get_webview("fava")
+        .and_then(|wv| wv.url().ok())
+        .and_then(|url| extract_fava_relative_target(url.as_str(), old_base_url.as_deref()))
+        .map(|target| (target, old_base_url));
+    start_active_engine_with_preserved(app, preserved)
+}
+
+fn start_active_engine_with_preserved(
+    app: &AppHandle,
+    preserved: Option<(String, Option<String>)>,
+) -> Result<EngineStatus, String> {
     let state = app.state::<AppState>();
     let (ledger_path, plugin_dirs, override_py, last_py, custom_py, poll_watcher, fixed_port, default_report) = {
         let cfg = state.config.lock().map_err(|_| "配置锁失败")?;
@@ -512,27 +529,15 @@ pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, Str
     }
 
     if let Some(auth_url) = status.auth_url.clone() {
-        let nav_url = if default_report.trim().is_empty() {
-            auth_url
-        } else if let Some(base_url) = status.base_url.as_deref() {
-            let target = build_fava_url(base_url, &default_report);
-            if let Some(idx) = auth_url.find("&next=") {
-                if let Ok(parsed) = reqwest::Url::parse(&target) {
-                    let next_path = parsed.path();
-                    format!(
-                        "{}&next={}",
-                        &auth_url[..idx],
-                        url_encode_minimal(next_path)
-                    )
-                } else {
-                    auth_url
-                }
-            } else {
-                auth_url
-            }
-        } else {
-            auth_url
-        };
+        let rebased_target = preserved.as_ref().map(|(target, old_base)| {
+            rebase_preserved_target(target, old_base.as_deref(), status.base_url.as_deref())
+        });
+        let nav_url = build_auth_nav_url(
+            &auth_url,
+            status.base_url.as_deref(),
+            rebased_target.as_deref(),
+            &default_report,
+        );
 
         if let Some(fava_wv) = app.get_webview("fava") {
             if let Ok(url) = nav_url.parse() {
@@ -541,6 +546,137 @@ pub fn start_active_engine_internal(app: &AppHandle) -> Result<EngineStatus, Str
         }
     }
     Ok(status)
+}
+
+fn is_loopback_host(host: Option<&str>) -> bool {
+    matches!(host, Some("127.0.0.1") | Some("localhost") | Some("[::1]"))
+}
+
+fn extract_fava_relative_target(
+    current_url: &str,
+    expected_base_url: Option<&str>,
+) -> Option<String> {
+    let parsed = reqwest::Url::parse(current_url).ok()?;
+    if parsed.scheme() != "http" || !is_loopback_host(parsed.host_str()) {
+        return None;
+    }
+    if let Some(expected) = expected_base_url.and_then(|b| reqwest::Url::parse(b).ok()) {
+        if !is_loopback_host(expected.host_str())
+            || parsed.port_or_known_default() != expected.port_or_known_default()
+        {
+            return None;
+        }
+    }
+    let path = parsed.path();
+    if !path.starts_with('/')
+        || path.starts_with("//")
+        || path == "/"
+        || path.starts_with("/__beanbook_auth")
+        || path.starts_with("/__beanbook_api")
+    {
+        return None;
+    }
+    let mut rel = path.to_string();
+    if let Some(q) = parsed.query() {
+        if !q.is_empty() {
+            rel.push('?');
+            rel.push_str(q);
+        }
+    }
+    if let Some(frag) = parsed.fragment() {
+        if !frag.is_empty() {
+            rel.push('#');
+            rel.push_str(frag);
+        }
+    }
+    Some(rel)
+}
+
+fn normalize_base_prefix(base_url: Option<&str>) -> Option<String> {
+    let parsed = reqwest::Url::parse(base_url?).ok()?;
+    let path = parsed.path();
+    if !path.starts_with('/') || path == "/" {
+        return None;
+    }
+    if path.ends_with('/') {
+        Some(path.to_string())
+    } else {
+        Some(format!("{path}/"))
+    }
+}
+
+fn rebase_preserved_target(
+    preserved: &str,
+    old_base_url: Option<&str>,
+    new_base_url: Option<&str>,
+) -> String {
+    let Some(old_prefix) = normalize_base_prefix(old_base_url) else {
+        return preserved.to_string();
+    };
+    let Some(new_prefix) = normalize_base_prefix(new_base_url) else {
+        return preserved.to_string();
+    };
+    if old_prefix == new_prefix {
+        return preserved.to_string();
+    }
+    if let Some(rest) = preserved.strip_prefix(&old_prefix) {
+        return format!("{new_prefix}{rest}");
+    }
+    let old_no_slash = old_prefix.trim_end_matches('/');
+    if preserved == old_no_slash
+        || preserved.starts_with(&format!("{old_no_slash}?"))
+        || preserved.starts_with(&format!("{old_no_slash}#"))
+    {
+        let suffix = &preserved[old_no_slash.len()..];
+        return format!("{}{}", new_prefix.trim_end_matches('/'), suffix);
+    }
+    preserved.to_string()
+}
+
+fn build_auth_nav_url(
+    auth_url: &str,
+    new_base_url: Option<&str>,
+    preserved_target: Option<&str>,
+    default_report: &str,
+) -> String {
+    let Some(idx) = auth_url.find("&next=") else {
+        return auth_url.to_string();
+    };
+    let next_target = if let Some(target) = preserved_target {
+        if target.starts_with('/') && !target.starts_with("//") {
+            Some(target.to_string())
+        } else {
+            None
+        }
+    } else if !default_report.trim().is_empty() {
+        new_base_url.and_then(|base_url| {
+            let target = build_fava_url(base_url, default_report);
+            reqwest::Url::parse(&target).ok().map(|parsed| {
+                let mut rel = parsed.path().to_string();
+                if let Some(q) = parsed.query() {
+                    if !q.is_empty() {
+                        rel.push('?');
+                        rel.push_str(q);
+                    }
+                }
+                if let Some(frag) = parsed.fragment() {
+                    if !frag.is_empty() {
+                        rel.push('#');
+                        rel.push_str(frag);
+                    }
+                }
+                rel
+            })
+        })
+    } else {
+        None
+    };
+
+    if let Some(target) = next_target {
+        format!("{}&next={}", &auth_url[..idx], url_encode_minimal(&target))
+    } else {
+        auth_url.to_string()
+    }
 }
 
 fn url_encode_minimal(input: &str) -> String {
@@ -578,7 +714,7 @@ pub async fn start_engine(app: AppHandle) -> Result<EngineStatus, String> {
 
 #[tauri::command]
 pub async fn reload_engine(app: AppHandle) -> Result<EngineStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || start_active_engine_internal(&app))
+    tauri::async_runtime::spawn_blocking(move || reload_active_engine_internal(&app))
         .await
         .map_err(|e| format!("重载任务失败: {e}"))?
 }
@@ -2168,4 +2304,84 @@ pub fn sync_fava_theme(app: AppHandle, state: State<'_, AppState>) {
         .map(|c| c.theme.clone())
         .unwrap_or_else(|_| "system".to_string());
     apply_fava_theme_to_webview(&app, &theme);
+}
+
+#[cfg(test)]
+mod reload_nav_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_dashboard_path_query_and_fragment_for_matching_local_engine() {
+        let base = "http://127.0.0.1:51234/%E5%A4%A7%E8%81%AA%E6%98%8E/";
+        let current = "http://127.0.0.1:51234/%E5%A4%A7%E8%81%AA%E6%98%8E/extension/FavaDashboards/?dashboard=_strc_investment-strc-&time=2026-12-24#top";
+        assert_eq!(
+            extract_fava_relative_target(current, Some(base)).as_deref(),
+            Some("/%E5%A4%A7%E8%81%AA%E6%98%8E/extension/FavaDashboards/?dashboard=_strc_investment-strc-&time=2026-12-24#top")
+        );
+    }
+
+    #[test]
+    fn rejects_non_local_mismatched_port_blank_and_internal_auth_urls() {
+        let base = Some("http://127.0.0.1:51234/ledger/");
+        assert_eq!(extract_fava_relative_target("about:blank", base), None);
+        assert_eq!(
+            extract_fava_relative_target("https://remote.example.com/ledger/balance_sheet/", base),
+            None
+        );
+        assert_eq!(
+            extract_fava_relative_target("http://127.0.0.1:59999/ledger/balance_sheet/", base),
+            None
+        );
+        assert_eq!(
+            extract_fava_relative_target("http://127.0.0.1:51234/__beanbook_auth?token=abc&next=/ledger/", base),
+            None
+        );
+        assert_eq!(
+            extract_fava_relative_target("http://127.0.0.1:51234/__beanbook_api/health", base),
+            None
+        );
+        assert_eq!(
+            extract_fava_relative_target("http://127.0.0.1:51234/", base),
+            None
+        );
+    }
+
+    #[test]
+    fn rebases_preserved_target_when_ledger_slug_changes() {
+        let old_base = Some("http://127.0.0.1:51234/old-slug/");
+        let new_base = Some("http://127.0.0.1:54321/new-slug/");
+        assert_eq!(
+            rebase_preserved_target(
+                "/old-slug/extension/FavaDashboards/?dashboard=_strc_investment-strc-",
+                old_base,
+                new_base
+            ),
+            "/new-slug/extension/FavaDashboards/?dashboard=_strc_investment-strc-"
+        );
+    }
+
+    #[test]
+    fn builds_auth_nav_url_preferring_preserved_target_over_default_report() {
+        let auth = "http://127.0.0.1:54321/__beanbook_auth?token=tok123&next=%2Fslug%2F";
+        let base = Some("http://127.0.0.1:54321/slug/");
+        let preserved = Some("/slug/extension/FavaDashboards/?dashboard=_strc_investment-strc-&time=2026-12-24");
+
+        let with_preserved = build_auth_nav_url(auth, base, preserved, "balance_sheet/");
+        assert_eq!(
+            with_preserved,
+            format!(
+                "http://127.0.0.1:54321/__beanbook_auth?token=tok123&next={}",
+                url_encode_minimal(preserved.unwrap())
+            )
+        );
+
+        let fallback = build_auth_nav_url(auth, base, None, "balance_sheet/");
+        assert_eq!(
+            fallback,
+            format!(
+                "http://127.0.0.1:54321/__beanbook_auth?token=tok123&next={}",
+                url_encode_minimal("/slug/balance_sheet/")
+            )
+        );
+    }
 }
