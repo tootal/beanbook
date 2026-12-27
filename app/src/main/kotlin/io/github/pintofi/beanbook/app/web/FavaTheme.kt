@@ -26,7 +26,9 @@ import io.github.pintofi.beanbook.app.ui.theme.LedgerColours
  * no JavaScript bridge), the app's filter button opens a half-screen panel built here that
  * holds Fava's own time/account/filter fields (moving the live `.flex-row`, not recreating it,
  * so suggestions and clear buttons keep working), and New entry in the app opens Fava's own
- * add-transaction view through [OPEN_ADD_TRANSACTION].
+ * add-transaction view through [OPEN_ADD_TRANSACTION]. On dashboards that print their active
+ * range in a time-range pill (the investment trades panel), the pill is hidden in the app and
+ * its text is shown as the time field's placeholder inside the filter panel instead.
  *
  * **The few rules that are not variables** are scoped to selectors Fava's own stylesheet uses
  * (`header`, `aside`, `article table`), and only change spacing, radius, wrapping and
@@ -167,6 +169,11 @@ object FavaTheme {
                     ".aside-buttons{display:none!important;}",
             )
 
+            // The investment trades dashboard prints its active time range as a pill above
+            // the toolbar. In the app that range lives as the time field's hint inside the
+            // filter panel (below), so the pill is redundant and crowds the phone toolbar.
+            append("html.bca-reports-chrome [data-trades-time-range]{display:none!important;}")
+
             // Phone width: Fava's own breakpoint.
             append("@media (width<=767px){")
             append("aside{box-shadow:4px 0 16px ${scheme.scrim.css()}40;}")
@@ -240,10 +247,72 @@ object FavaTheme {
                         var span = spans[i];
                         var input = span.querySelector('input[role="combobox"]');
                         if (!input) continue;
-                        var placeholder = input.getAttribute('placeholder') || '';
+                        var placeholder = input.getAttribute('data-bca-placeholder') ||
+                          input.getAttribute('placeholder') || '';
                         var short = placeholder.split(/[（(]/)[0].trim() || placeholder;
                         if (short) span.setAttribute('data-bca-label', short);
                       }
+                    }
+                    var timeHintObserver = null;
+                    var timeHintTimer = null;
+                    function timeField(form) {
+                      if (!form) return null;
+                      var input = form.querySelector('input[role="combobox"][data-key="f t"]');
+                      if (input) return input;
+                      var inputs = form.querySelectorAll('input[role="combobox"]');
+                      for (var i = 0; i < inputs.length; i++) {
+                        var original = inputs[i].getAttribute('data-bca-placeholder') ||
+                          inputs[i].getAttribute('placeholder') || '';
+                        var label = original.split(/[（(]/)[0].trim();
+                        if (label === '时间' || label === 'Time') return inputs[i];
+                      }
+                      return null;
+                    }
+                    function tradesTimeRange() {
+                      var pill = document.querySelector('[data-trades-time-range]');
+                      if (!pill) return '';
+                      var text = (pill.textContent || '').replace(/\s+/g, ' ').trim();
+                      if (!text) return '';
+                      var cut = text.indexOf('：');
+                      if (cut < 0) cut = text.indexOf(':');
+                      if (cut >= 0) text = text.slice(cut + 1).trim();
+                      return text;
+                    }
+                    function applyTimeHint(host) {
+                      var input = timeField(host || activeForm());
+                      if (!input) return;
+                      if (!input.hasAttribute('data-bca-placeholder')) {
+                        input.setAttribute('data-bca-placeholder', input.getAttribute('placeholder') || '');
+                      }
+                      var next = tradesTimeRange() || input.getAttribute('data-bca-placeholder') || '';
+                      if ((input.getAttribute('placeholder') || '') !== next) {
+                        input.setAttribute('placeholder', next);
+                      }
+                    }
+                    function restoreTimeHint(form) {
+                      var input = timeField(form);
+                      if (input && input.hasAttribute('data-bca-placeholder')) {
+                        input.setAttribute('placeholder', input.getAttribute('data-bca-placeholder'));
+                      }
+                    }
+                    function stopTimeHintWatch() {
+                      if (timeHintObserver) { timeHintObserver.disconnect(); timeHintObserver = null; }
+                      if (timeHintTimer) { clearTimeout(timeHintTimer); timeHintTimer = null; }
+                    }
+                    function watchTimeHint() {
+                      stopTimeHintWatch();
+                      applyTimeHint(activeForm());
+                      if (typeof MutationObserver !== 'function') return;
+                      timeHintObserver = new MutationObserver(function () {
+                        if (timeHintTimer) return;
+                        timeHintTimer = setTimeout(function () {
+                          timeHintTimer = null;
+                          var el = overlay();
+                          if (el && !el.hidden) applyTimeHint(activeForm());
+                        }, 60);
+                      });
+                      var pane = document.getElementById('favaDashboardsApp') || document.body;
+                      if (pane) timeHintObserver.observe(pane, { childList: true, subtree: true, characterData: true });
                     }
                     function ensure() {
                       var el = overlay();
@@ -297,6 +366,7 @@ object FavaTheme {
                       }
                       host.appendChild(form);
                       labelFields(host);
+                      watchTimeHint();
                       el.hidden = false;
                       if (typeof requestAnimationFrame === 'function') {
                         requestAnimationFrame(function () { el.classList.add('is-open'); });
@@ -310,8 +380,10 @@ object FavaTheme {
                       if (!el) return false;
                       var host = el.querySelector('.bca-filter-host');
                       var form = host ? host.querySelector('.flex-row') : null;
+                      stopTimeHintWatch();
                       if (form) {
                         blurForm();
+                        restoreTimeHint(form);
                         if (home && home.parent && home.parent.isConnected) {
                           var next = home.next && home.next.parentNode === home.parent ? home.next : null;
                           home.parent.insertBefore(form, next);

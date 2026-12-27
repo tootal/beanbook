@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.67] - 2026-12-27
+
+### Changed
+
+- On the Reports filter sheet, the investment trades dashboard's time range now appears as the hint in the Time field and can be tapped to edit; the separate time-range pill above the trades toolbar is no longer shown in the app.
+
 ## [1.0.66] - 2026-12-25
 
 ### Added
