@@ -4,7 +4,17 @@ import androidx.compose.ui.res.stringResource
 
 import io.github.pintofi.beanbook.app.ui.AppDataUi
 import android.net.Uri
+import android.content.pm.ActivityInfo
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.pintofi.beanbook.app.web.ChartFullscreenHost
+import io.github.pintofi.beanbook.app.web.findActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -377,6 +387,64 @@ internal fun LedgerApp(
     // A share never replaces an entry being typed or one kept from before: it would be lost without a word.
     val shareFits = !addDirty && entryDraft?.restored == null && editSession == null
     val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = remember(context) { context.findActivity() }
+    // A dashboard chart can ask the app shell to take over the screen (reported through the
+    // WebView console marker, never a JavaScript bridge). Hide the bars and lock landscape
+    // while it is open, then restore the normal window when the chart closes.
+    var chartFullscreen by remember { mutableStateOf(false) }
+    val chartFullscreenHost = remember { ChartFullscreenHost { chartFullscreen = it } }
+    var chartImmersiveApplied by remember { mutableStateOf(false) }
+    var chartOrientationBefore by remember { mutableStateOf<Int?>(null) }
+    var chartCutoutModeBefore by remember { mutableStateOf<Int?>(null) }
+    SideEffect {
+        val target = activity ?: return@SideEffect
+        val window = target.window
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (chartFullscreen && !chartImmersiveApplied) {
+            chartOrientationBefore = target.requestedOrientation
+            target.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            val attrs = window.attributes
+            chartCutoutModeBefore = attrs.layoutInDisplayCutoutMode
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = attrs
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            chartImmersiveApplied = true
+        } else if (!chartFullscreen && chartImmersiveApplied) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            chartOrientationBefore?.let { target.requestedOrientation = it }
+            chartCutoutModeBefore?.let { mode ->
+                val attrs = window.attributes
+                attrs.layoutInDisplayCutoutMode = mode
+                window.attributes = attrs
+            }
+            chartOrientationBefore = null
+            chartCutoutModeBefore = null
+            chartImmersiveApplied = false
+        }
+    }
+    DisposableEffect(activity) {
+        onDispose {
+            if (chartImmersiveApplied) {
+                activity?.let { target ->
+                    val window = target.window
+                    WindowCompat.getInsetsController(window, window.decorView)
+                        .show(WindowInsetsCompat.Type.systemBars())
+                    chartOrientationBefore?.let { target.requestedOrientation = it }
+                    chartCutoutModeBefore?.let { mode ->
+                        val attrs = window.attributes
+                        attrs.layoutInDisplayCutoutMode = mode
+                        window.attributes = attrs
+                    }
+                }
+                chartOrientationBefore = null
+                chartCutoutModeBefore = null
+                chartImmersiveApplied = false
+            }
+        }
+    }
     val shareNotUsed = androidx.compose.ui.res.stringResource(R.string.share_not_used)
     androidx.compose.runtime.LaunchedEffect(sharedEntry) {
         if (sharedEntry != null && !shareFits) {
@@ -486,6 +554,8 @@ internal fun LedgerApp(
             }
         }
     }
+    // Closing a fullscreen chart is a mode exit, ahead of every navigation stack move.
+    BackHandler(enabled = chartFullscreen) { chartFullscreenHost.exit() }
     // The overlay is drawn above the destinations, so its Back handler is registered after
     // the navigation stack's and takes precedence while it is open.
     BackHandler(enabled = showErrors) { showErrors = false }
@@ -540,7 +610,7 @@ internal fun LedgerApp(
             .fillMaxSize()
             .then(if (scanning) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
-        if (layout != PaneLayout.COMPACT) {
+        if (layout != PaneLayout.COMPACT && !chartFullscreen) {
             LedgerNavigationRail(
                 tabs = tabs,
                 selected = selectedTab,
@@ -602,12 +672,17 @@ internal fun LedgerApp(
         // padding the Scaffold handed its content. The second copy is the blank band that
         // appeared under the form -- roughly the height of the keyboard, left behind when the
         // keyboard went away and the animation settled.
-        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.ime),
+        contentWindowInsets = if (chartFullscreen) {
+            WindowInsets(0, 0, 0, 0)
+        } else {
+            ScaffoldDefaults.contentWindowInsets.exclude(WindowInsets.ime)
+        },
         // Undo, over any screen, above the bar and under the lifted add button.
         // Not while the entry form is open: it says "Saved." beside its own button, and the bar would say it
         // twice. The offer waits in the controller and shows when the form closes.
-        snackbarHost = { if (!adding) UndoBar() },
+        snackbarHost = { if (!adding && !chartFullscreen) UndoBar() },
         topBar = {
+            if (chartFullscreen) return@Scaffold
             // The sync, Diagnostics and About rows live inside the + menu, which every
             // non-form screen carries; the Diagnostics row's share icon shares the same
             // report as the Diagnostics screen's button.
@@ -688,6 +763,7 @@ internal fun LedgerApp(
             }
         },
         bottomBar = {
+            if (chartFullscreen) return@Scaffold
             if (layout != PaneLayout.COMPACT) return@Scaffold
             // Gone while the keyboard is up. A destination bar above an open keyboard
             // is a row nobody can reach without dismissing the keyboard first, and it costs
@@ -866,6 +942,7 @@ internal fun LedgerApp(
                 onDeleteEntries = onDeleteEntries,
                 onEngineUnreachable = onEngineUnreachable,
                 reportsSidebar = reportsSidebar,
+                chartFullscreenHost = chartFullscreenHost,
             )
             }
             }

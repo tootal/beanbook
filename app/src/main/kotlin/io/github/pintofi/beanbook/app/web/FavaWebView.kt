@@ -53,6 +53,25 @@ internal fun timingConsolePayload(message: String?): String? {
     return text.removePrefix(BEANBOOK_TIMING_PREFIX).trim().take(800).ifEmpty { null }
 }
 
+/** Prefix for the dashboards chart fullscreen marker; still a console line, never a bridge. */
+internal const val BEANBOOK_FULLSCREEN_PREFIX = "BeanbookFullscreen "
+
+/** Parses `BeanbookFullscreen 1/0` from a page console line. */
+internal fun fullscreenConsoleState(message: String?): Boolean? {
+    val text = message?.trim() ?: return null
+    if (!text.startsWith(BEANBOOK_FULLSCREEN_PREFIX)) return null
+    return when (text.removePrefix(BEANBOOK_FULLSCREEN_PREFIX).trim()) {
+        "1" -> true
+        "0" -> false
+        else -> null
+    }
+}
+
+private const val EXIT_CHART_FULLSCREEN_JS =
+    "(function(){var c=document.querySelector('.MuiCard-root.fd-chart-expanded');" +
+        "if(!c)return false;var b=c.querySelector(':scope > .fd-chart-expand');" +
+        "if(b){b.click();return true;}return false;})()"
+
 /** Parses the JSON-encoded boolean returned by evaluateJavascript, accepting quoted variants. */
 internal fun probeBoolean(answer: String?): Boolean? = when (answer?.trim()?.trim('"')) {
     "true" -> true
@@ -518,6 +537,8 @@ fun FavaWebView(
     reloadKey: Any? = null,
     /** Lets the native Reports bar toggle Fava's sidebar; null where the bar is absent. */
     sidebarHandle: ReportsSidebarHandle? = null,
+    /** Receives chart fullscreen enter/exit markers so the app shell can hide its chrome. */
+    fullscreenHost: ChartFullscreenHost? = null,
     /** Ordered URLs of the custom dashboard tabs, enabling horizontal swipe between them. */
     swipeUrls: List<String> = emptyList(),
 ) {
@@ -572,6 +593,7 @@ fun FavaWebView(
             "\n" + swipeScript
     }
     val currentTheme = androidx.compose.runtime.rememberUpdatedState(themeScript)
+    val currentFullscreenHost = androidx.compose.runtime.rememberUpdatedState(fullscreenHost)
 
     // Whether Fava is working on something right now: a document load,
     // from onPageStarted to onPageFinished, or one of Fava's own in-page navigations, which load
@@ -626,7 +648,29 @@ fun FavaWebView(
         }
     }
 
+    // System Back (or any host-side exit) asks the page to close its expanded chart; the page
+    // answers with the matching `BeanbookFullscreen 0` marker, which puts the app chrome back.
+    androidx.compose.runtime.DisposableEffect(webRef.value, fullscreenHost) {
+        val web = webRef.value
+        val host = fullscreenHost
+        if (web != null && host != null) {
+            val exitAction = {
+                web.evaluateJavascript(EXIT_CHART_FULLSCREEN_JS) { answer ->
+                    if (probeBoolean(answer) == false) host.onChange(false)
+                }
+            }
+            host.onExit = exitAction
+            onDispose {
+                if (host.onExit === exitAction) host.onExit = null
+                runCatching { host.onChange(false) }
+            }
+        } else {
+            onDispose {}
+        }
+    }
+
     val onLoaded = androidx.compose.runtime.rememberUpdatedState { at: String ->
+        currentFullscreenHost.value?.onChange?.invoke(false)
         documentLoading = false
         val page = retained
         // A dashboard switch made while an earlier document was still finishing must not be
@@ -739,6 +783,10 @@ fun FavaWebView(
                         override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                             timingConsolePayload(message.message())?.let { payload ->
                                 Diagnostics.i(TIMING_TAG, "page $payload")
+                                return true
+                            }
+                            fullscreenConsoleState(message.message())?.let { active ->
+                                currentFullscreenHost.value?.onChange?.invoke(active)
                                 return true
                             }
                             if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {

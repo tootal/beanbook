@@ -134,6 +134,8 @@ internal fun SurfaceContent(
     stamped: Boolean = false,
     /** Lets the Reports top bar toggle Fava's sidebar inside the WebView. */
     reportsSidebar: io.github.pintofi.beanbook.app.web.ReportsSidebarHandle? = null,
+    /** Lets in-page chart fullscreen hide the app shell and lock landscape. */
+    chartFullscreenHost: io.github.pintofi.beanbook.app.web.ChartFullscreenHost? = null,
 ) {
     val padding = androidx.compose.foundation.layout.PaddingValues(0.dp)
     // The ledger as the shared filter sees it, for the three screens that obey it. The entry open on
@@ -636,6 +638,7 @@ QuickAddScreen(
                             httpAuth = remoteReports.auth,
                             onLoadProblem = { problem = it },
                             sidebarHandle = reportsSidebar,
+                            fullscreenHost = chartFullscreenHost,
                         )
                     }
                 } else if (serving == null || (ledger == null && activating != null)) {
@@ -783,6 +786,7 @@ QuickAddScreen(
                             // session instead of leaving stale "Failed to fetch" content on screen.
                             reloadKey = token,
                             sidebarHandle = reportsSidebar,
+                            fullscreenHost = chartFullscreenHost,
                             swipeUrls = swipeUrls,
                         )
                     }
