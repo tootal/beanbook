@@ -26,6 +26,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import hmac
+import importlib.metadata
+import inspect
 import ipaddress
 import json
 import os
@@ -242,6 +244,231 @@ _FINGERPRINT_LOCK = threading.Lock()
 _FINGERPRINT_CACHE: tuple[float, list[str], str] | None = None  # (checked_at, files, fp)
 _FINGERPRINT_TTL_SEC = 1.0
 _TRACKED_FILES: list[str] = []
+_FAVA_EXTENSION_RE = re.compile(
+    r'^\s*\d{4}-\d{2}-\d{2}\s+custom\s+"fava-extension"\s+"([A-Za-z_][A-Za-z0-9_.]*)"',
+    re.MULTILINE,
+)
+_TRACKED_EXT_SUFFIXES = frozenset({".py", ".js", ".mjs", ".cjs"})
+_SKIP_TRACKED_DIRS = frozenset({"__pycache__", ".git", "node_modules", "tests", ".venv", "venv"})
+_MAX_EXTENSION_FILES_PER_DIR = 500
+
+
+def _discover_local_vendor_plugin_dirs(ledger_path: Path) -> list[str]:
+    """Find ledger-local ``vendor/*`` roots providing declared Fava extensions.
+
+    Many Beancount repositories vendor bespoke Fava extensions (e.g.
+    ``vendor/fava-invest``) alongside ``index.bean`` and install them into
+    ``.venv`` as non-editable copies. Preferring the live ``vendor/*`` package
+    when it directly provides a declared ``custom "fava-extension"`` prevents
+    front-end dashboards from drifting out of sync with a stale ``site-packages``
+    copy after pulling ledger updates.
+    """
+    vendor_root = ledger_path.parent / "vendor"
+    if not vendor_root.is_dir():
+        return []
+    try:
+        text = ledger_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+
+    declared_pkgs = {
+        match.group(1).split(".", 1)[0]
+        for match in _FAVA_EXTENSION_RE.finditer(text)
+    }
+    if not declared_pkgs:
+        return []
+
+    discovered: list[str] = []
+    try:
+        children = sorted(vendor_root.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+    for child in children:
+        if not child.is_dir():
+            continue
+        if any(
+            (child / pkg / "__init__.py").is_file() or (child / f"{pkg}.py").is_file()
+            for pkg in declared_pkgs
+        ):
+            discovered.append(str(child.resolve()))
+    return discovered
+
+
+def _merge_plugin_dirs(explicit_plugin_dirs: str, auto_dirs: list[str]) -> str:
+    """Combine auto-discovered vendor dirs with explicit user plugin_dirs.
+
+    ``engine._start`` inserts each comma-separated directory at ``sys.path[0]``
+    in order, so later items gain higher import priority. Placing auto-discovered
+    dirs before explicit dirs ensures explicit user overrides win over vendor
+    dirs, and vendor dirs win over ``site-packages``.
+    """
+    explicit = [item.strip() for item in explicit_plugin_dirs.split(",") if item.strip()]
+    seen: set[str] = set()
+
+    def _norm(raw: str) -> str:
+        try:
+            return os.path.normcase(str(Path(raw).resolve()))
+        except OSError:
+            return os.path.normcase(raw)
+
+    for item in explicit:
+        seen.add(_norm(item))
+
+    merged: list[str] = []
+    for item in auto_dirs:
+        key = _norm(item)
+        if key not in seen:
+            seen.add(key)
+            merged.append(item)
+    merged.extend(explicit)
+    return ",".join(merged)
+
+
+def _walk_tracked_code_files(
+    root: Path,
+    out: set[str],
+    limit: int = _MAX_EXTENSION_FILES_PER_DIR,
+) -> None:
+    count = 0
+    try:
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames if d not in _SKIP_TRACKED_DIRS]
+            for name in filenames:
+                if Path(name).suffix.lower() in _TRACKED_EXT_SUFFIXES:
+                    out.add(str(Path(dirpath) / name))
+                    count += 1
+                    if count >= limit:
+                        return
+    except OSError:
+        pass
+
+
+def _resolve_extension_file(ext: object) -> Path | None:
+    cls = ext if isinstance(ext, type) else type(ext)
+    candidates: list[str | None] = []
+    try:
+        candidates.append(inspect.getfile(cls))
+    except (TypeError, OSError):
+        pass
+    mod = sys.modules.get(getattr(cls, "__module__", ""))
+    if mod is not None:
+        candidates.append(getattr(mod, "__file__", None))
+    for raw in candidates:
+        if not raw:
+            continue
+        try:
+            resolved = Path(raw).resolve()
+            if resolved.is_file():
+                return resolved
+        except OSError:
+            continue
+    return None
+
+
+def _is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
+def _collect_extension_files(flask_app, plugin_dirs: list[str]) -> set[str]:
+    """Collect loaded Fava extension source files so plugin updates invalidate disk cache."""
+    files: set[str] = set()
+    try:
+        self_file = Path(__file__).resolve()
+        if self_file.is_file():
+            files.add(str(self_file))
+        engine_file = SCRIPT_DIR / "engine.py"
+        if engine_file.is_file():
+            files.add(str(engine_file.resolve()))
+    except OSError:
+        pass
+
+    resolved_plugin_dirs: list[Path] = []
+    for raw in plugin_dirs:
+        try:
+            p = Path(raw).resolve()
+            if p.is_dir():
+                resolved_plugin_dirs.append(p)
+        except OSError:
+            continue
+
+    seen_roots: set[str] = set()
+    try:
+        ledgers = flask_app.config.get("LEDGERS") or {}
+        items = ledgers.items() if hasattr(ledgers, "items") else ()
+        for _slug, ledger in items:
+            ext_mgr = getattr(ledger, "extensions", None)
+            if ext_mgr is None:
+                continue
+            ext_objs: list[object] = []
+            instances = getattr(ext_mgr, "_instances", None)
+            if isinstance(instances, dict):
+                ext_objs.extend(instances.values())
+            exts_attr = getattr(ext_mgr, "_exts", None)
+            if isinstance(exts_attr, (list, tuple, set)):
+                ext_objs.extend(exts_attr)
+
+            for ext in ext_objs:
+                ext_file = _resolve_extension_file(ext)
+                if ext_file is None:
+                    continue
+                is_pkg = ext_file.name == "__init__.py" or (ext_file.parent / "__init__.py").is_file()
+                if is_pkg:
+                    pkg_root = ext_file.parent
+                    root_key = os.path.normcase(str(pkg_root))
+                    if root_key not in seen_roots:
+                        seen_roots.add(root_key)
+                        _walk_tracked_code_files(pkg_root, files)
+                else:
+                    files.add(str(ext_file))
+                    pkg_root = ext_file.parent
+
+                matched_pdir = next(
+                    (pdir for pdir in resolved_plugin_dirs if _is_relative_to(ext_file, pdir)),
+                    None,
+                )
+                if matched_pdir is not None:
+                    # Also track companion packages in the same plugin dir (e.g. ledger_investment_core).
+                    try:
+                        for sibling in matched_pdir.iterdir():
+                            if sibling.is_dir() and (sibling / "__init__.py").is_file():
+                                sib_key = os.path.normcase(str(sibling.resolve()))
+                                if sib_key not in seen_roots:
+                                    seen_roots.add(sib_key)
+                                    _walk_tracked_code_files(sibling.resolve(), files)
+                    except OSError:
+                        pass
+                else:
+                    # O(1) distribution lookup to capture companion packages installed alongside the extension.
+                    cls = ext if isinstance(ext, type) else type(ext)
+                    top_pkg = getattr(cls, "__module__", "").split(".", 1)[0]
+                    parent_root = pkg_root.parent if is_pkg else pkg_root
+                    for dist_name in (top_pkg, top_pkg.replace("_", "-")):
+                        if not dist_name:
+                            continue
+                        try:
+                            dist = importlib.metadata.distribution(dist_name)
+                        except importlib.metadata.PackageNotFoundError:
+                            continue
+                        except Exception:  # noqa: BLE001
+                            break
+                        for rel_file in dist.files or ():
+                            if Path(str(rel_file)).suffix.lower() not in _TRACKED_EXT_SUFFIXES:
+                                continue
+                            try:
+                                full = Path(dist.locate_file(rel_file)).resolve()
+                                if full.is_file() and _is_relative_to(full, parent_root):
+                                    files.add(str(full))
+                            except OSError:
+                                continue
+                        break
+    except Exception:  # noqa: BLE001
+        pass
+
+    return files
 
 
 def _default_cache_dir() -> Path:
@@ -266,7 +493,11 @@ def _compute_files_fingerprint(files: list[str]) -> str:
     return digest.hexdigest()[:16]
 
 
-def _collect_tracked_files(flask_app, ledger_path: Path) -> list[str]:
+def _collect_tracked_files(
+    flask_app,
+    ledger_path: Path,
+    plugin_dirs: list[str] | None = None,
+) -> list[str]:
     files: set[str] = {str(ledger_path)}
     try:
         ledgers = flask_app.config.get("LEDGERS") or {}
@@ -287,6 +518,8 @@ def _collect_tracked_files(flask_app, ledger_path: Path) -> list[str]:
     ):
         if extra.is_file():
             files.add(str(extra))
+
+    files.update(_collect_extension_files(flask_app, plugin_dirs or []))
     return sorted(files)
 
 
@@ -1246,16 +1479,21 @@ def main() -> int:
         engine.set_source_sink(DesktopWriteSink())
 
         ledger_resolved = Path(args.ledger).resolve()
+        auto_plugin_dirs = _discover_local_vendor_plugin_dirs(ledger_resolved)
+        effective_plugin_dirs = _merge_plugin_dirs(args.plugin_dirs, auto_plugin_dirs)
         diag = engine.start(
             ledger_path=str(ledger_resolved),
             token=args.token,
             poll_watcher=not args.no_poll_watcher,
-            plugin_dirs=args.plugin_dirs,
+            plugin_dirs=effective_plugin_dirs,
         )
         gate = engine._state.get("gate")
         flask_app = getattr(gate, "_app", None)
         if flask_app is not None:
-            _TRACKED_FILES = _collect_tracked_files(flask_app, ledger_resolved)
+            tracked_plugin_dirs = [d for d in effective_plugin_dirs.split(",") if d]
+            _TRACKED_FILES = _collect_tracked_files(
+                flask_app, ledger_resolved, plugin_dirs=tracked_plugin_dirs
+            )
             _LEDGER_FINGERPRINT = _compute_files_fingerprint(_TRACKED_FILES)
             with _FINGERPRINT_LOCK:
                 _FINGERPRINT_CACHE = (time.monotonic(), _TRACKED_FILES, _LEDGER_FINGERPRINT)
@@ -1283,6 +1521,7 @@ def main() -> int:
                 "babel_fastpath_enabled": True,
                 "disk_cache_fp": _LEDGER_FINGERPRINT,
                 "tracked_files": len(_TRACKED_FILES),
+                "auto_plugin_dirs": auto_plugin_dirs,
                 "versions": engine.versions(),
             },
         )
