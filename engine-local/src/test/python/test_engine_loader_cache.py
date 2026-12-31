@@ -62,6 +62,31 @@ class ContentHashLoadCacheTest(unittest.TestCase):
         self.assertNotEqual("unstable", options["_beanbook_content_hash"])
         self.assertFalse(loader.needs_refresh(options))
 
+    def test_loader_metrics_distinguish_cache_hit_miss_and_parse(self):
+        main = self.work / "main.bean"
+        main.write_text("2020-01-01 open Assets:Cash\n", encoding="utf-8")
+        loader = _FakeLoader()
+        engine._use_content_hashed_load_cache(loader)
+
+        engine._reset_loader_metrics()
+        _entries, _errors, options = loader._load([(str(main), True)])
+        parsed = engine._loader_metrics_summary()
+        self.assertEqual("parse", parsed["state"])
+        self.assertEqual(1, parsed["entries"])
+
+        engine._reset_loader_metrics()
+        self.assertFalse(loader.needs_refresh(options))
+        hit = engine._loader_metrics_summary()
+        self.assertEqual("hit", hit["state"])
+
+        engine._reset_loader_metrics()
+        legacy = dict(options)
+        legacy["_beanbook_content_hash"] = "a" * 64
+        self.assertTrue(loader.needs_refresh(legacy))
+        miss = engine._loader_metrics_summary()
+        self.assertEqual("miss", miss["state"])
+        self.assertEqual("legacy-cache", miss["reason"])
+
     def test_an_unversioned_cache_from_an_older_build_is_refreshed_once(self):
         main = self.work / "main.bean"
         main.write_text("2020-01-01 open Assets:Cash\n", encoding="utf-8")

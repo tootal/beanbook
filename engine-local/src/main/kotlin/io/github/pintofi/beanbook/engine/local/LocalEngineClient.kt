@@ -304,7 +304,17 @@ class LocalEngineClient(
         Log.i(
             TAG,
             "engine start fava_app_ms=${fields["fava_app_ms"] ?: "?"} " +
-                "total_ms=${fields["total_ms"] ?: "?"} wall_ms=$wallMillis",
+                "prep_ms=${fields["prep_ms"] ?: "?"} " +
+                "create_app_ms=${fields["create_app_ms"] ?: "?"} " +
+                "share_ms=${fields["share_ms"] ?: "?"} " +
+                "server_ms=${fields["server_ms"] ?: "?"} " +
+                "total_ms=${fields["total_ms"] ?: "?"} " +
+                "loader=${fields["loader"] ?: "?"} " +
+                "loader_reason=${fields["loader_reason"] ?: "?"} " +
+                "loader_parse_ms=${fields["loader_parse_ms"] ?: "?"} " +
+                "entries=${fields["entries"] ?: "?"} " +
+                "errors=${fields["errors"] ?: "?"} " +
+                "wall_ms=$wallMillis",
         )
         val slug = fields["slug"]
             ?: return EngineStatus.Failed("engine did not report a ledger slug", recoverable = true)

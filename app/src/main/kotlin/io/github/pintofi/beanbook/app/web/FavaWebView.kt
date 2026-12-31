@@ -914,6 +914,12 @@ fun FavaWebView(
                     page.currentUrl = url
                     pageUrl = url
                     if (page.loaded) loaded = true
+                    // An in-page switch is a fresh wait for the report's next frame. Without
+                    // resetting the trace anchor the next onPageFinished reports the whole
+                    // session age (hours) instead of how long this switch actually took.
+                    traceStartedAt.set(SystemClock.elapsedRealtime())
+                    tracePage.set(timingPageLabel(url))
+                    traceLoadedAt.set(0L)
                     Diagnostics.i(TIMING_TAG, "request in-page ${timingPageLabel(url)}")
                     val fallbackToFullLoad = {
                         if (page.requested == url &&

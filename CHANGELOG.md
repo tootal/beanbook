@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.69] - 2026-12-31
+
+### Added
+
+- Performance diagnostics now break down engine startup (plugin preparation, Fava app creation, ledger loader cache hit/miss and parse time, snapshot sharing, server start), snapshot cache read/parse time, and query cache hit/snapshot/fallback with server-side query time.
+
+### Changed
+
+- The timing log for switching reports inside the same page now measures from that switch instead of from the start of the whole WebView session.
+
 ## [1.0.68] - 2026-12-31
 
 ### Fixed

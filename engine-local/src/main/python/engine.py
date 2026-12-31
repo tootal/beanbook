@@ -35,6 +35,67 @@ _server = None
 _thread = None
 _state: dict[str, object] = {}
 
+# What the last Fava ledger load actually did, for the startup diagnostic line. Fava's
+# `create_app` is a black box in the timing report (several seconds on the phone): a cache hit
+# and a full re-parse look identical unless the loader's own decisions are recorded here.
+_loader_metrics_lock = threading.Lock()
+_loader_metrics: dict[str, object] = {
+    "refresh_calls": 0,
+    "last_refresh": "",
+    "last_refresh_changed": False,
+    "last_miss": "",
+    "parse_calls": 0,
+    "parse_ms": 0.0,
+    "entries": 0,
+    "errors": 0,
+}
+
+
+def _reset_loader_metrics() -> None:
+    with _loader_metrics_lock:
+        _loader_metrics.update(
+            {
+                "refresh_calls": 0,
+                "last_refresh": "",
+                "last_refresh_changed": False,
+                "last_miss": "",
+                "parse_calls": 0,
+                "parse_ms": 0.0,
+                "entries": 0,
+                "errors": 0,
+            }
+        )
+
+
+def _note_refresh_decision(refresh: bool, reason: str) -> None:
+    with _loader_metrics_lock:
+        _loader_metrics["refresh_calls"] = int(_loader_metrics["refresh_calls"]) + 1
+        _loader_metrics["last_refresh"] = reason
+        _loader_metrics["last_refresh_changed"] = bool(refresh)
+        if refresh:
+            _loader_metrics["last_miss"] = reason
+
+
+def _loader_metrics_summary() -> dict[str, object]:
+    with _loader_metrics_lock:
+        metrics = dict(_loader_metrics)
+    if int(metrics["parse_calls"]) > 0:
+        state = "parse"
+        reason = str(metrics["last_miss"] or metrics["last_refresh"] or "miss")
+    elif int(metrics["refresh_calls"]) > 0:
+        state = "miss" if metrics["last_refresh_changed"] else "hit"
+        reason = str(metrics["last_refresh"] or state)
+    else:
+        state = "unknown"
+        reason = "unknown"
+    return {
+        "state": state,
+        "reason": reason,
+        "parse_ms": float(metrics["parse_ms"]),
+        "entries": int(metrics["entries"]),
+        "errors": int(metrics["errors"]),
+    }
+
 
 class TokenGate:
     """WSGI middleware. No valid token, no access."""
@@ -164,12 +225,15 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     # bundled; offer only Chinese, with English as the fallback.
     fava_application.LOCALES = ["zh", "zh_Hant_TW"]
 
+    _reset_loader_metrics()
+    prep_done = time.monotonic()
     flask_app = create_app([path], load=True, poll_watcher=poll_watcher)
     app_ready = time.monotonic()
     fava_app_ms = (app_ready - started) * 1000
     # Hand Fava's loaded entries to the native snapshot before declaring extensions ready:
     # `ledger.inspect` has been waiting for exactly this and would otherwise load them again.
     _share_loaded_ledger(flask_app, path, plugin_dirs, fava_app_ms)
+    share_done = time.monotonic()
     _record_extension_errors(flask_app)
     _install_dashboard_query_cache(flask_app)
 
@@ -191,11 +255,19 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     slug = _discover_slug(flask_app, path)
     _state["slug"] = slug
     serving = time.monotonic()
+    loader = _loader_metrics_summary()
 
     return (
         f"port={port} slug={slug} "
         f"fava_app_ms={fava_app_ms:.0f} "
-        f"total_ms={(serving - started) * 1000:.0f}"
+        f"prep_ms={(prep_done - started) * 1000:.0f} "
+        f"create_app_ms={(app_ready - prep_done) * 1000:.0f} "
+        f"share_ms={(share_done - app_ready) * 1000:.0f} "
+        f"server_ms={(serving - share_done) * 1000:.0f} "
+        f"total_ms={(serving - started) * 1000:.0f} "
+        f"loader={loader['state']} loader_reason={loader['reason']} "
+        f"loader_parse_ms={loader['parse_ms']:.0f} "
+        f"entries={loader['entries']} errors={loader['errors']}"
     )
 
 
@@ -313,37 +385,51 @@ def _use_content_hashed_load_cache(loader) -> None:
             pass
 
     def needs_refresh(options_map) -> bool:
+        refresh = False
+        reason = "hit"
         if options_map is None:
-            return True
-        files = options_map.get("include") or []
-        stored = options_map.get("_beanbook_content_hash") or read_sidecar(files)
-        # A load that overlapped a file rewrite must never be served from disk again, even
-        # if its mtime/input hash happens to match the files as they ended up.
-        if stored == unstable:
-            return True
-        # Caches written before the integrity guard carry an unversioned hash. They may
-        # contain a half-synced snapshot that happened to match the final files, so give
-        # them one fresh parse rather than trusting them forever.
-        if stored is not None and not stored.startswith(hash_prefix):
-            return True
-        stale = original_needs_refresh(options_map)
-        if not stale:
-            if stored is None:
-                # Legacy cache whose mtime hash still matches; record its content hash so a
-                # later touch that leaves bytes alone does not force a full parse.
-                write_sidecar(files, content_hash(files))
-            return False
-        if stored is None:
-            return True
-        if content_hash(files) != stored:
-            return True
-        options_map["_beanbook_content_hash"] = stored
-        write_sidecar(files, stored)
-        return False
+            refresh, reason = True, "no-cache"
+        else:
+            files = options_map.get("include") or []
+            stored = options_map.get("_beanbook_content_hash") or read_sidecar(files)
+            # A load that overlapped a file rewrite must never be served from disk again, even
+            # if its mtime/input hash happens to match the files as they ended up.
+            if stored == unstable:
+                refresh, reason = True, "unstable"
+            # Caches written before the integrity guard carry an unversioned hash. They may
+            # contain a half-synced snapshot that happened to match the final files, so give
+            # them one fresh parse rather than trusting them forever.
+            elif stored is not None and not stored.startswith(hash_prefix):
+                refresh, reason = True, "legacy-cache"
+            else:
+                stale = original_needs_refresh(options_map)
+                if not stale:
+                    if stored is None:
+                        # Legacy cache whose mtime hash still matches; record its content hash
+                        # so a later touch that leaves bytes alone does not force a full parse.
+                        write_sidecar(files, content_hash(files))
+                    reason = "hit"
+                elif stored is None:
+                    refresh, reason = True, "mtime"
+                elif content_hash(files) != stored:
+                    refresh, reason = True, "content"
+                else:
+                    options_map["_beanbook_content_hash"] = stored
+                    write_sidecar(files, stored)
+                    reason = "content-match"
+        _note_refresh_decision(refresh, reason)
+        return refresh
 
     def load_with_content_hash(sources, *args, **kwargs):
         before = source_snapshot(sources)
+        parse_started = time.monotonic()
         entries, errors, options_map = original_load(sources, *args, **kwargs)
+        parse_ms = (time.monotonic() - parse_started) * 1000
+        with _loader_metrics_lock:
+            _loader_metrics["parse_calls"] = int(_loader_metrics["parse_calls"]) + 1
+            _loader_metrics["parse_ms"] = float(_loader_metrics["parse_ms"]) + parse_ms
+            _loader_metrics["entries"] = len(entries)
+            _loader_metrics["errors"] = len(errors)
         try:
             files = options_map.get("include") or []
             if source_snapshot(sources) == before:
@@ -963,7 +1049,30 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
             return _payroll_result(legacy, rows)
         return _monthly_weight_result(snapshot, price_map, legacy)
 
+    def record_query(source: str, started: float) -> None:
+        try:
+            g.beanbook_query_cache = source
+            g.beanbook_query_ms = int((time.monotonic() - started) * 1000)
+        except Exception:  # noqa: BLE001 - outside a Flask request context there is nowhere to put it
+            pass
+
+    if flask_app is not None and hasattr(flask_app, "after_request"):
+
+        @flask_app.after_request
+        def _beanbook_query_timing(response):
+            try:
+                source = getattr(g, "beanbook_query_cache", None)
+                if source:
+                    response.headers["X-Beanbook-Query-Cache"] = str(source)
+                    elapsed = getattr(g, "beanbook_query_ms", None)
+                    if elapsed is not None:
+                        response.headers["X-Beanbook-Query-Ms"] = str(int(elapsed))
+            except Exception:  # noqa: BLE001 - telemetry must never break a response
+                pass
+            return response
+
     def cached_exec_query(ledger, query):
+        query_started = time.monotonic()
         filtered = getattr(g, "filtered", None)
         with lock:
             if filtered is None or state["filtered"] is not filtered:
@@ -982,7 +1091,9 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
                 except ValueError:
                     pass
                 state["order"].append(query)
+                record_query("hit", query_started)
                 return cache[query]
+        source = "snapshot"
         try:
             result = fast_expense_query(ledger, query, filtered)
             if result is None:
@@ -990,6 +1101,7 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
         except Exception:  # noqa: BLE001 - an accelerator must never break a dashboard query
             result = None
         if result is None:
+            source = "miss"
             result = original(ledger, query)
             with lock:
                 if state["filtered"] is filtered:
@@ -1002,6 +1114,7 @@ def _install_dashboard_query_cache(flask_app=None) -> None:
                 if len(state["order"]) > limit:
                     oldest = state["order"].pop(0)
                     cache.pop(oldest, None)
+        record_query(source, query_started)
         return result
 
     legacy.exec_query = cached_exec_query
