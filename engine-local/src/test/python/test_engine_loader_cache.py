@@ -62,6 +62,20 @@ class ContentHashLoadCacheTest(unittest.TestCase):
         self.assertNotEqual("unstable", options["_beanbook_content_hash"])
         self.assertFalse(loader.needs_refresh(options))
 
+    def test_an_unversioned_cache_from_an_older_build_is_refreshed_once(self):
+        main = self.work / "main.bean"
+        main.write_text("2020-01-01 open Assets:Cash\n", encoding="utf-8")
+        loader = _FakeLoader()
+        engine._use_content_hashed_load_cache(loader)
+        _entries, _errors, options = loader._load([(str(main), True)])
+        self.assertTrue(options["_beanbook_content_hash"].startswith("v2:"))
+
+        # Simulate a pickle written by the previous build, before the integrity guard.
+        legacy = dict(options)
+        legacy["_beanbook_content_hash"] = "a" * 64
+        self.assertTrue(loader.needs_refresh(legacy))
+        self.assertFalse(loader.needs_refresh(options))
+
     def test_a_file_rewritten_during_the_load_is_not_cached_as_current(self):
         main = self.work / "main.bean"
         main.write_text("include \"prices.bean\"\n", encoding="utf-8")

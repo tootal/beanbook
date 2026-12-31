@@ -220,6 +220,9 @@ def _use_content_hashed_load_cache(loader) -> None:
     original_needs_refresh = loader.needs_refresh
     original_load = loader._load
     unstable = "unstable"
+    # Bump when the cache-integrity rules change so caches written by an older build are
+    # parsed again once instead of surviving with a snapshot that overlapped a sync.
+    hash_prefix = "v2:"
 
     def source_snapshot(sources) -> dict:
         """Metadata for every ledger file under the top-level sources' folders.
@@ -270,7 +273,7 @@ def _use_content_hashed_load_cache(loader) -> None:
                         digest.update(chunk)
             except OSError:
                 digest.update(b"\0missing")
-        return digest.hexdigest()
+        return hash_prefix + digest.hexdigest()
 
     def sidecar(files):
         directories = []
@@ -317,6 +320,11 @@ def _use_content_hashed_load_cache(loader) -> None:
         # A load that overlapped a file rewrite must never be served from disk again, even
         # if its mtime/input hash happens to match the files as they ended up.
         if stored == unstable:
+            return True
+        # Caches written before the integrity guard carry an unversioned hash. They may
+        # contain a half-synced snapshot that happened to match the final files, so give
+        # them one fresh parse rather than trusting them forever.
+        if stored is not None and not stored.startswith(hash_prefix):
             return True
         stale = original_needs_refresh(options_map)
         if not stale:
