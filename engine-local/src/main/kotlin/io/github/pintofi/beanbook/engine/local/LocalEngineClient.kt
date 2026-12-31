@@ -314,8 +314,15 @@ class LocalEngineClient(
                 "loader_parse_ms=${fields["loader_parse_ms"] ?: "?"} " +
                 "entries=${fields["entries"] ?: "?"} " +
                 "errors=${fields["errors"] ?: "?"} " +
+                "plugin_dirs_n=${fields["plugin_dirs_n"] ?: "?"} " +
+                "extension_failures=${fields["extension_failures"] ?: "?"} " +
                 "wall_ms=$wallMillis",
         )
+        fields["extension_errors"]?.let { encoded ->
+            val detail = runCatching { java.net.URLDecoder.decode(encoded, "UTF-8") }
+                .getOrElse { encoded }
+            Log.w(TAG, "engine extension load failures: $detail")
+        }
         val slug = fields["slug"]
             ?: return EngineStatus.Failed("engine did not report a ledger slug", recoverable = true)
         return EngineStatus.Serving(

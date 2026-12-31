@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.70] - 2026-12-31
+
+### Added
+
+- Engine startup diagnostics now include extension load failure details (module name and import error), so a failed extension can be traced from the next diagnostic report.
+
+### Fixed
+
+- After a GitHub sync, the app no longer starts a ledger snapshot read against the engine process it is about to restart. Previously that read retried on the new process while Fava was loading it, which could double memory use, delay the snapshot to ~35 s, and leave the FavaInvest extension failed with `overview_year 404` / `balance_history 404`.
+- Restarting the engine now ends the old process directly instead of waiting for a blocked Python shutdown, avoiding the ~20 s hang when Fava was already reloading changed files.
+- After the engine restarts and serves again, the app refreshes the ledger snapshot so a stale top-bar error badge from the previous process clears and the new data appears immediately.
+
 ## [1.0.69] - 2026-12-31
 
 ### Added

@@ -100,7 +100,10 @@ class EngineService : Service() {
          * connection rebinds on the next call, which starts a fresh process.
          */
         override fun quitProcess() {
-            runCatching { python().getModule("engine").callAttr("stop") }
+            // Deliberately no engine.stop() first: a file sync can have Fava reloading the
+            // ledger in a Python thread while holding the GIL, so waiting for a graceful
+            // stop blocked this Binder call for ~20 s and let the waiting inspect call pile
+            // up. The process is being discarded; the OS releases its socket and memory.
             Log.i(TAG, "ending the engine process at the app's request")
             android.os.Process.killProcess(android.os.Process.myPid())
         }

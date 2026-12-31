@@ -17,11 +17,13 @@ from __future__ import annotations
 import hmac
 import importlib
 import inspect
+import json
 import sys
 import threading
 import time
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import quote
 
 import plugins
 
@@ -257,6 +259,15 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     serving = time.monotonic()
     loader = _loader_metrics_summary()
 
+    import extension_state
+
+    extension_errors = extension_state.errors
+    extension_detail = (
+        " extension_errors=" + quote(json.dumps(extension_errors, ensure_ascii=False), safe="")
+        if extension_errors
+        else ""
+    )
+
     return (
         f"port={port} slug={slug} "
         f"fava_app_ms={fava_app_ms:.0f} "
@@ -267,7 +278,9 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
         f"total_ms={(serving - started) * 1000:.0f} "
         f"loader={loader['state']} loader_reason={loader['reason']} "
         f"loader_parse_ms={loader['parse_ms']:.0f} "
-        f"entries={loader['entries']} errors={loader['errors']}"
+        f"entries={loader['entries']} errors={loader['errors']} "
+        f"plugin_dirs_n={len([d for d in plugin_dirs.split(',') if d])} "
+        f"extension_failures={len(extension_errors)}{extension_detail}"
     )
 
 

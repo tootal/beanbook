@@ -293,7 +293,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) = super.onNewIntent(intent).also { arrived(intent) }
 
-    internal fun openProject(app: BeancountApplication, projectId: String) {
+    internal fun openProject(
+        app: BeancountApplication,
+        projectId: String,
+        loadLedger: Boolean = true,
+    ) {
         val ledgerPath = app.workspace.mainFile(projectId).absolutePath
         app.projectsState.open(projectId)
         // Before anything can sync: the mirror answers for this project only.
@@ -318,8 +322,15 @@ class MainActivity : ComponentActivity() {
         }
         app.ledgerState.allowBridge = currentPluginPolicy().allowsAndroidBridge
 
-        app.engineManager.start(ledgerPath)
-        app.ledgerState.load(ledgerPath)
+        // A GitHub sync follows this with restart(refreshCaches = ...) in the same frame.
+        // Loading here would run inspectToFile against the process that is about to be
+        // killed; its automatic retry then loads the ledger a second time in the new
+        // process alongside Fava's own load, doubling memory use and racing extension
+        // import. The sync path reloads the snapshot once after the new engine serves.
+        if (loadLedger) {
+            app.engineManager.start(ledgerPath)
+            app.ledgerState.load(ledgerPath)
+        }
 
         // The widgets' entire refresh mechanism: the app writes what it just parsed and asks
         // them to redraw. No alarm, no worker, nothing for a background limit to restrict —
@@ -600,6 +611,9 @@ class MainActivity : ComponentActivity() {
                     var retriedLedgerFailure by androidx.compose.runtime.remember(activeId) {
                         androidx.compose.runtime.mutableStateOf<String?>(null)
                     }
+                    var reloadAfterEngineRestart by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
                     androidx.compose.runtime.LaunchedEffect(
                         engineStatus, ledger, ledgerLoading, ledgerFailure, activeId,
                     ) {
@@ -613,6 +627,27 @@ class MainActivity : ComponentActivity() {
                             failure != retriedLedgerFailure
                         ) {
                             retriedLedgerFailure = failure
+                            app.ledgerState.reload()
+                        }
+                    }
+                    // A restarted engine can report different health (for example an extension
+                    // that failed to import in the previous process). The snapshot is only read
+                    // when a project opens, so without this the top bar keeps showing the old
+                    // failure count even though the new engine is serving.
+                    var lastServingOrigin by androidx.compose.runtime.remember(activeId) {
+                        androidx.compose.runtime.mutableStateOf<String?>(null)
+                    }
+                    androidx.compose.runtime.LaunchedEffect(engineStatus, activeId) {
+                        val serving = engineStatus as? io.github.pintofi.beanbook.core.engine.EngineStatus.Serving
+                            ?: return@LaunchedEffect
+                        val previous = lastServingOrigin
+                        lastServingOrigin = serving.origin
+                        val originChanged = previous != null && previous != serving.origin
+                        if (
+                            reloadAfterEngineRestart ||
+                            (originChanged && app.ledgerState.snapshot.value != null)
+                        ) {
+                            reloadAfterEngineRestart = false
                             app.ledgerState.reload()
                         }
                     }
@@ -635,7 +670,8 @@ class MainActivity : ComponentActivity() {
                         if (event.atMillis != handledSyncAt) {
                             handledSyncAt = event.atMillis
                             onboardingGitHubSync = false
-                            openProject(app, event.projectId)
+                            openProject(app, event.projectId, loadLedger = false)
+                            reloadAfterEngineRestart = true
                             app.engineManager.restart(refreshCaches = event.filesChanged)
                         }
                     }
