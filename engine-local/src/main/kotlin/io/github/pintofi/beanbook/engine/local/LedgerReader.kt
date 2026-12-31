@@ -89,22 +89,30 @@ class LedgerReader(
             val readMs = (System.nanoTime() - started) / 1_000_000
             if (cached != null) {
                 val parseStarted = System.nanoTime()
-                runCatching { parse(JSONObject(cached)) }
-                    .onSuccess { snapshot ->
-                        val parseMs = (System.nanoTime() - parseStarted) / 1_000_000
-                        val elapsed = (System.nanoTime() - started) / 1_000_000
-                        Log.i(
-                            TAG,
-                            "snapshot served from cache in ${elapsed} ms " +
-                                "read=${readMs}ms parse=${parseMs}ms " +
-                                "bytes=${cached.length} entries=${snapshot.entryCount}",
-                        )
-                        // The stored load_ms describes the load that filled the cache, not
-                        // this one. Reporting it would overstate what just happened by
-                        // several seconds, in the one number anyone would use to judge it.
-                        return@withContext Result.success(snapshot.copy(loadMillis = elapsed))
-                    }
+                val parsed = runCatching { parse(JSONObject(cached)) }
                     .onFailure { Log.w(TAG, "cached snapshot did not parse; loading instead", it) }
+                    .getOrNull()
+                // A cached "extension failed to import" is a property of that engine process,
+                // not of the ledger files. Serving it after an app or engine restart kept the
+                // top-bar error badge and the missing-report settings alive even though the
+                // fresh engine loaded every extension. Ask the engine instead of trusting it.
+                if (parsed != null && parsed.extensionHealth.values.none { it != null }) {
+                    val parseMs = (System.nanoTime() - parseStarted) / 1_000_000
+                    val elapsed = (System.nanoTime() - started) / 1_000_000
+                    Log.i(
+                        TAG,
+                        "snapshot served from cache in ${elapsed} ms " +
+                            "read=${readMs}ms parse=${parseMs}ms " +
+                            "bytes=${cached.length} entries=${parsed.entryCount}",
+                    )
+                    // The stored load_ms describes the load that filled the cache, not
+                    // this one. Reporting it would overstate what just happened by
+                    // several seconds, in the one number anyone would use to judge it.
+                    return@withContext Result.success(parsed.copy(loadMillis = elapsed))
+                }
+                if (parsed != null) {
+                    Log.i(TAG, "cached snapshot records an extension failure; checking the engine")
+                }
             }
 
             // The summary comes back through a cache file: for a large ledger the JSON
@@ -130,9 +138,14 @@ class LedgerReader(
                     val snapshot = parse(root)
                     // Cached against the files this load actually read, which is what makes
                     // an added `include` invalidate it next time.
-                    // Not when the extension answer is "not known yet": a cache would keep
-                    // that for as long as the ledger's files did not change.
-                    if (root.optBoolean("extension_health_complete", true)) {
+                    // Not when the extension answer is "not known yet" (a cache would keep
+                    // that for as long as the ledger's files did not change), and not when an
+                    // extension failed to import: that belongs to this engine process and
+                    // must not outlive it in a ledger snapshot cache.
+                    if (
+                        root.optBoolean("extension_health_complete", true) &&
+                        snapshot.extensionHealth.values.none { it != null }
+                    ) {
                         cache.write(ledgerPath, snapshot.includedFiles + ledgerPath, inputs, text)
                     }
                     // Wall clock, not the engine's own `load_ms`, and on both paths.

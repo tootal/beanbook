@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.71] - 2026-12-31
+
+### Fixed
+
+- A cached ledger snapshot that recorded an extension import failure is no longer reused after the engine restarts. That failure belonged to the old engine process, so the top bar kept showing a stale error badge and the report page kept reporting `fava_invest` missing even after the new engine loaded it. Snapshots with failed extensions are now neither cached nor served from cache, and the current engine is asked for fresh health.
+
 ## [1.0.70] - 2026-12-31
 
 ### Added
