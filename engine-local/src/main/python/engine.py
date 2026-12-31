@@ -219,6 +219,44 @@ def _use_content_hashed_load_cache(loader) -> None:
 
     original_needs_refresh = loader.needs_refresh
     original_load = loader._load
+    unstable = "unstable"
+
+    def source_snapshot(sources) -> dict:
+        """Metadata for every ledger file under the top-level sources' folders.
+
+        A sync rewrites files over seconds; a load that overlaps it can see a mix of old
+        and new contents. Comparing this cheap snapshot before and after the parse catches
+        that, including newly added include files (which an old include list would miss).
+        """
+        snapshot = {}
+        roots = []
+        for item in sources or []:
+            name = item[0] if isinstance(item, (tuple, list)) else item
+            try:
+                roots.append(Path(name).resolve().parent)
+            except (OSError, TypeError):
+                continue
+        for root in roots:
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [
+                    d for d in dirnames
+                    if not d.startswith(".")
+                    and d not in ("worktrees", "node_modules", "__pycache__", "cache")
+                ]
+                for filename in filenames:
+                    if not filename.endswith((".bean", ".beancount")):
+                        continue
+                    path = os.path.abspath(os.path.join(dirpath, filename))
+                    try:
+                        stat = os.stat(path)
+                    except OSError:
+                        continue
+                    snapshot[path] = (
+                        stat.st_size,
+                        stat.st_mtime_ns,
+                        getattr(stat, "st_ino", 0),
+                    )
+        return snapshot
 
     def content_hash(files) -> str:
         digest = hashlib.sha256()
@@ -276,6 +314,10 @@ def _use_content_hashed_load_cache(loader) -> None:
             return True
         files = options_map.get("include") or []
         stored = options_map.get("_beanbook_content_hash") or read_sidecar(files)
+        # A load that overlapped a file rewrite must never be served from disk again, even
+        # if its mtime/input hash happens to match the files as they ended up.
+        if stored == unstable:
+            return True
         stale = original_needs_refresh(options_map)
         if not stale:
             if stored is None:
@@ -292,12 +334,17 @@ def _use_content_hashed_load_cache(loader) -> None:
         return False
 
     def load_with_content_hash(sources, *args, **kwargs):
+        before = source_snapshot(sources)
         entries, errors, options_map = original_load(sources, *args, **kwargs)
         try:
             files = options_map.get("include") or []
-            value = content_hash(files)
-            options_map["_beanbook_content_hash"] = value
-            write_sidecar(files, value)
+            if source_snapshot(sources) == before:
+                value = content_hash(files)
+                options_map["_beanbook_content_hash"] = value
+                write_sidecar(files, value)
+            else:
+                options_map["_beanbook_content_hash"] = unstable
+                write_sidecar(files, unstable)
         except Exception:  # noqa: BLE001 - bookkeeping must never fail a load
             pass
         return entries, errors, options_map
@@ -305,6 +352,14 @@ def _use_content_hashed_load_cache(loader) -> None:
     loader.needs_refresh = needs_refresh
     loader._load = load_with_content_hash
     loader._beanbook_content_cache_installed = True  # type: ignore[attr-defined]
+
+
+def discard_loader_caches(ledger_path: str = "") -> str:
+    """Drops persisted loader caches before a fresh start; called after the engine stops."""
+    removed = plugins.clear_loader_caches(ledger_path or None)
+    return f"cleared={removed}"
+
+
 def _parse_expense_bql(query):
     """Recognise the expense dashboard's BQL shapes so their shared aggregation can run.
 

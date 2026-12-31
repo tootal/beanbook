@@ -789,3 +789,34 @@ class LoaderCacheTest(unittest.TestCase):
         removed = plugins.discard_other_loader_caches(str(ledger), ".{filename}.bbbb.picklecache")
         self.assertEqual([".main.beancount.aaaa.picklecache"], removed)
         self.assertTrue((self.work / ".main.beancount.bbbb.picklecache").exists())
+
+    def test_clear_loader_caches_removes_this_ledger_and_content_sidecars(self):
+        import tempfile
+        from unittest import mock
+
+        root = self.work / "app-cache"
+        root.mkdir()
+        sidecars = self.work / "beanbook-loader-content"
+        sidecars.mkdir()
+        project = self.work / "project"
+        project.mkdir()
+        ledger = project / "main.beancount"
+        ledger.write_text("")
+        tag = plugins._ledger_tag(str(ledger))
+        current = root / f"{tag}-main.beancount.aaaa.picklecache"
+        other = root / "other-ledger-main.beancount.bbbb.picklecache"
+        sidecar = root / "content-abc123"
+        part = root / "content-def456.part"
+        beside = project / ".main.beancount.cccc.picklecache"
+        temp_sidecar = sidecars / "content-xyz789"
+        for path in (current, other, sidecar, part, beside, temp_sidecar):
+            path.write_text("cached")
+
+        with mock.patch.dict(os.environ, {"BEANBOOK_LOADER_CACHE_DIR": str(root)}), \
+                mock.patch("tempfile.gettempdir", return_value=str(self.work)):
+            removed = plugins.clear_loader_caches(str(ledger))
+
+        self.assertEqual(5, removed)
+        for path in (current, sidecar, part, beside, temp_sidecar):
+            self.assertFalse(path.exists(), path)
+        self.assertTrue(other.exists(), "another ledger's pickle cache should be kept")

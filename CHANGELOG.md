@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.68] - 2026-12-31
+
+### Fixed
+
+- After a GitHub sync changes ledger files, clear the report engine's parse cache before restarting it and discard any load that overlapped the sync, so the overview no longer keeps old net worth or shows `—` for financial freedom and allocation deviation.
+
 ## [1.0.67] - 2026-12-27
 
 ### Changed

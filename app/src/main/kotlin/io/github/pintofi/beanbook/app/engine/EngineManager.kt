@@ -113,17 +113,26 @@ class EngineManager(
      * What a "restart" has to mean here: not a new Fava server in the same interpreter, but
      * a new interpreter. A package fetched or a plugin installed after Python started is
      * invisible to it, because the module cache has already answered the question.
+     *
+     * With [refreshCaches], the persisted Beancount load cache is deleted after the old
+     * process has stopped and before the new one starts. A GitHub sync used to overlap
+     * Fava's reload, and the mixed read could be cached under a hash of the final files;
+     * clearing it once per synced change costs one full parse but guarantees the reload
+     * describes the files that are actually on disk.
      */
-    fun restart() {
+    fun restart(refreshCaches: Boolean = false) {
         shutdownJob?.cancel()
         shutdownJob = null
         val project = currentProject ?: return
         scope.launch {
-            (engine as? io.github.pintofi.beanbook.engine.local.LocalEngineClient)
-                ?.restartProcess()
-                ?: engine.stop()
-            (engine as? io.github.pintofi.beanbook.engine.local.LocalEngineClient)?.pluginDirs =
-                pluginDirectories()
+            val local = engine as? io.github.pintofi.beanbook.engine.local.LocalEngineClient
+            local?.restartProcess() ?: engine.stop()
+            if (refreshCaches && local != null) {
+                local.discardLoaderCaches(project)
+                    .onSuccess { logInfo(TAG, "loader cache cleared: $it") }
+                    .onFailure { logWarn(TAG, "loader cache was not cleared: ${it.message}") }
+            }
+            local?.pluginDirs = pluginDirectories()
             val result = engine.start(project)
             if (result is EngineStatus.Failed) {
                 logWarn(TAG, "engine failed to restart: ${result.message}")
