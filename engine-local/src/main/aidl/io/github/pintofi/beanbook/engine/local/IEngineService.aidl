@@ -33,6 +33,13 @@ interface IEngineService {
     String stopEngine();
 
     /**
+     * Removes the persisted Beancount loader cache for [ledgerPath] and its content-hash
+     * sidecars. Called after the old engine process has stopped and before a fresh start,
+     * so a sync cannot leave a mixed-read cache behind.
+     */
+    String discardLoaderCaches(String ledgerPath);
+
+    /**
      * Serves the running Fava to other devices on the network, behind a sign-in.
      *
      * @param host the device's own address on the Wi-Fi network; refused unless private.

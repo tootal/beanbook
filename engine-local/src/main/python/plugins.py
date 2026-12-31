@@ -842,6 +842,57 @@ def discard_other_loader_caches(ledger_path, keep_pattern: str) -> list:
     return removed
 
 
+def clear_loader_caches(ledger_path=None) -> int:
+    """Deletes the Beancount load cache for ``ledger_path`` and every content sidecar.
+
+    A sync can rewrite files while Fava is loading the ledger; a cache written from that
+    mixed read would look valid against the files as they are after the sync. Callers use
+    this after stopping the engine and before starting one fresh load, so the next load
+    reads one stable snapshot and writes a trustworthy pickle. Sidecars are tiny and keyed
+    by the include list, so they are all cleared as well.
+    """
+    import tempfile
+
+    removed = 0
+
+    def remove(candidate: Path) -> None:
+        nonlocal removed
+        try:
+            candidate.unlink()
+            removed += 1
+        except OSError:
+            pass
+
+    ledger = Path(ledger_path) if ledger_path else None
+    tag = _ledger_tag(str(ledger)) if ledger is not None else None
+
+    root = loader_cache_root()
+    if root is not None and os.path.isdir(root):
+        for candidate in Path(root).iterdir():
+            if not candidate.is_file():
+                continue
+            if candidate.name.endswith(".picklecache"):
+                if tag is None or candidate.name.startswith(f"{tag}-"):
+                    remove(candidate)
+            elif candidate.name.startswith("content-"):
+                remove(candidate)
+
+    if ledger is not None:
+        for candidate in ledger.parent.glob(f".{ledger.name}.*picklecache"):
+            remove(candidate)
+
+    sidecar_dirs = [Path(tempfile.gettempdir()) / "beanbook-loader-content"]
+    if hasattr(sys, "getandroidapilevel"):
+        sidecar_dirs.append(Path(tempfile.gettempdir()) / "loader-cache")
+    for directory in sidecar_dirs:
+        if not directory.is_dir():
+            continue
+        for candidate in directory.iterdir():
+            if candidate.is_file() and candidate.name.startswith("content-"):
+                remove(candidate)
+    return removed
+
+
 def _evict_modules_under(directories) -> list:
     """Drops every imported module whose file lives under one of `directories`."""
     if not directories:

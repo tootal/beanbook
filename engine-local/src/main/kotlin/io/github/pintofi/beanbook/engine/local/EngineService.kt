@@ -70,6 +70,12 @@ class EngineService : Service() {
             python().getModule("engine").callAttr("stop").toString()
         }
 
+        override fun discardLoaderCaches(ledgerPath: String): String = guarded {
+            python().getModule("engine")
+                .callAttr("discard_loader_caches", ledgerPath)
+                .toString()
+        }
+
         override fun startSharing(
             host: String,
             port: Int,

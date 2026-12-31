@@ -632,11 +632,11 @@ class MainActivity : ComponentActivity() {
                     }
                     androidx.compose.runtime.LaunchedEffect(syncedEvent) {
                         val event = syncedEvent ?: return@LaunchedEffect
-                        if (event.second != handledSyncAt) {
-                            handledSyncAt = event.second
+                        if (event.atMillis != handledSyncAt) {
+                            handledSyncAt = event.atMillis
                             onboardingGitHubSync = false
-                            openProject(app, event.first)
-                            app.engineManager.restart()
+                            openProject(app, event.projectId)
+                            app.engineManager.restart(refreshCaches = event.filesChanged)
                         }
                     }
                     val gitHubSyncUi = io.github.pintofi.beanbook.app.ui.GitHubSyncUi(

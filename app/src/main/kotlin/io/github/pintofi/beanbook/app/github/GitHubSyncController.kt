@@ -74,6 +74,13 @@ data class GitHubSyncUiState(
             runCatching { config.validatedOwnerAndRepo() }.isSuccess
 }
 
+/** Emitted after a sync run; [filesChanged] is false when every project file was already current. */
+data class GitHubSyncedEvent(
+    val projectId: String,
+    val atMillis: Long,
+    val filesChanged: Boolean,
+)
+
 /**
  * Coordinates configuration persistence, Keystore OAuth/PAT management, automatic Device Flow
  * token refresh, and incremental sync into [ProjectWorkspace] app-private storage.
@@ -93,8 +100,8 @@ class GitHubSyncController(
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<GitHubSyncUiState> = _state.asStateFlow()
 
-    private val _syncedEvent = MutableStateFlow<Pair<String, Long>?>(null)
-    val syncedEvent: StateFlow<Pair<String, Long>?> = _syncedEvent.asStateFlow()
+    private val _syncedEvent = MutableStateFlow<GitHubSyncedEvent?>(null)
+    val syncedEvent: StateFlow<GitHubSyncedEvent?> = _syncedEvent.asStateFlow()
 
     private var statusRequestSeq = 0
     private var deviceFlowJob: Job? = null
@@ -428,7 +435,11 @@ class GitHubSyncController(
                 )
                 refreshCloudStatus()
                 onSynced(result.projectId)
-                _syncedEvent.value = result.projectId to System.currentTimeMillis()
+                _syncedEvent.value = GitHubSyncedEvent(
+                    projectId = result.projectId,
+                    atMillis = System.currentTimeMillis(),
+                    filesChanged = result.downloadedCount > 0 || result.deletedCount > 0,
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (io: IOException) {

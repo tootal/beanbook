@@ -239,6 +239,21 @@ class LocalEngineClient(
         _status.value = EngineStatus.Stopped
     }
 
+    /**
+     * Deletes the persisted Beancount load cache for [ledgerPath] in the engine process.
+     *
+     * Call only while Fava is not loading (after [restartProcess] and before [start]), so
+     * no old load can write a replacement cache after this returns. The next start parses
+     * from the files on disk and warms the cache again.
+     */
+    suspend fun discardLoaderCaches(ledgerPath: String): Result<String> = withContext(io) {
+        connection.withEngine { it.discardLoaderCaches(ledgerPath) }
+            .mapCatching { report ->
+                if (report.startsWith("error: ")) error(report.removePrefix("error: "))
+                report
+            }
+    }
+
     /** The pid of the process the engine is answering from, for tests and diagnostics. */
     suspend fun enginePid(): Int? = withContext(io) {
         connection.withEngine { it.processPid() }.getOrNull()
