@@ -85,11 +85,20 @@ class LedgerReader(
             // need a 200-row window and a per-account balance, neither of which grows with
             // the ledger, so there is no reason for opening one to cost a full load.
             val started = System.nanoTime()
-            cache.read(ledgerPath, inputs)?.let { cached ->
+            val cached = cache.read(ledgerPath, inputs)
+            val readMs = (System.nanoTime() - started) / 1_000_000
+            if (cached != null) {
+                val parseStarted = System.nanoTime()
                 runCatching { parse(JSONObject(cached)) }
                     .onSuccess { snapshot ->
+                        val parseMs = (System.nanoTime() - parseStarted) / 1_000_000
                         val elapsed = (System.nanoTime() - started) / 1_000_000
-                        Log.i(TAG, "snapshot served from cache in ${elapsed} ms")
+                        Log.i(
+                            TAG,
+                            "snapshot served from cache in ${elapsed} ms " +
+                                "read=${readMs}ms parse=${parseMs}ms " +
+                                "bytes=${cached.length} entries=${snapshot.entryCount}",
+                        )
                         // The stored load_ms describes the load that filled the cache, not
                         // this one. Reporting it would overstate what just happened by
                         // several seconds, in the one number anyone would use to judge it.
@@ -117,12 +126,13 @@ class LedgerReader(
                 .mapCatching { result ->
                     check(result == "ok") { result.removePrefix("error: ") }
                     val text = payload.consumeText()
-                    val snapshot = parse(JSONObject(text))
+                    val root = JSONObject(text)
+                    val snapshot = parse(root)
                     // Cached against the files this load actually read, which is what makes
                     // an added `include` invalidate it next time.
                     // Not when the extension answer is "not known yet": a cache would keep
                     // that for as long as the ledger's files did not change.
-                    if (JSONObject(text).optBoolean("extension_health_complete", true)) {
+                    if (root.optBoolean("extension_health_complete", true)) {
                         cache.write(ledgerPath, snapshot.includedFiles + ledgerPath, inputs, text)
                     }
                     // Wall clock, not the engine's own `load_ms`, and on both paths.
@@ -133,7 +143,13 @@ class LedgerReader(
                     // number that never included those costs, and on a small ledger appeared
                     // *slower* than a real load: 36 ms against 1 ms, for work that skips
                     // seconds of booking. One meaning, measured at one boundary.
-                    snapshot.copy(loadMillis = (System.nanoTime() - started) / 1_000_000)
+                    val elapsed = (System.nanoTime() - started) / 1_000_000
+                    Log.i(
+                        TAG,
+                        "snapshot loaded via engine in ${elapsed} ms " +
+                            "bytes=${text.length} entries=${snapshot.entryCount}",
+                    )
+                    snapshot.copy(loadMillis = elapsed)
                 }
         }
 
