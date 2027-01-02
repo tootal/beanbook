@@ -4,10 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -578,6 +579,7 @@ private sealed interface TabTarget {
     data object Dashboard : TabTarget
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomTabEditorDialog(
     initial: BottomTab,
@@ -647,11 +649,11 @@ private fun CustomTabEditorDialog(
                     stringResource(R.string.bottom_tabs_editor_icon),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    maxItemsInEachRow = 6,
                 ) {
                     TabIcon.entries.forEach { icon ->
                         val chosen = icon.key == iconKey
