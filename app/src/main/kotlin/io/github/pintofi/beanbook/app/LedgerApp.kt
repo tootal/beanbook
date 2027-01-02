@@ -245,8 +245,6 @@ internal fun LedgerApp(
     onDynamicColour: (Boolean) -> Unit,
     hideWidgetAmounts: Boolean,
     onHideWidgetAmounts: (Boolean) -> Unit,
-    /** Whether New entry is tucked into the top-right + menu instead of a floating button. */
-    addEntryInMenu: Boolean = true,
     /** Bottom navigation configuration and Reports tab default for the active project. */
     navigation: io.github.pintofi.beanbook.app.ui.BottomTabsUi =
         io.github.pintofi.beanbook.app.ui.BottomTabsUi(),
@@ -586,10 +584,6 @@ internal fun LedgerApp(
     val actionScroll = remember { ActionScroll() }
     androidx.compose.runtime.LaunchedEffect(selected, adding, moreSection, ledger) { actionScroll.reset() }
     val addable = showsAddAction(selected, adding, hasLedger = ledger != null)
-    // The person can move New entry out of the corner and into the + menu. While it is
-    // there the corner button and the rail's add action step aside, so there is one way in.
-    val cornerAdd = addable && !addEntryInMenu
-    val menuAdd = addable && addEntryInMenu
     // On Reports, every Add entry point opens Fava's own add-transaction page, the same
     // flow Fava's + button used to provide, instead of the app's native quick-add form.
     val addEntryAction: () -> Unit = {
@@ -615,7 +609,7 @@ internal fun LedgerApp(
                 tabs = tabs,
                 selected = selectedTab,
                 adding = adding,
-                showAdd = cornerAdd && railHoldsAdd(),
+                showAdd = addable && railHoldsAdd(),
                 onAdd = addEntryAction,
                 onSelect = { tab -> leavingAdd { goTo(tab) } },
             )
@@ -716,7 +710,6 @@ internal fun LedgerApp(
                 } else {
                     null
                 },
-                onAddEntry = if (menuAdd) addEntryAction else null,
                 onShareDiagnostics = if (barMenu) diagnostics.onShare else null,
                 onOpenDiagnostics = if (barMenu) {
                     ({
@@ -754,7 +747,7 @@ internal fun LedgerApp(
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
             val keyboard = WindowInsets.isImeVisible
             io.github.pintofi.beanbook.app.ui.LedgerAction(
-                visible = cornerAdd &&
+                visible = addable &&
                     (layout == PaneLayout.COMPACT || !railHoldsAdd()) &&
                     !actionScroll.readingOn &&
                     !keyboard,

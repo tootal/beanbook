@@ -763,9 +763,6 @@
     <string name="accent_plum">梅紫</string>
     <string name="accent_ochre">赭黄</string>
     <string name="accent_slate">岩灰</string>
-    <string name="appearance_layout">布局</string>
-    <string name="add_entry_in_menu">将「新条目」收进右上角 + 菜单</string>
-    <string name="add_entry_in_menu_detail">总览、流水和余额不再显示右下角悬浮按钮，改为从右上角 + 菜单的第一项「新条目」添加。</string>
     <string name="appearance_widgets">桌面小组件</string>
     <string name="appearance_privacy">隐私设置</string>
     <string name="allow_screenshots">允许截屏</string>

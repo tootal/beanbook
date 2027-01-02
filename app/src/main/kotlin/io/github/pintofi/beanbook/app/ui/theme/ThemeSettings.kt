@@ -53,14 +53,6 @@ class ThemeSettings(stateDir: File) {
     /** Whether screenshots, screen recording, and recent-apps previews are allowed. */
     val allowScreenshots: StateFlow<Boolean> = _allowScreenshots.asStateFlow()
 
-    private val _addEntryInMenu = MutableStateFlow(true)
-
-    /**
-     * Whether New entry lives in the top-right + menu instead of a floating button.
-     * On by default: on a phone the ledgers are mostly read, and the menu keeps the page clear.
-     */
-    val addEntryInMenu: StateFlow<Boolean> = _addEntryInMenu.asStateFlow()
-
     private val _defaultReports = MutableStateFlow<Map<String, String>>(emptyMap())
 
     /**
@@ -119,7 +111,6 @@ class ThemeSettings(stateDir: File) {
         _comfort.value = Comfort()
         _language.value = AppLanguage.SYSTEM
         _allowScreenshots.value = true
-        _addEntryInMenu.value = true
         _defaultReports.value = emptyMap()
         _bottomTabs.value = emptyMap()
         defaultColour = ProjectColour.Dynamic
@@ -168,7 +159,6 @@ class ThemeSettings(stateDir: File) {
                 key == "accent" -> accent = AccentPalette.named(value) ?: AccentPalette.TEAL
                 key == "language" -> _language.value = AppLanguage.named(value) ?: AppLanguage.SYSTEM
                 key == "screenshots" -> _allowScreenshots.value = value.toBooleanStrictOrNull() ?: true
-                key == "addEntryInMenu" -> _addEntryInMenu.value = value.toBooleanStrictOrNull() ?: true
                 key.startsWith(PROJECT_PREFIX) ->
                     colourNamed(value)?.let { projects[key.removePrefix(PROJECT_PREFIX)] = it }
                 key.startsWith(REPORT_PREFIX) ->
@@ -211,11 +201,6 @@ class ThemeSettings(stateDir: File) {
         write()
     }
 
-    fun setAddEntryInMenu(inMenu: Boolean) {
-        _addEntryInMenu.value = inMenu
-        write()
-    }
-
     /** Gives [projectId] its colour: the wallpaper's, or one of the palettes. */
     fun setProjectColour(projectId: String, colour: ProjectColour) {
         _projectColours.value = _projectColours.value + (projectId to colour)
@@ -239,7 +224,6 @@ class ThemeSettings(stateDir: File) {
                 appendLine("changes=${comfort.changeMarks.name}")
                 appendLine("language=${_language.value.name}")
                 appendLine("screenshots=${_allowScreenshots.value}")
-                appendLine("addEntryInMenu=${_addEntryInMenu.value}")
                 _projectColours.value.toSortedMap().forEach { (id, colour) ->
                     val name = if (colour is ProjectColour.Palette) colour.palette.name else DYNAMIC
                     appendLine("$PROJECT_PREFIX$id=$name")

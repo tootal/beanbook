@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -143,8 +142,6 @@ internal fun LedgerTopBar(
     attentionCount: Int = 0,
     /** Opens the ledger error details page; null hides the button. */
     onOpenErrors: (() -> Unit)? = null,
-    /** Opens the entry form from the + menu; null leaves New entry out of the menu. */
-    onAddEntry: (() -> Unit)? = null,
     /** Shares the diagnostics report directly from the Diagnostics row; null leaves it out. */
     onShareDiagnostics: (() -> Unit)? = null,
     /** Opens Diagnostics from the + menu; null leaves the row out of the menu. */
@@ -357,11 +354,10 @@ internal fun LedgerTopBar(
                     Icon(Icons.Filled.FilterList, contentDescription = null)
                 }
             }
-            if (onAddEntry != null || onOpenDiagnostics != null || onShareDiagnostics != null ||
+            if (onOpenDiagnostics != null || onShareDiagnostics != null ||
                 githubSync?.state?.isConfigured == true || onOpenAbout != null
             ) {
                 TopBarMenuAction(
-                    onAddEntry = onAddEntry,
                     onOpenDiagnostics = onOpenDiagnostics,
                     onShareDiagnostics = onShareDiagnostics,
                     githubSync = githubSync,
@@ -455,12 +451,10 @@ private data class TopBarMenuItem(
  * The + in the top bar, and the floating menu it opens.
  *
  * Modelled on WeChat's +: a dark rounded card anchored under the button, with a small
- * pointer aimed at it. New entry comes first when it has been tucked in there, followed by
- * ledger sync, Diagnostics and About.
+ * pointer aimed at it. Ledger sync, Diagnostics and About live here.
  */
 @Composable
 private fun TopBarMenuAction(
-    onAddEntry: (() -> Unit)?,
     onOpenDiagnostics: (() -> Unit)?,
     onShareDiagnostics: (() -> Unit)?,
     githubSync: io.github.pintofi.beanbook.app.ui.GitHubSyncUi?,
@@ -468,7 +462,6 @@ private fun TopBarMenuAction(
     onOpenAbout: (() -> Unit)?,
 ) {
     val moreDescription = stringResource(R.string.nav_more_options_cd)
-    val newEntryLabel = stringResource(R.string.new_entry)
     val syncLabel = stringResource(R.string.gh_sync_menu_title)
     val syncDatePattern = stringResource(R.string.gh_sync_menu_date_pattern)
     val diagnosticsLabel = stringResource(R.string.more_section_diagnostics)
@@ -572,18 +565,6 @@ private fun TopBarMenuAction(
     }
 
     val items = buildList {
-        onAddEntry?.let { action ->
-            add(
-                TopBarMenuItem(
-                    title = newEntryLabel,
-                    icon = Icons.Outlined.Add,
-                    onClick = {
-                        open = false
-                        action()
-                    },
-                ),
-            )
-        }
         if (githubSync != null && syncState != null && syncSubtitle != null) {
             val trailingClick: (() -> Unit)? = when (syncAction) {
                 TopBarSyncAction.SYNC -> ({
