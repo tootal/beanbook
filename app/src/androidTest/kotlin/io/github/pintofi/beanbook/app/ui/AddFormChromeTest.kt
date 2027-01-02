@@ -228,41 +228,6 @@ class AddFormChromeTest {
         assertEquals(0, diagnostics)
     }
 
-    @Test fun newEntryIsFirstWhenOfferedInTheMenu() {
-        var added = 0
-        var diagnostics = 0
-        compose.setContent {
-            MaterialTheme {
-                LedgerTopBar(
-                    projectName = "My Ledger",
-                    health = null,
-                    sectionTitle = null,
-                    onBack = {},
-                    onSwitchProject = {},
-                    onAddEntry = { added++ },
-                    onOpenDiagnostics = { diagnostics++ },
-                )
-            }
-        }
-        compose.onNodeWithContentDescription(
-            compose.activity.getString(R.string.nav_more_options_cd),
-        ).performClick()
-        val addItem = compose.onNodeWithText(compose.activity.getString(R.string.new_entry))
-        val diagnosticsItem = compose.onNodeWithText(
-            compose.activity.getString(R.string.more_section_diagnostics),
-        )
-        addItem.assertIsDisplayed()
-        diagnosticsItem.assertIsDisplayed()
-        assertTrue(
-            "New entry should sit above Diagnostics in the + menu",
-            addItem.fetchSemanticsNode().boundsInRoot.top <
-                diagnosticsItem.fetchSemanticsNode().boundsInRoot.top,
-        )
-        addItem.performClick()
-        assertEquals(1, added)
-        assertEquals(0, diagnostics)
-    }
-
     @Test fun onReportsTheRuleOpensTheReportsMenuWhileTheNameStillSwitchesLedgers() {
         var switched = 0
         var opened = 0

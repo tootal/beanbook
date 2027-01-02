@@ -469,7 +469,6 @@ class MainActivity : ComponentActivity() {
             val bottomTabsByProject by app.themeSettings.bottomTabs.collectAsStateWithLifecycle()
             val ledgerTabStates by app.ledgerTabs.states.collectAsStateWithLifecycle()
             val globalTabConfig by app.ledgerTabs.global.collectAsStateWithLifecycle()
-            val addEntryInMenu by app.themeSettings.addEntryInMenu.collectAsStateWithLifecycle()
             val themeProjectId by app.projectsState.activeId.collectAsStateWithLifecycle()
             val tabState = ledgerTabStates[themeProjectId]
                 ?: io.github.pintofi.beanbook.app.ui.LedgerTabsStore.State()
@@ -798,7 +797,6 @@ class MainActivity : ComponentActivity() {
                         },
                         onDynamicColour = { on -> setDynamicColour(app, themeProjectId, on) },
                         hideWidgetAmounts = hideWidgetAmounts,
-                        addEntryInMenu = addEntryInMenu,
                         navigation = io.github.pintofi.beanbook.app.ui.BottomTabsUi(
                             tabs = currentTabs,
                             defaultReport = defaultReport,
