@@ -630,7 +630,6 @@
     <string name="reports_filters_apply">确认</string>
     <string name="nav_close_entry_cd">关闭记账表单</string>
     <string name="nav_back_to_more_cd">返回“更多”</string>
-    <string name="nav_add_entry_cd">记一笔</string>
     <string name="nav_more_options_cd">更多选项</string>
     <string name="nav_in_balance_cd">账目平衡</string>
     <string name="nav_needs_attention_cd">需要关注</string>

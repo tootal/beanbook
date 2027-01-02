@@ -33,7 +33,6 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -53,7 +52,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalConfiguration
@@ -125,33 +123,9 @@ class RemoteReports(
 
 
 /**
- * Whether the add button belongs on screen.
- *
- * **This takes no layout, and that is the point.** The condition once included
- * `layout == PaneLayout.COMPACT`, copied from the bottom bar without thinking, and since Add
- * had stopped being a destination when it became this button, gating the button by screen
- * width left a tablet with no way to add an entry at all. Every test passed: they render
- * composables at one width, and none of them asks whether the app can reach its own primary
- * action.
- *
- * Keeping the decision here, with no width to consult, is what stops that being written
- * again — a test would only catch it afterwards.
- *
- * Add appears on the surfaces that show the ledger. Not on More, where it covered a row of
- * the list; Reports is included too, where New entry sits in the top-bar + menu like the
- * ledger screens; not while the form is already open, where a button that opens it is noise;
- * and not before there is a ledger to add to.
- */
-internal fun showsAddAction(selected: Surface, adding: Boolean, hasLedger: Boolean): Boolean =
-    !adding &&
-        hasLedger &&
-        selected in setOf(Surface.HOME, Surface.JOURNAL, Surface.BALANCES, Surface.REPORTS)
-
-/**
  * The places the app can be. Adding an entry is deliberately not one of them: it is an
- * action, and Material puts an action of the highest importance in a FAB rather than in the
- * navigation bar, which is for destinations. Removing it is also what brings the bar to the
- * five destinations Material asks for.
+ * action, not a destination, and the navigation bar is for destinations. That keeps the bar
+ * to the five destinations Material asks for.
  */
 enum class Surface(
     val label: String,
@@ -579,16 +553,6 @@ internal fun LedgerApp(
     // services while the scanner is up, so a screen reader does not wander into a form the
     // camera is covering.
     val scanning = documentCapture.scanning
-    // The add button steps aside while the page is read downwards. Reset
-    // on every move, so a destination always opens with its button in view.
-    val actionScroll = remember { ActionScroll() }
-    androidx.compose.runtime.LaunchedEffect(selected, adding, moreSection, ledger) { actionScroll.reset() }
-    val addable = showsAddAction(selected, adding, hasLedger = ledger != null)
-    // On Reports, every Add entry point opens Fava's own add-transaction page, the same
-    // flow Fava's + button used to provide, instead of the app's native quick-add form.
-    val addEntryAction: () -> Unit = {
-        if (selected != Surface.REPORTS || !reportsSidebar.openAddEntry()) adding = true
-    }
     // What the form's save bar says: only what happened since this form opened. The
     // message is shared with deletes and document filing, and a refused delete from the
     // Journal used to greet the next new entry in red on its sticky bar.
@@ -609,8 +573,6 @@ internal fun LedgerApp(
                 tabs = tabs,
                 selected = selectedTab,
                 adding = adding,
-                showAdd = addable && railHoldsAdd(),
-                onAdd = addEntryAction,
                 onSelect = { tab -> leavingAdd { goTo(tab) } },
             )
         }
@@ -737,24 +699,6 @@ internal fun LedgerApp(
                 onSwitchProject = { openMoreDetour(MoreSection.PROJECTS) },
             )
         },
-        floatingActionButton = {
-            // The button grows in and shrinks back out rather than blinking: it disappears
-            // whenever the form opens, and a control that vanishes between frames reads as a
-            // glitch rather than as the thing that became the page in front of you.
-            // On the rail layout it lives in the rail's header instead;
-            // here it also steps aside while the page is read downwards, and while the
-            // keyboard is up, where it sat between the list and the keys covering rows.
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            val keyboard = WindowInsets.isImeVisible
-            io.github.pintofi.beanbook.app.ui.LedgerAction(
-                visible = addable &&
-                    (layout == PaneLayout.COMPACT || !railHoldsAdd()) &&
-                    !actionScroll.readingOn &&
-                    !keyboard,
-            ) {
-                AddEntryButton(onClick = addEntryAction)
-            }
-        },
         bottomBar = {
             if (chartFullscreen) return@Scaffold
             if (layout != PaneLayout.COMPACT) return@Scaffold
@@ -778,9 +722,7 @@ internal fun LedgerApp(
         },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .padding(padding)
-                .nestedScroll(actionScroll),
+            modifier = Modifier.padding(padding),
         ) {
             // The banner makes room for itself rather than appearing in place, so the page
             // under it is pushed down by something arriving instead of being covered by
