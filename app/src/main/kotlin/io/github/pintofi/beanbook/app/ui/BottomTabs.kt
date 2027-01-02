@@ -2,14 +2,28 @@ package io.github.pintofi.beanbook.app.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Flight
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MedicalServices
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.pintofi.beanbook.app.R
@@ -33,6 +47,20 @@ enum class TabIcon(
     DESCRIPTION("description", R.string.tab_icon_document, Icons.Outlined.Description),
     FOLDER("folder", R.string.tab_icon_folder, Icons.Outlined.Folder),
     STAR("star", R.string.tab_icon_star, Icons.Outlined.Star),
+    HOME("home", R.string.tab_icon_home, Icons.Outlined.Home),
+    FAVORITE("favorite", R.string.tab_icon_health, Icons.Outlined.Favorite),
+    CALENDAR_MONTH("calendar_month", R.string.tab_icon_calendar, Icons.Outlined.CalendarMonth),
+    ACCOUNT_BALANCE("account_balance", R.string.tab_icon_assets, Icons.Outlined.AccountBalance),
+    CREDIT_CARD("credit_card", R.string.tab_icon_card, Icons.Outlined.CreditCard),
+    RECEIPT_LONG("receipt_long", R.string.tab_icon_bills, Icons.AutoMirrored.Outlined.ReceiptLong),
+    CATEGORY("category", R.string.tab_icon_category, Icons.Outlined.Category),
+    SHOPPING_CART("shopping_cart", R.string.tab_icon_shopping, Icons.Outlined.ShoppingCart),
+    RESTAURANT("restaurant", R.string.tab_icon_food, Icons.Outlined.Restaurant),
+    DIRECTIONS_CAR("directions_car", R.string.tab_icon_transport, Icons.Outlined.DirectionsCar),
+    FLIGHT("flight", R.string.tab_icon_travel, Icons.Outlined.Flight),
+    MEDICAL_SERVICES("medical_services", R.string.tab_icon_medical, Icons.Outlined.MedicalServices),
+    FITNESS_CENTER("fitness_center", R.string.tab_icon_fitness, Icons.Outlined.FitnessCenter),
+    NOTIFICATIONS("notifications", R.string.tab_icon_reminder, Icons.Outlined.Notifications),
     ;
 
     companion object {

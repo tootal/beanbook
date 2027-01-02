@@ -108,6 +108,20 @@ class BottomTabsTest {
         assertEquals(BottomTabs.DEFAULT, BottomTabs.moveTo(BottomTabs.DEFAULT, more, 0))
     }
 
+    @Test fun commonIconsKeepTheirKeysAndUnknownKeysFallBack() {
+        val commonKeys = listOf(
+            "home", "favorite", "calendar_month", "account_balance", "credit_card",
+            "receipt_long", "category", "shopping_cart", "restaurant", "directions_car",
+            "flight", "medical_services", "fitness_center", "notifications",
+        )
+        for (key in commonKeys) assertEquals(key, TabIcon.fromKey(key).key)
+        assertEquals(TabIcon.BAR_CHART, TabIcon.fromKey("not_a_real_icon"))
+        val health = investment.copy(iconKey = TabIcon.FAVORITE.key, label = "健康")
+        val decoded = BottomTabs.decode(BottomTabs.encode(listOf(health, BottomTabs.builtin(Surface.MORE))))
+        assertEquals("favorite", decoded!!.first().iconKey)
+        assertEquals("健康", decoded.first().label)
+    }
+
     @Test fun replaceUpdatesCustomLabelAndPathButKeepsItsId() {
         val tabs = BottomTabs.add(
             BottomTabs.remove(BottomTabs.DEFAULT, BottomTabs.builtin(Surface.BALANCES).id),
