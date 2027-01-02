@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemColors
@@ -31,23 +26,16 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,9 +45,8 @@ import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.MotionRole
 import io.github.pintofi.beanbook.app.ui.theme.rememberAnimationsEnabled
 
-// The app's chrome around the destinations: the bar, the rail, and the add button
-//. Split out of LedgerApp.kt and AppChrome.kt so the shell
-// stays a list of decisions rather than a wall of components.
+// The app's chrome around the destinations: the bar and the rail. Split out of LedgerApp.kt
+// and AppChrome.kt so the shell stays a list of decisions rather than a wall of components.
 
 /**
  * A destination's icon, with the rule that marks the one you are on.
@@ -201,38 +188,19 @@ internal fun LedgerBottomBar(
 }
 
 /**
- * The navigation rail, for windows too wide for a bottom bar, with the add button in its header
- *: in landscape the floating button sat in the far corner, a hand's width
- * from the content it adds to; on the rail it is beside the destinations, where a hand already is.
+ * The navigation rail, for windows too wide for a bottom bar.
  */
 @Composable
 internal fun LedgerNavigationRail(
     tabs: List<BottomTab>,
     selected: BottomTab,
     adding: Boolean,
-    showAdd: Boolean,
-    onAdd: () -> Unit,
     onSelect: (BottomTab) -> Unit,
 ) {
     NavigationRail(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        header = {
-            if (showAdd) {
-                FloatingActionButton(
-                    onClick = onAdd,
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    elevation = FloatingActionButtonDefaults.loweredElevation(),
-                    modifier = Modifier.padding(vertical = 4.dp),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.add_an_entry))
-                }
-            }
-        },
     ) {
-        // Scrolls when the window is shorter than the rail, so no destination is ever out of
-        // reach. On a phone in landscape -- about 410dp tall -- the add button leaves the
-        // rail for the corner of the page ([railHoldsAdd]), and the five destinations fit.
+        // Scrolls when the window is shorter than the rail, so no destination is ever out of reach.
         androidx.compose.foundation.layout.Column(
             modifier = Modifier
                 .weight(1f, fill = false)
@@ -266,75 +234,6 @@ internal fun LedgerNavigationRail(
         }
         }
     }
-}
-
-/**
- * Whether the rail has room for the add button above its five destinations. Below about
- * 480dp of height -- a phone on its side -- it does not: "More" was pushed off the bottom and
- * "Reports" lost its icon. There the button floats in the page's corner, as on a phone held
- * upright.
- */
-@Composable
-internal fun railHoldsAdd(): Boolean =
-    androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= SHORT_RAIL_DP
-
-/** The window height below which the add button leaves the rail. */
-private const val SHORT_RAIL_DP = 480
-
-/**
- * Whether the page under the add button is being scrolled down.
- *
- * Read from the scroll every surface already dispatches, at the shell, so no screen has to
- * report it: a finger moving the page up -- reading further down -- sends the button aside,
- * and the smallest move back brings it. The button covered the last figures on a page while
- * the page moved under it (device audit 2026-10-10); now it is out of the way exactly then.
- */
-@Stable
-internal class ActionScroll : NestedScrollConnection {
-    var readingOn by mutableStateOf(false)
-        private set
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        // Only a scroll that moved something counts: a fling against the end of the list, or
-        // a drag on a page too short to scroll, should not hide the button forever.
-        if (consumed.y < -SCROLL_SLOP) readingOn = true
-        if (consumed.y > SCROLL_SLOP) readingOn = false
-        // A pull downwards that the page has no room for -- at the top of a list, or on a page
-        // opened after the button stepped aside (an entry page closing back to the Journal) --
-        // also brings it back, so it is never hidden with no scroll left to recall it.
-        if (available.y > SCROLL_SLOP && source == NestedScrollSource.UserInput) readingOn = false
-        return Offset.Zero
-    }
-
-    /** A new destination starts with the button in view. */
-    fun reset() {
-        readingOn = false
-    }
-
-    private companion object {
-        const val SCROLL_SLOP = 1f
-    }
-}
-
-/**
- * The add button: "New entry", with its icon, extended where there is room for the words and
- * a plain round button where there is not (200% text).
- */
-@Composable
-internal fun AddEntryButton(onClick: () -> Unit) {
-    val roomForWords = LocalDensity.current.fontScale <= 1.3f
-    val addCd = stringResource(R.string.nav_add_entry_cd)
-    ExtendedFloatingActionButton(
-        onClick = onClick,
-        expanded = roomForWords,
-        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-        text = { Text(stringResource(R.string.new_entry), maxLines = 1) },
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        // The description is on the button because the label is not always shown; without it
-        // the round form is an unnamed button to a screen reader.
-        modifier = Modifier.semantics { contentDescription = addCd },
-    )
 }
 
 /**
